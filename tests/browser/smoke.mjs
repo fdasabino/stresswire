@@ -5,6 +5,7 @@ import http from "node:http";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { setTimeout as sleep } from "node:timers/promises";
+import { exerciseResilience } from "./resilience.mjs";
 
 const chrome = process.env.STRESSWIRE_CHROME ??
   "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome";
@@ -12,6 +13,12 @@ const scratch = await mkdtemp(join(tmpdir(), "stresswire-c1-browser-"));
 const children = [];
 let ws;
 const upstream = http.createServer((_, res) => res.end("synthetic response"));
+const unpropagated = http.createServer((_, res) => {
+  res.setHeader("Content-Type", "application/json");
+  res.end('{"mode":"live","balance":42}');
+});
+unpropagated.listen(0, "127.0.0.1");
+await once(unpropagated, "listening");
 upstream.listen(0, "127.0.0.1");
 await once(upstream, "listening");
 
@@ -58,8 +65,8 @@ function operatorRequest(url, method = "GET", headers = {}, body) {
   });
 }
 
-function child(exe, args) {
-  const proc = spawn(exe, args, { stdio: "ignore" });
+function child(exe, args, stdio = "ignore") {
+  const proc = spawn(exe, args, { stdio });
   const done = once(proc, "close").catch(() => undefined);
   children.push({ proc, done });
   return proc;
@@ -71,17 +78,39 @@ try {
   do { proxyPort = await freePort(); } while (proxyPort === managementPort);
   const management = "http://127.0.0.1:" + managementPort;
   const proxy = "http://127.0.0.1:" + proxyPort;
+  const example = join(scratch, "account-application");
+  const compiler = child(process.env.GO ?? "go", ["build", "-o", example, "./examples/resilience"], "inherit");
+  const [compiled] = await once(compiler, "exit");
+  if (compiled !== 0) throw new Error("The synthetic application build failed");
+  const app = child(example, [
+    "-app-listen", "127.0.0.1:0", "-dependency-listen", "127.0.0.1:0", "-proxy", proxy + "/bank",
+  ], ["ignore", "pipe", "inherit"]);
+  let listeners = "";
+  app.stdout.setEncoding("utf8").on("data", chunk => { listeners += chunk; });
+  const [, appHost, bankHost] = await until("synthetic application listeners", () =>
+    /application=(127\.0\.0\.1:\d+) dependency=(127\.0\.0\.1:\d+)/.exec(listeners));
+  const targets = join(scratch, "targets.yaml");
+  await writeFile(targets, [
+    "version: 1", "targets:",
+    "  - id: account-application", "    base_url: http://" + appHost,
+    "  - id: unpropagated-application", "    base_url: http://127.0.0.1:" + unpropagated.address().port,
+  ].join("\n"));
   const config = join(scratch, "test.yaml");
   await writeFile(config, [
     'server: {listen: "127.0.0.1:' + proxyPort + '"}',
-    'services: [{name: demo, route: /demo, upstream: "http://127.0.0.1:' + upstream.address().port + '"}]',
+    "services:",
+    '  - {name: demo, route: /demo, upstream: "http://127.0.0.1:' + upstream.address().port + '"}',
+    '  - {name: bank, route: /bank, upstream: "http://' + bankHost + '"}',
     'scenarios:',
     '  - name: outage',
     '    service: demo',
     '    rules: [{fault: {type: http_error, status: 503}}]',
+    '  - name: banking-outage',
+    '    service: bank',
+    '    rules: [{fault: {type: http_error, status: 503}}]',
   ].join("\n"));
   child("./bin/stresswire", ["-config", config, "-db", join(scratch, "stresswire.db"),
-    "-management-listen", "127.0.0.1:" + managementPort]);
+    "-management-listen", "127.0.0.1:" + managementPort, "-test-targets", targets]);
   await until("management liveness", async () =>
     (await operatorRequest(management + "/api/v1/health")).status === 401);
   const token = (await readFile(join(scratch, "management.token"), "utf8")).trim();
@@ -151,6 +180,21 @@ try {
       field.dispatchEvent(new Event("input", { bubbles: true }));
     })()`);
   }
+  async function select(label, value) {
+    const field = `[...document.querySelectorAll("label")].find(node => node.firstChild.textContent.trim() === ${JSON.stringify(label)})?.querySelector("select")`;
+    await until(label, () => evaluate(`Array.from((${field})?.options ?? []).some(option => option.value === ${JSON.stringify(value)})`));
+    await evaluate(`(() => {
+      const field = ${field};
+      field.value = ${JSON.stringify(value)};
+      field.dispatchEvent(new Event("change", { bubbles: true }));
+    })()`);
+  }
+  function api(path, method = "GET", headers = {}, body) {
+    return operatorRequest(management + "/api/v1" + path, method, {
+      Authorization: "Bearer " + token, ...headers,
+      ...(body === undefined ? {} : { "Content-Length": Buffer.byteLength(body) }),
+    }, body);
+  }
   async function contains(label, copy, selector = "main") {
     await until(label, () => evaluate(`document.querySelector(${JSON.stringify(selector)})?.textContent.includes(${JSON.stringify(copy)})`));
   }
@@ -161,6 +205,17 @@ try {
   }
   await command("Log.enable");
   await until("embedded React application", () => evaluate('document.readyState === "complete" && Boolean(document.querySelector("input[type=password]"))'));
+  await evaluate(`(() => {
+    const fetch = window.fetch.bind(window);
+    window.fetch = (input, init) => {
+      if (input !== "/api/v1/events/stream") return fetch(input, init);
+      const controller = new AbortController();
+      window.stresswireSmokeDisconnect = () => controller.abort();
+      window.stresswireSmokeConnections = (window.stresswireSmokeConnections ?? 0) + 1;
+      window.stresswireSmokeResumed = Boolean(new Headers(init.headers).get("Last-Event-ID"));
+      return fetch(input, { ...init, signal: AbortSignal.any([init.signal, controller.signal]) });
+    };
+  })()`);
   await set("Bootstrap code", code);
   await button("Start session");
   await contains("authenticated SSE", "Connected", ".topbar");
@@ -194,7 +249,7 @@ try {
   await contains("saved service timeout", "3s");
   await button("Delete service");
   await click("dialog .danger");
-  await contains("service removed", "1 services", ".table-footer");
+  await contains("service removed", "2 services", ".table-footer");
 
   await click('nav a[href="/app/scenarios"]');
   await click('button[aria-label="Activate outage"]');
@@ -216,7 +271,7 @@ try {
   await click('a[aria-label="Edit scenario second-outage"]');
   await button("Delete scenario");
   await click("dialog .danger");
-  await contains("scenario removed", "1 scenarios", ".table-footer");
+  await contains("scenario removed", "2 scenarios", ".table-footer");
   await proxied(503);
   await click('nav a[href="/app/traffic"]');
   await contains("live injected request", "HTTP error injected", 'table[aria-label="Traffic events"]');
@@ -245,6 +300,18 @@ try {
   await button("Import and replace catalog");
   await click("dialog .primary");
   await contains("import confirmation", "Catalog imported");
+  await exerciseResilience({
+    api, button, click, command, contains, evaluate, select, set, until, scratch,
+    screenshotDir: process.env.STRESSWIRE_RESILIENCE_SCREENSHOTS,
+  });
+  const revoked = await api("/browser/session", "DELETE");
+  if (revoked.status !== 204) throw new Error("Operator could not expire the isolated browser session");
+  await contains("revoked session returns to sign in", "Session expired");
+  const nextBootstrap = await api("/browser/bootstrap", "POST");
+  if (nextBootstrap.status !== 201) throw new Error("Could not issue a replacement browser code");
+  await set("Bootstrap code", JSON.parse(nextBootstrap.body).data.code);
+  await button("Start session");
+  await contains("session returns to the same route", "Edit test");
   if (await evaluate("localStorage.length !== 0 || sessionStorage.length !== 0 || document.cookie !== ''")) {
     throw new Error("Browser stored persistent session state");
   }
@@ -269,5 +336,7 @@ try {
   }
   upstream.closeAllConnections();
   upstream.close();
+  unpropagated.closeAllConnections();
+  unpropagated.close();
   await rm(scratch, { recursive: true, force: true });
 }

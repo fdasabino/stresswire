@@ -224,3 +224,52 @@ dialog .actions { justify-content: flex-end; }
   .stats, .field-grid, .field-grid.three { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .page-heading .button { min-height: 32px; }
 }
+
+.resilience-workspace { display: grid; align-content: start; gap: 23px; min-width: 0; }
+.resilience-workspace h1, .resilience-workspace code { overflow-wrap: anywhere; }
+.resilience-start { justify-items: start; max-width: 340px; }
+.resilience-start > .notice { min-width: min(240px, 100%); }
+.resilience-retry { margin-top: 6px; }
+.resilience-records, .resilience-compact-plan { display: none; }
+.resilience-record-fields { display: grid; gap: 5px; font-size: 13px; }
+.resilience-record-fields > div { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.4fr); gap: 8px; }
+.resilience-record-fields dt { color: var(--muted); }
+.resilience-record-fields dd { overflow-wrap: anywhere; }
+.resilience-order, .resilience-assertions, .resilience-proxy-samples, .resilience-steps { display: grid; gap: 8px; }
+.resilience-order > li, .resilience-proxy-samples > li { border-bottom: 1px solid var(--border); padding-block: 8px; }
+.resilience-order-preview, .resilience-plan-card ul { list-style: revert; padding-inline-start: 1.35rem; }
+.resilience-plan-card li details { min-width: 0; }
+.resilience-plan-card summary { cursor: pointer; font-weight: 500; padding-block: 6px; overflow-wrap: anywhere; }
+.resilience-plan-card summary > span { margin-inline: 5px; }
+.resilience-plan-card details > div, .resilience-plan-card details > p { padding: 4px 0 8px 20px; }
+.resilience-split, .resilience-transfer { display: grid; align-items: start; gap: 18px; grid-template-columns: minmax(240px, 1fr) minmax(0, 2fr); }
+.resilience-transfer { grid-template-columns: minmax(0, 1.65fr) minmax(0, 1fr); }
+.resilience-case-fields, .resilience-request-fields, .resilience-assertion-fields { display: grid; align-items: start; gap: 12px; }
+.resilience-case-fields { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+.resilience-request-fields { grid-template-columns: minmax(66px, .75fr) minmax(112px, 1.6fr) repeat(2, minmax(84px, 1fr)); }
+.resilience-assertion-fields { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+.resilience-steps { gap: 4px; }
+.resilience-steps li > button { display: flex; width: 100%; gap: 8px; align-items: center; justify-content: space-between;
+  text-align: left; min-height: 36px; border-radius: 5px; padding: 6px 8px; font-size: 13px; }
+.resilience-steps li > button:not(.selected):hover { background: var(--soft); }
+.resilience-steps li > .selected { font-weight: 600; }
+.resilience-steps li > button > .badge { flex-shrink: 0; }
+.resilience-assertions { gap: 12px; }
+.resilience-limitations { list-style: disc; padding-inline-start: 1rem; color: var(--amber); font-size: 13px; }
+.resilience-rule { border-top: 1px solid var(--border); padding-top: 10px; }
+.resilience-dialog { width: min(550px, calc(100vw - 32px)); }
+.resilience-dialog .actions { justify-content: flex-start; }
+.resilience-table td:last-child > .actions { flex-wrap: wrap; }
+
+@media (max-width: 1000px) {
+  .resilience-request-fields { grid-template-columns: minmax(0, 1fr) minmax(0, 1.5fr); }
+}
+@media (max-width: 760px) {
+  .resilience-workspace { gap: 17px; }
+  .resilience-table, .resilience-desktop-plan { display: none; }
+  .resilience-records { display: grid; gap: 10px; }
+  .resilience-compact-plan { display: block; }
+  .resilience-split, .resilience-transfer, .resilience-case-fields, .resilience-request-fields,
+  .resilience-assertion-fields { grid-template-columns: minmax(0, 1fr); }
+  .resilience-order > li { justify-content: flex-start; }
+}

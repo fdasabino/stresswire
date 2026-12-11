@@ -1,0 +1,264 @@
+import type { components } from "../api-schema";
+
+type Schema = components["schemas"];
+export type Suite = Schema["TestSuite"];
+export type SuiteRecord = Schema["SuiteRecord"];
+export type TestCase = Schema["ResilienceTest"];
+export type Step = Schema["TestStep"];
+export type RequestStep = Extract<Step, { method: string }>;
+export type Assertion = Schema["TestAssertion"];
+export type Run = Schema["TestRun"];
+export type RunSummary = Schema["TestRunSummary"];
+export type State = Schema["TestRunState"];
+export type CaseResult = Schema["TestCaseResult"];
+export type StepResult = Schema["TestStepResult"];
+export type AssertionResult = Schema["TestAssertionResult"];
+export type RunPage = { items: RunSummary[]; next_before?: number };
+
+export const identifiers = /^[a-z][a-z0-9_-]{0,62}$/;
+export const identifierPattern = "[a-z][a-z0-9_\\-]{0,62}";
+export const maxDefinitionBytes = 32 * 1024;
+export const root = "/resilience";
+export const suiteRoute = (id: string) => root + "/suites/" + encodeURIComponent(id);
+export const caseRoute = (suite: string, id: string) => suiteRoute(suite) + "/tests/" + encodeURIComponent(id);
+export const runRoute = (run: number) => root + "/runs/" + run;
+export const suiteAPI = (id: string) => "/test-suites/" + encodeURIComponent(id);
+export const caseAPI = (suite: string, id: string) => suiteAPI(suite) + "/tests/" + encodeURIComponent(id);
+export const runAPI = (run: number) => "/test-runs/" + run;
+
+export const states: Record<State, { label: string; tone: string }> = {
+  queued: { label: "Queued", tone: "neutral" },
+  running: { label: "Running", tone: "active" },
+  passed: { label: "Passed", tone: "active" },
+  failed: { label: "Failed", tone: "error" },
+  inconclusive: { label: "Inconclusive", tone: "warning" },
+  cancelled: { label: "Cancelled", tone: "neutral" },
+  timed_out: { label: "Timed out", tone: "warning" },
+  execution_error: { label: "Execution error", tone: "error" },
+};
+
+export function active(state: State) {
+  return state === "queued" || state === "running";
+}
+
+export function canDownload(run: Run) {
+  return !active(run.state) && run.cleanup !== "recovery_required";
+}
+
+export const stepNames: Record<Step["kind"], string> = {
+  baseline: "Baseline",
+  activate: "Activate fault",
+  request: "Request under fault",
+  deactivate: "Restore dependency",
+  wait: "Recovery wait",
+  verify: "Verify recovery",
+};
+
+export const assertionNames: Record<Assertion["type"], string> = {
+  status_equals: "Application status equals",
+  status_in: "Application status in allowed set",
+  duration_below: "Application duration below",
+  header_equals: "Response header equals",
+  json_exists: "JSON field exists",
+  json_equals: "JSON field equals",
+  recovered: "Dependency recovery",
+  fault_injected: "Expected fault injected",
+  fault_within: "Fault within interval",
+  dependency_received: "Dependency received request",
+  upstream_error: "Genuine upstream error",
+  requests_min: "Minimum attributed requests",
+  requests_max: "Maximum attributed requests",
+};
+
+export const allowedHeaders = ["Content-Type", "Cache-Control", "Retry-After", "X-Test-Mode"];
+
+export function isRequest(step: Step): step is RequestStep {
+  return "assertions" in step;
+}
+
+export function newRequest(kind: RequestStep["kind"]): RequestStep {
+  return { kind, method: "GET", path: "/", timeout: "1s", assertions: [{ type: "status_equals", status: 200 }] };
+}
+
+export function draftCase(target = "", scenario = ""): TestCase {
+  return {
+    id: "", target, scenario, timeout: "5s",
+    steps: [newRequest("baseline"), { kind: "activate" }, newRequest("request"), { kind: "deactivate" }, newRequest("verify")],
+  };
+}
+
+export function newAssertion(type: Assertion["type"], service: string): Assertion {
+  switch (type) {
+    case "status_equals": return { type, status: 200 };
+    case "status_in":
+    case "recovered": return { type, statuses: [200] };
+    case "duration_below": return { type, threshold: "1s" };
+    case "header_equals": return { type, header: allowedHeaders[0], value: "" };
+    case "json_exists": return { type, pointer: "/" };
+    case "json_equals": return { type, pointer: "/", value_json: "null" };
+    case "fault_injected": return { type, service, fault: "http_error" };
+    case "fault_within": return { type, service, fault: "http_error", threshold: "1s" };
+    case "dependency_received":
+    case "upstream_error": return { type, service };
+    case "requests_min":
+    case "requests_max": return { type, service, count: 1 };
+  }
+}
+
+function durationMs(value: string) {
+  if (value === "0") return 0;
+  let text = value.replace(/^\+/, "");
+  let ms = 0;
+  const scale: Record<string, number> = { ns: 1e-6, us: .001, "µs": .001, "μs": .001, ms: 1, s: 1000, m: 60000, h: 3600000 };
+  if (!text) return NaN;
+  while (text) {
+    const part = /^(\d+\.?\d*|\.\d+)(ns|us|µs|μs|ms|s|m|h)/.exec(text);
+    if (!part) return NaN;
+    ms += Number(part[1]) * scale[part[2]];
+    text = text.slice(part[0].length);
+  }
+  return ms;
+}
+
+function durationIn(value: string, maxMs: number, allowZero = false) {
+  const ms = durationMs(value);
+  return (allowZero ? ms >= 0 : ms > 0) && ms <= maxMs;
+}
+
+function statusCode(status: number) {
+  return Number.isInteger(status) && status >= 200 && status <= 599;
+}
+
+export function parseScalar(value: string): string | number | boolean | null | undefined {
+  try {
+    const scalar: unknown = JSON.parse(value);
+    if (scalar === null || typeof scalar === "string" || typeof scalar === "number" || typeof scalar === "boolean") {
+      return scalar;
+    }
+  } catch {
+    // Invalid text stays in the draft and is reported by the editor.
+  }
+}
+
+export function assertionProblem(assertion: Assertion, step: RequestStep, services: string[]) {
+  if ("service" in assertion && !services.includes(assertion.service)) return "Select a configured dependency service.";
+  if ("status" in assertion && !statusCode(assertion.status)) return "Enter an HTTP status between 200 and 599.";
+  if ("statuses" in assertion && (assertion.statuses.length === 0 || assertion.statuses.length > 16 || !assertion.statuses.every(statusCode))) {
+    return "Enter allowed HTTP statuses between 200 and 599, separated by commas.";
+  }
+  if ("threshold" in assertion && !durationIn(assertion.threshold, 15000)) return "Enter a positive duration up to 15s.";
+  if ("count" in assertion && (!Number.isInteger(assertion.count) || assertion.count < 0 || assertion.count > 128)) {
+    return "Enter a request count from 0 to 128.";
+  }
+  if ("pointer" in assertion && !/^\/(?:[^~\u0000-\u001f]|~[01])*$/.test(assertion.pointer)) return "Enter a JSON pointer starting with /.";
+  if (assertion.type === "json_equals" && parseScalar(assertion.value_json) === undefined) {
+    return "Enter one JSON scalar. Put double quotes around strings.";
+  }
+  if (assertion.type === "recovered" && step.kind !== "verify") return "Use recovery assertions in the final verification step.";
+  return "";
+}
+
+export function caseProblem(value: TestCase, targets: string[], scenarios: string[], services: string[]) {
+  if (!identifiers.test(value.id)) return { message: "Enter a test ID starting with a lowercase letter, using up to 63 letters, digits, hyphens or underscores." };
+  if (!targets.includes(value.target)) return { message: "Select an application from the startup allowlist." };
+  if (!scenarios.includes(value.scenario)) return { message: "Select a saved dependency scenario." };
+  if (!durationIn(value.timeout, 60000)) return { message: "Enter a positive test timeout up to 1m." };
+  const total = value.steps.reduce((n, step) => n + (isRequest(step) ? step.assertions.length : 0), 0);
+  if (total > 32) return { message: "A test can contain up to 32 assertions." };
+  for (const [stepIndex, step] of value.steps.entries()) {
+    if (step.kind === "wait" && !durationIn(step.duration, 15000)) return { stepIndex, message: "Enter a positive wait up to 15s." };
+    if (!isRequest(step)) continue;
+    if (!/^\/[a-zA-Z0-9/._~-]*$/.test(step.path) || step.path.length > 256 || step.path.includes("//")
+      || step.path.split("/").some(part => part === "." || part === "..")) {
+      return { stepIndex, message: "Enter a canonical application path starting with /. Omit query parameters and fragments." };
+    }
+    if (!durationIn(step.timeout, 15000)) return { stepIndex, message: "Enter a positive request timeout up to 15s." };
+    if (step.observe_for && !durationIn(step.observe_for, 2000, true)) return { stepIndex, message: "Enter an observation duration from 0 to 2s." };
+    if (step.assertions.length === 0) return { stepIndex, message: "Add at least one assertion to this request." };
+    for (const [assertionIndex, assertion] of step.assertions.entries()) {
+      const message = assertionProblem(assertion, step, services);
+      if (message) return { stepIndex, assertionIndex, message };
+    }
+  }
+}
+
+export function move<T>(items: T[], from: number, to: number) {
+  if (from < 0 || from >= items.length || to < 0 || to >= items.length || from === to) return items;
+  const next = [...items];
+  next.splice(to, 0, ...next.splice(from, 1));
+  return next;
+}
+
+export function summarizeAssertions(tests: CaseResult[]) {
+  const counts = { passed: 0, failed: 0, inconclusive: 0 };
+  for (const test of tests) {
+    for (const step of test.steps) {
+      for (const assertion of step.assertions) counts[assertion.state]++;
+    }
+  }
+  return counts;
+}
+
+export function planProgress(test: CaseResult) {
+  const recorded = new Set(test.steps.map(step => step.index));
+  const next = test.definition.steps.findIndex((_, index) => !recorded.has(index));
+  return { saved: recorded.size, planned: test.definition.steps.length, next: active(test.state) && next >= 0 ? next : null };
+}
+
+export function expectation(assertion?: Assertion) {
+  if (!assertion) return "";
+  switch (assertion.type) {
+    case "status_equals": return "HTTP " + assertion.status;
+    case "status_in":
+    case "recovered": return "HTTP " + assertion.statuses.join(", ");
+    case "duration_below": return "Below " + assertion.threshold;
+    case "header_equals": return assertion.header + " matches authored value";
+    case "json_exists": return assertion.pointer + " exists";
+    case "json_equals": {
+      const scalar = parseScalar(assertion.value_json);
+      return assertion.pointer + " = " + (typeof scalar === "string" || scalar === undefined ? "authored scalar" : assertion.value_json);
+    }
+    case "fault_injected": return assertion.fault.replaceAll("_", " ") + " on " + assertion.service;
+    case "fault_within": return assertion.fault.replaceAll("_", " ") + " on " + assertion.service + " within " + assertion.threshold;
+    case "dependency_received":
+    case "upstream_error": return assertion.service;
+    case "requests_min": return assertion.service + " ≥ " + assertion.count;
+    case "requests_max": return assertion.service + " ≤ " + assertion.count;
+  }
+}
+
+export function observation(value: AssertionResult) {
+  if (value.observed_status !== undefined) return "HTTP " + value.observed_status;
+  if (value.observed_duration !== undefined) return value.observed_duration;
+  if (value.observed_count !== undefined) return value.observed_count + " attributed";
+}
+
+export const evidenceReasons: Record<string, string> = {
+  application_exchange_failed: "The application exchange failed.",
+  application_exchange_incomplete: "The application exchange did not complete.",
+  assertion_failed: "One or more assertions failed.",
+  cancelled: "Cancellation stopped the run.",
+  deadline_exceeded: "The execution deadline was reached.",
+  incomplete_proxy_observation: "The proxy observation window was incomplete.",
+  insufficient_evidence: "The runner could not establish the required evidence.",
+  invalid_json_response: "The application response was not valid JSON.",
+  missing_fault_or_restored_dependency_evidence: "Restoration requires both an observed fault and a restored dependency response.",
+  no_correlated_proxy_events: "No attributed dependency calls were captured.",
+  no_correlated_service_requests: "No attributed calls for the selected dependency were captured.",
+  observation_unavailable: "The proxy observation scope was unavailable.",
+  process_interrupted: "Stresswire stopped before it could finish this run.",
+  progress_write_failed: "Step progress could not be saved.",
+  proxy_observation_gap: "The private observation window was incomplete.",
+  report_observation_samples_truncated: "Only a bounded sample of attributed requests is shown.",
+  response_body_limit: "The application response exceeded the inspection limit.",
+  running_state_write_failed: "The runner could not save the running state.",
+  terminal_state_write_failed_restart_required: "The final state could not be saved. Restart Stresswire to reconcile the record.",
+};
+
+export function evidenceReason(value: string) {
+  return evidenceReasons[value] ?? value.replaceAll("_", " ");
+}
+
+export function downloadReady(contentType: string | null, kind: "json" | "yaml") {
+  return contentType?.split(";")[0].trim() === "application/" + kind;
+}

@@ -5,6 +5,7 @@ import { APIError, Client, message } from "./api";
 import type { Session } from "./api";
 import { Configuration, Settings } from "./configuration";
 import { ExistingScenarioEditor, ExistingServiceEditor, Scenarios, ScenarioEditor, ServiceDetails, ServiceEditor, Services } from "./resources";
+import { Resilience, ResilienceOverview } from "./resilience";
 import { useOperatorData, useTraffic } from "./state";
 import { Overview, Traffic } from "./traffic";
 import { Blank, Button, Field, go, Heading, Link, Notice, revisionNumber } from "./ui";
@@ -71,7 +72,7 @@ function Connect({ expired, connect }: { expired: boolean; connect: (session: Se
 }
 
 const navigation = [
-  ["Overview", "/"], ["Services", "/services"], ["Scenarios", "/scenarios"],
+  ["Overview", "/"], ["Services", "/services"], ["Scenarios", "/scenarios"], ["Resilience", "/resilience"],
   ["Live traffic", "/traffic"], ["Configuration", "/configuration"], ["Settings", "/settings"],
 ] as const;
 
@@ -124,7 +125,9 @@ function App({ session, cleared }: { session: Session; cleared: (expired: boolea
   const control = catalog && { client, catalog, refresh: operator.refresh };
   const lost = <><Heading title="Page unavailable" /><Blank>This page or resource could not be found. <Link to="/">Go to overview</Link></Blank></>;
   let content = lost;
-  if (!view) content = <Overview operator={operator} traffic={traffic} />;
+  if (!view) content = <><Overview operator={operator} traffic={traffic} /><ResilienceOverview client={client} hint={traffic.runHint} /></>;
+  else if (view === "resilience") content = <Resilience client={client} path={pathname} config={catalog?.config}
+    hint={traffic.runHint} connection={traffic.connection} reset={traffic.reset} />;
   else if (view === "traffic") {
     const sequence = first && /^[1-9][0-9]*$/.test(first) ? Number(first) : undefined;
     content = <Traffic traffic={traffic} serviceIDs={catalog?.config.services.map(service => service.name) ?? []}

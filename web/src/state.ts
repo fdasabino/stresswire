@@ -72,6 +72,7 @@ export function useTraffic(client: Client, reload: (signal?: AbortSignal) => Pro
   const [retention, setRetention] = useState({ earliest: 0, latest: 0, dropped: 0, capacity });
   const [gap, setGap] = useState<Gap>();
   const [reset, setReset] = useState("");
+  const [runHint, setRunHint] = useState(0);
   useEffect(() => {
     const abort = new AbortController();
     const signal = abort.signal;
@@ -88,6 +89,7 @@ export function useTraffic(client: Client, reload: (signal?: AbortSignal) => Pro
         setEntries(previous => [...previous, ...batch.filter(entry => entry.kind !== "test_run_changed")].slice(-capacity));
         const latest = batch[batch.length - 1].sequence;
         setRetention(previous => advanceWindow(previous, latest));
+        if (batch.some(entry => entry.kind === "test_run_changed")) setRunHint(n => n + 1);
       }
       if (changed && !refreshPending) {
         changed = false;
@@ -135,6 +137,7 @@ export function useTraffic(client: Client, reload: (signal?: AbortSignal) => Pro
                 delay = 250;
                 setConnection("live");
                 setRetention(frame.data);
+                setRunHint(n => n + 1);
                 break;
               case "reset":
                 pending = [];
@@ -149,6 +152,7 @@ export function useTraffic(client: Client, reload: (signal?: AbortSignal) => Pro
                 break;
               case "gap":
                 setGap(frame.data);
+                setRunHint(n => n + 1);
                 break;
               case "entry":
                 if (frame.data.sequence <= seen) break;
@@ -183,5 +187,5 @@ export function useTraffic(client: Client, reload: (signal?: AbortSignal) => Pro
     void connect();
     return () => { abort.abort(); clearInterval(timer); };
   }, [client, reload, resetData]);
-  return { connection, entries, retention, gap, reset };
+  return { connection, entries, retention, gap, reset, runHint };
 }

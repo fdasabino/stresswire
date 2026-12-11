@@ -80,3 +80,21 @@ See the maintainers’ installation and compatibility notes for [gopls](https://
 - **Graphify** can map dependencies and call paths. The local AST-only extraction completed successfully in a temporary directory. From the repository root, use `graphify extract . --code-only --out "$(mktemp -d)"` and inspect results against source. Keep graph output local and out of Git. Avoid semantic extraction, global merge, and network integrations for this project. [Graphify documentation](https://github.com/Graphify-Labs/graphify)
 - **Mainline** can check for overlapping work in a configured Git checkout. Start with `mainline preflight --json` and inspect only the reported overlap. This checkout has Git history and remains uninitialised for Mainline. Enable repository hooks or intents only as part of an authorised Mainline setup. [Mainline documentation](https://github.com/mainline-org/mainline)
 - **RTK** can compact exploratory reads such as `rtk rg -n 'ReverseProxy' internal`. Run verification directly through Make and retain its output. Hook and pipeline installation is outside the verification workflow. [RTK documentation](https://github.com/rtk-ai/rtk)
+
+## D2 resilience browser coverage
+
+The [D2 design handoff](design-handoff/resilience-testing.md) documents the approved console extension. `make smoke-browser` runs the existing console workflows and the resilience console against the local synthetic fixture. `make smoke-resilience` exercises the runner and fixture independently of the console.
+
+The browser smoke driver creates isolated temporary state, starts the management binary with a fixture startup allowlist and opens Chrome with a temporary profile. Set `STRESSWIRE_RESILIENCE_SCREENSHOTS` to an output directory to capture the test editor, failed and running details, and compact inconclusive evidence. The checks require permission to bind loopback sockets.
+
+| Journey | Browser verification evidence |
+| --- | --- |
+| Suite and case authoring | Create an empty suite, add and edit a case, inspect all supported step and assertion field groups, and verify suite revisions. Use an operator write to force a stale editor response. Check that the draft stays visible and the UI requires explicit review before retrying. |
+| Definition transfer | Validate invalid and valid YAML. Import a new suite and explicitly replace a reviewed revision. Download the saved YAML and compare the fixture identity and ordered cases. |
+| Isolated execution | Start the passing fixture and verify committed progress and a passed recovery check. Start the deliberately failing fixture and verify a failed application assertion alongside the passed fault assertion. Inspect the live scenario before and after the executions. |
+| Evidence and cancellation | Use a fixture without capability propagation to verify an inconclusive proxy assertion. Start a bounded wait, request cancellation, and wait for a persisted terminal state. An admission while the run is active should visibly explain the occupied slot. |
+| Results and reports | Open a historical run after editing its saved suite. Verify the captured revision, case, evidence and assertion summary. Download the terminal JSON and parse its ID, state, recorded cases and cleanup. An unavailable retained run links back to history. |
+| Recovery of the interface | Disconnect the lifecycle stream and verify periodic reads of active runs. Reconnect and verify reconciliation from the persisted resource. Expire the browser session and verify sign-in without replaying a mutation. |
+| Desktop and compact | Capture real browser screenshots at the review widths. Walk the skip link, tabs, editing controls, timeline, dialogs, cancellation and report download by keyboard. Verify labels, focus entry and return, status announcements and horizontal overflow. |
+
+Keep credentials out of fixtures and browser logs. Compare only documented application and proxy fields. A fault badge, a returned HTTP status and the overall run result are three independent signals. Use `make web-verify` to run the frontend tests and compare regenerated API types and bundles with the checked-in assets. The browser smoke driver serves the console from the compiled Go executable.
