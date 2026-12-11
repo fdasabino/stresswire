@@ -2,6 +2,8 @@ package management
 
 import (
 	"context"
+	"crypto/rand"
+	"encoding/hex"
 	"encoding/json/v2"
 	"errors"
 	"log/slog"
@@ -9,6 +11,7 @@ import (
 	"runtime/debug"
 	"strconv"
 	"strings"
+	"sync"
 	"time"
 
 	"github.com/stresswire/stresswire/internal/config"
@@ -25,16 +28,22 @@ const (
 )
 
 type API struct {
-	mux      *http.ServeMux
-	control  *control.Control
-	recorder *telemetry.Recorder
-	recent   *telemetry.Recent
-	logger   *slog.Logger
-	started  time.Time
-	version  string
-	host     string
-	token    string
-	slots    chan struct{}
+	mux         *http.ServeMux
+	control     *control.Control
+	recorder    *telemetry.Recorder
+	recent      *telemetry.Recent
+	logger      *slog.Logger
+	started     time.Time
+	processID   string
+	browser     browserSessions
+	streams     chan struct{}
+	streamStop  chan struct{}
+	stopStreams sync.Once
+	heartbeat   time.Duration
+	version     string
+	host        string
+	token       string
+	slots       chan struct{}
 }
 
 func New(host, token string, controller *control.Control, recorder *telemetry.Recorder, recent *telemetry.Recent, logger *slog.Logger) *API {
@@ -42,10 +51,15 @@ func New(host, token string, controller *control.Control, recorder *telemetry.Re
 	if info, ok := debug.ReadBuildInfo(); ok && info.Main.Version != "" && info.Main.Version != "(devel)" {
 		version = info.Main.Version
 	}
+	var process [16]byte
+	rand.Read(process[:])
 	a := &API{
 		mux: http.NewServeMux(), control: controller, recorder: recorder, recent: recent,
-		logger: logger, started: time.Now().UTC(), version: version, host: host, token: token,
-		slots: make(chan struct{}, maxInFlight),
+		logger: logger, started: time.Now(), version: version, host: host, token: token,
+		slots:     make(chan struct{}, maxInFlight),
+		processID: hex.EncodeToString(process[:]),
+		browser:   newBrowserSessions(),
+		streams:   make(chan struct{}, maxEventStreams), streamStop: make(chan struct{}), heartbeat: heartbeatInterval,
 	}
 	a.mount("/health", get(a.health))
 	a.mount("/status", get(a.status))
@@ -63,6 +77,8 @@ func New(host, token string, controller *control.Control, recorder *telemetry.Re
 	a.mount("/config/export", get(a.exportConfig))
 	a.mount("/metrics", get(a.metrics))
 	a.mount("/events", get(a.events))
+	a.mount(browserBootstrapRoute, post(a.bootstrap))
+	a.mount(browserSessionRoute, post(a.establishSession), endpoint{http.MethodDelete, a.revokeSession})
 	a.mux.HandleFunc("/", func(w http.ResponseWriter, _ *http.Request) {
 		fail(w, http.StatusNotFound, "not_found", "management endpoint not found")
 	})
@@ -95,11 +111,30 @@ func (a *API) mount(path string, endpoints ...endpoint) {
 func (a *API) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	w.Header().Set("Cache-Control", "no-store")
 	w.Header().Set("X-Content-Type-Options", "nosniff")
-	if !a.authorise(w, r) {
+	w.Header().Set("Cross-Origin-Resource-Policy", "same-origin")
+	w.Header().Set("Referrer-Policy", "no-referrer")
+	if !a.checkPeer(w, r) {
 		return
 	}
 	if !security.ValidRequestTarget(r) || r.URL.EscapedPath() != r.URL.Path {
 		fail(w, http.StatusBadRequest, "invalid_target", "management requires a canonical origin-form request target")
+		return
+	}
+	if r.URL.Path == appRoot || strings.HasPrefix(r.URL.Path, appRoot+"/") {
+		a.serveApp(w, r)
+		return
+	}
+	auth, ok := a.authorise(w, r)
+	if !ok {
+		return
+	}
+	r = withAuthorisation(r, auth)
+	if r.URL.Path == streamPath {
+		if r.ContentLength != 0 || len(r.TransferEncoding) != 0 {
+			fail(w, http.StatusBadRequest, "unexpected_body", "this operation does not accept a request body")
+			return
+		}
+		a.streamEvents(w, r)
 		return
 	}
 	select {
@@ -135,7 +170,7 @@ func usesBody(method, path string) bool {
 		return path == prefix+"/services/{id}" || path == prefix+"/scenarios/{id}"
 	}
 	if method == http.MethodPost {
-		return path == prefix+"/services" || path == prefix+"/scenarios" || path == prefix+"/config/validate" || path == prefix+"/config/import"
+		return path == prefix+"/services" || path == prefix+"/scenarios" || path == prefix+"/config/validate" || path == prefix+"/config/import" || path == browserSessionPath
 	}
 	return false
 }
@@ -218,10 +253,12 @@ func (a *API) status(w http.ResponseWriter, _ *http.Request) {
 	rev := a.control.View().Revision
 	w.Header().Set("ETag", etag(rev.ID))
 	data(w, http.StatusOK, struct {
-		Mode     string    `json:"mode"`
-		Revision uint64    `json:"revision"`
-		Started  time.Time `json:"started_at"`
-	}{"managed", rev.ID, a.started})
+		Mode      string    `json:"mode"`
+		Revision  uint64    `json:"revision"`
+		Started   time.Time `json:"started_at"`
+		ProcessID string    `json:"process_id"`
+		Uptime    uint64    `json:"uptime_seconds"`
+	}{"managed", rev.ID, a.started.UTC(), a.processID, uint64(time.Since(a.started) / time.Second)})
 }
 
 func (a *API) getVersion(w http.ResponseWriter, _ *http.Request) {

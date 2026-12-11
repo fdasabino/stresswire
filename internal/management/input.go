@@ -16,7 +16,7 @@ import (
 	"github.com/stresswire/stresswire/internal/telemetry"
 )
 
-func readBody(w http.ResponseWriter, r *http.Request, mediaType string) ([]byte, bool) {
+func readBody(w http.ResponseWriter, r *http.Request, mediaType string, limit int64) ([]byte, bool) {
 	values := r.Header.Values("Content-Type")
 	if len(values) != 1 || len(r.Header.Values("Content-Encoding")) != 0 {
 		fail(w, http.StatusUnsupportedMediaType, "unsupported_media_type", "expected an uncompressed "+mediaType+" body")
@@ -27,14 +27,14 @@ func readBody(w http.ResponseWriter, r *http.Request, mediaType string) ([]byte,
 		fail(w, http.StatusUnsupportedMediaType, "unsupported_media_type", "expected an uncompressed "+mediaType+" body")
 		return nil, false
 	}
-	if r.ContentLength > config.MaxDocumentSize {
-		fail(w, http.StatusRequestEntityTooLarge, "body_too_large", "request body must be at most 1 MiB")
+	if r.ContentLength > limit {
+		fail(w, http.StatusRequestEntityTooLarge, "body_too_large", "request body exceeds the allowed size")
 		return nil, false
 	}
-	body, err := io.ReadAll(http.MaxBytesReader(w, r.Body, config.MaxDocumentSize))
+	body, err := io.ReadAll(http.MaxBytesReader(w, r.Body, limit))
 	var sizeErr *http.MaxBytesError
 	if errors.As(err, &sizeErr) {
-		fail(w, http.StatusRequestEntityTooLarge, "body_too_large", "request body must be at most 1 MiB")
+		fail(w, http.StatusRequestEntityTooLarge, "body_too_large", "request body exceeds the allowed size")
 		return nil, false
 	}
 	if err != nil {
@@ -66,7 +66,7 @@ func decodeObject(body []byte, target any) bool {
 
 func readObject[T any](w http.ResponseWriter, r *http.Request) (T, bool) {
 	var result T
-	body, ok := readBody(w, r, "application/json")
+	body, ok := readBody(w, r, "application/json", config.MaxDocumentSize)
 	if !ok {
 		return result, false
 	}
@@ -78,7 +78,7 @@ func readObject[T any](w http.ResponseWriter, r *http.Request) (T, bool) {
 }
 
 func readYAML(w http.ResponseWriter, r *http.Request) (config.Document, bool) {
-	body, ok := readBody(w, r, "application/yaml")
+	body, ok := readBody(w, r, "application/yaml", config.MaxDocumentSize)
 	if !ok {
 		return config.Document{}, false
 	}

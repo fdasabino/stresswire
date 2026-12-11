@@ -1,6 +1,8 @@
 package integration
 
 import (
+	"bufio"
+	"context"
 	"fmt"
 	"io"
 	"log/slog"
@@ -234,5 +236,80 @@ func TestManagedActivationStreamAndRestart(t *testing.T) {
 	if !strings.Contains(events, `"fault":"latency","outcome":"upstream_error","forwarded":true,"upstream_error":true`) ||
 		strings.Contains(events, "redaction-marker") || strings.Contains(events, `/bad`) || strings.Contains(logs.String(), managementTestToken) {
 		t.Fatalf("misclassified or unsafe events: %s", events)
+	}
+}
+
+func TestManagedStreamConcurrentTrafficAndEdits(t *testing.T) {
+	upstream := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		w.WriteHeader(http.StatusBadGateway)
+	}))
+	t.Cleanup(upstream.Close)
+	yaml := fmt.Sprintf("services: [{name: bank, route: /bank, upstream: %q}]\n", upstream.URL)
+	f := startManaged(t, privateDatabase(t), yaml, nil)
+	ctx, cancel := context.WithTimeout(t.Context(), 5*time.Second)
+	defer cancel()
+	stream := request(t, "GET", f.management.URL+"/api/v1/events/stream", nil).WithContext(ctx)
+	stream.Header.Set("Authorization", "Bearer "+managementTestToken)
+	res, err := f.management.Client().Do(stream)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer res.Body.Close()
+	if res.StatusCode != 200 || !strings.HasPrefix(res.Header.Get("Content-Type"), "text/event-stream") {
+		t.Fatalf("event stream response %d %v", res.StatusCode, res.Header)
+	}
+	reader := bufio.NewReader(res.Body)
+	if line, err := reader.ReadString('\n'); err != nil || !strings.HasPrefix(line, "id: ") {
+		t.Fatalf("event stream did not start: %s (%v)", line, err)
+	}
+	f.call(t, 201, "POST", "/scenarios", `{"name":"delay","service":"bank","rules":[{"fault":{"type":"latency","duration":"1ms"}}]}`, 1)
+	f.call(t, 200, "POST", "/scenarios/delay/activate", "", 2)
+	var group sync.WaitGroup
+	results := make(chan error, 16)
+	for range cap(results) {
+		group.Go(func() {
+			response, err := f.proxy.Client().Get(f.proxy.URL + "/bank/accounts?private=redaction-marker")
+			if err != nil {
+				results <- err
+				return
+			}
+			_, err = io.Copy(io.Discard, response.Body)
+			closeErr := response.Body.Close()
+			if err != nil || closeErr != nil || response.StatusCode != 502 {
+				results <- fmt.Errorf("proxy result %d: read=%v close=%v", response.StatusCode, err, closeErr)
+			}
+		})
+	}
+	f.call(t, 201, "POST", "/services", fmt.Sprintf(`{"name":"second","route":"/second","upstream":%q}`, upstream.URL), 3)
+	group.Wait()
+	close(results)
+	for err := range results {
+		t.Error(err)
+	}
+	var traffic, changes int
+	for traffic < cap(results) || changes < 3 {
+		line, err := reader.ReadString('\n')
+		if err != nil {
+			t.Fatalf("stream ended with traffic=%d changes=%d: %v", traffic, changes, err)
+		}
+		if strings.HasPrefix(line, "data: ") {
+			body := strings.TrimSpace(strings.TrimPrefix(line, "data: "))
+			if strings.Contains(body, "redaction-marker") {
+				t.Fatal("stream retained a sensitive query parameter")
+			}
+			if strings.Contains(body, `"kind":"request_completed"`) {
+				if !strings.Contains(body, `"fault":"latency"`) || !strings.Contains(body, `"upstream_error":true`) {
+					t.Fatalf("injected latency and genuine upstream failure separated: %s", body)
+				}
+				traffic++
+			}
+			if strings.Contains(body, `"kind":"configuration_changed"`) {
+				changes++
+			}
+		}
+	}
+	counts := f.recorder.Counts()
+	if counts.TotalRequests != 16 || counts.UpstreamErrors != 16 || counts.InjectedFaults != 16 {
+		t.Fatalf("stream altered process counters: %+v", counts)
 	}
 }

@@ -2,8 +2,8 @@
   "openapi": "3.1.1",
   "info": {
     "title": "Stresswire Management API",
-    "version": "1.0.0",
-    "description": "Local operator API. All requests require a bearer token. Use the exact numeric loopback listener authority. Browser origins are rejected. Catalog edits require If-Match and return the committed ETag."
+    "version": "1.1.0",
+    "description": "Local operator API. Use the exact numeric loopback listener authority. Authenticate with the CLI bearer or a temporary same-origin browser session. Browser authenticated requests require X-Stresswire-Browser: 1 and Sec-Fetch-Site: same-origin. Origin must match exactly when sent and is required on browser mutations. Catalog edits require If-Match and return the committed ETag."
   },
   "servers": [
     {
@@ -14,6 +14,9 @@
   "security": [
     {
       "localBearer": []
+    },
+    {
+      "browserSession": []
     }
   ],
   "paths": {
@@ -85,7 +88,9 @@
                       "required": [
                         "mode",
                         "revision",
-                        "started_at"
+                        "started_at",
+                        "process_id",
+                        "uptime_seconds"
                       ],
                       "properties": {
                         "mode": {
@@ -99,6 +104,14 @@
                         "started_at": {
                           "type": "string",
                           "format": "date-time"
+                        },
+                        "process_id": {
+                          "type": "string",
+                          "pattern": "^[0-9a-f]{32}$"
+                        },
+                        "uptime_seconds": {
+                          "type": "integer",
+                          "minimum": 0
                         }
                       }
                     }
@@ -1340,6 +1353,194 @@
           }
         ]
       }
+    },
+    "/browser/bootstrap": {
+      "post": {
+        "operationId": "issueBrowserBootstrap",
+        "security": [
+          {
+            "localBearer": []
+          }
+        ],
+        "description": "Mint a single-use two-minute code. Each new code replaces the pending code.",
+        "responses": {
+          "201": {
+            "description": "Issued browser bootstrap code.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "required": [
+                    "data"
+                  ],
+                  "properties": {
+                    "data": {
+                      "$ref": "#/components/schemas/BootstrapIssue"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/Error400"
+          },
+          "401": {
+            "$ref": "#/components/responses/Error401"
+          },
+          "403": {
+            "$ref": "#/components/responses/Error403"
+          },
+          "503": {
+            "$ref": "#/components/responses/Error503"
+          }
+        }
+      }
+    },
+    "/browser/session": {
+      "post": {
+        "operationId": "establishBrowserSession",
+        "security": [],
+        "description": "Redeem the one-time code and receive a 30-minute browser credential. Do not send an Authorization header.",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/BrowserMarker"
+          },
+          {
+            "$ref": "#/components/parameters/BrowserSite"
+          },
+          {
+            "$ref": "#/components/parameters/BrowserOrigin"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "description": "JSON request of at most 1 KiB.",
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/BootstrapRedemption"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "Browser credential established.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "required": [
+                    "data"
+                  ],
+                  "properties": {
+                    "data": {
+                      "$ref": "#/components/schemas/BrowserSession"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/Error400"
+          },
+          "401": {
+            "$ref": "#/components/responses/Error401"
+          },
+          "403": {
+            "$ref": "#/components/responses/Error403"
+          },
+          "413": {
+            "$ref": "#/components/responses/Error413"
+          },
+          "415": {
+            "$ref": "#/components/responses/Error415"
+          },
+          "503": {
+            "$ref": "#/components/responses/Error503"
+          }
+        }
+      },
+      "delete": {
+        "operationId": "revokeBrowserSession",
+        "description": "A browser credential revokes its session. The CLI bearer revokes every browser session and pending bootstrap.",
+        "responses": {
+          "204": {
+            "description": "Revocation completed."
+          },
+          "400": {
+            "$ref": "#/components/responses/Error400"
+          },
+          "401": {
+            "$ref": "#/components/responses/Error401"
+          },
+          "403": {
+            "$ref": "#/components/responses/Error403"
+          },
+          "503": {
+            "$ref": "#/components/responses/Error503"
+          }
+        }
+      }
+    },
+    "/events/stream": {
+      "get": {
+        "operationId": "streamEvents",
+        "description": "Bounded SSE stream. See event-stream.md for framing and reconnection.",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/ResumeEvent"
+          },
+          {
+            "$ref": "#/components/parameters/EventCursor"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "SSE UTF-8 response. A credential is required for every connection.",
+            "content": {
+              "text/event-stream": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            },
+            "x-event-data": {
+              "ready": {
+                "$ref": "#/components/schemas/StreamReady"
+              },
+              "gap": {
+                "$ref": "#/components/schemas/StreamGap"
+              },
+              "reset": {
+                "$ref": "#/components/schemas/StreamReset"
+              },
+              "request_completed": {
+                "$ref": "#/components/schemas/Event"
+              },
+              "configuration_changed": {
+                "$ref": "#/components/schemas/Event"
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/Error400"
+          },
+          "401": {
+            "$ref": "#/components/responses/Error401"
+          },
+          "403": {
+            "$ref": "#/components/responses/Error403"
+          },
+          "503": {
+            "$ref": "#/components/responses/Error503"
+          }
+        }
+      }
     }
   },
   "components": {
@@ -1348,6 +1549,12 @@
         "type": "http",
         "scheme": "bearer",
         "bearerFormat": "64 lowercase hexadecimal characters"
+      },
+      "browserSession": {
+        "type": "apiKey",
+        "name": "Authorization",
+        "in": "header",
+        "description": "Use StresswireSession followed by one space and the short-lived credential. Same-origin browser policy applies."
       }
     },
     "schemas": {
@@ -1957,6 +2164,130 @@
             "const": 1024
           }
         }
+      },
+      "BootstrapIssue": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "code",
+          "expires_at"
+        ],
+        "properties": {
+          "code": {
+            "type": "string",
+            "pattern": "^[A-Za-z0-9_-]{43}$"
+          },
+          "expires_at": {
+            "type": "string",
+            "format": "date-time"
+          }
+        }
+      },
+      "BootstrapRedemption": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "code"
+        ],
+        "properties": {
+          "code": {
+            "type": "string",
+            "pattern": "^[A-Za-z0-9_-]{43}$"
+          }
+        }
+      },
+      "BrowserSession": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "session",
+          "expires_at"
+        ],
+        "properties": {
+          "session": {
+            "type": "string",
+            "pattern": "^[A-Za-z0-9_-]{43}$"
+          },
+          "expires_at": {
+            "type": "string",
+            "format": "date-time"
+          }
+        }
+      },
+      "StreamReady": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "process_id",
+          "earliest",
+          "latest",
+          "dropped",
+          "capacity"
+        ],
+        "properties": {
+          "process_id": {
+            "type": "string",
+            "pattern": "^[0-9a-f]{32}$"
+          },
+          "earliest": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "latest": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "dropped": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "capacity": {
+            "const": 1024
+          }
+        }
+      },
+      "StreamReset": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "process_id",
+          "reason"
+        ],
+        "properties": {
+          "process_id": {
+            "type": "string",
+            "pattern": "^[0-9a-f]{32}$"
+          },
+          "reason": {
+            "enum": [
+              "process_changed",
+              "cursor_ahead"
+            ]
+          }
+        }
+      },
+      "StreamGap": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "first_missing",
+          "last_missing",
+          "earliest"
+        ],
+        "properties": {
+          "first_missing": {
+            "type": "integer",
+            "minimum": 1
+          },
+          "last_missing": {
+            "type": "integer",
+            "minimum": 1
+          },
+          "earliest": {
+            "type": "integer",
+            "minimum": 1
+          }
+        }
       }
     },
     "parameters": {
@@ -2017,6 +2348,55 @@
           "maximum": 18446744073709551615,
           "default": 0
         }
+      },
+      "BrowserMarker": {
+        "name": "X-Stresswire-Browser",
+        "in": "header",
+        "required": true,
+        "description": "Explicit browser request marker.",
+        "schema": {
+          "type": "string",
+          "const": "1"
+        }
+      },
+      "BrowserSite": {
+        "name": "Sec-Fetch-Site",
+        "in": "header",
+        "required": true,
+        "description": "Fetch Metadata from the browser.",
+        "schema": {
+          "type": "string",
+          "const": "same-origin"
+        }
+      },
+      "BrowserOrigin": {
+        "name": "Origin",
+        "in": "header",
+        "required": true,
+        "description": "Exact management origin, including its port.",
+        "schema": {
+          "type": "string"
+        }
+      },
+      "ResumeEvent": {
+        "name": "Last-Event-ID",
+        "in": "header",
+        "required": false,
+        "description": "Resume after this process and sequence. Takes precedence over the cursor query.",
+        "schema": {
+          "type": "string",
+          "pattern": "^[0-9a-f]{32}:(?:0|[1-9][0-9]{0,19})$"
+        }
+      },
+      "EventCursor": {
+        "name": "cursor",
+        "in": "query",
+        "required": false,
+        "description": "Initial resume cursor when Last-Event-ID is absent.",
+        "schema": {
+          "type": "string",
+          "pattern": "^[0-9a-f]{32}:(?:0|[1-9][0-9]{0,19})$"
+        }
       }
     },
     "headers": {
@@ -2034,7 +2414,7 @@
         }
       },
       "WWW-Authenticate": {
-        "description": "Bearer challenge.",
+        "description": "Management authentication challenge when supplied.",
         "schema": {
           "type": "string"
         }
@@ -2058,7 +2438,7 @@
         }
       },
       "Error401": {
-        "description": "Missing or invalid bearer token.",
+        "description": "Missing, invalid or expired management credential.",
         "content": {
           "application/json": {
             "schema": {
@@ -2066,14 +2446,10 @@
             }
           }
         },
-        "headers": {
-          "WWW-Authenticate": {
-            "$ref": "#/components/headers/WWW-Authenticate"
-          }
-        }
+        "headers": {}
       },
       "Error403": {
-        "description": "Host, peer or browser-origin check rejected this request.",
+        "description": "Host, peer, browser-origin, or operator-only policy rejected this request.",
         "content": {
           "application/json": {
             "schema": {

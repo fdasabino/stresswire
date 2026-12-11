@@ -1,0 +1,558 @@
+{
+  "description": "Standalone synthetic response and frame examples. The empty page, gap, reset and export excerpt illustrate independent situations. No credential material or real upstream destinations.",
+  "responses": [
+    {
+      "operation": "getHealth",
+      "status": 200,
+      "body": {
+        "data": {
+          "status": "ok"
+        }
+      }
+    },
+    {
+      "operation": "getStatus",
+      "status": 200,
+      "headers": {
+        "ETag": "\"rev-11\""
+      },
+      "body": {
+        "data": {
+          "mode": "managed",
+          "revision": 11,
+          "started_at": "2026-12-11T12:44:12Z",
+          "process_id": "8f4e3b1a2c6d497080190abcdeff1234",
+          "uptime_seconds": 684
+        }
+      }
+    },
+    {
+      "operation": "getVersion",
+      "status": 200,
+      "body": {
+        "data": {
+          "version": "devel",
+          "api_version": "v1"
+        }
+      }
+    },
+    {
+      "operation": "listServices",
+      "status": 200,
+      "headers": {
+        "ETag": "\"rev-11\""
+      },
+      "body": {
+        "data": {
+          "items": [
+            {
+              "name": "catalog-api",
+              "route": "/catalog",
+              "upstream": "https://catalog.example.test/v1",
+              "timeout": "3s"
+            },
+            {
+              "name": "pricing-api",
+              "route": "/pricing",
+              "upstream": "https://pricing.example.test",
+              "timeout": "2s"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "operation": "getService",
+      "status": 200,
+      "headers": {
+        "ETag": "\"rev-11\""
+      },
+      "body": {
+        "data": {
+          "name": "catalog-api",
+          "route": "/catalog",
+          "upstream": "https://catalog.example.test/v1",
+          "timeout": "3s"
+        }
+      }
+    },
+    {
+      "operation": "listScenarios",
+      "status": 200,
+      "headers": {
+        "ETag": "\"rev-11\""
+      },
+      "body": {
+        "data": {
+          "items": [
+            {
+              "name": "catalog-delay",
+              "service": "catalog-api",
+              "enabled": true,
+              "seed": "42",
+              "rules": [
+                {
+                  "match": {
+                    "method": "GET",
+                    "path": "/orders"
+                  },
+                  "fault": {
+                    "type": "latency",
+                    "duration": "250ms",
+                    "probability": 0.4
+                  }
+                },
+                {
+                  "match": {
+                    "method": "GET",
+                    "path": "/fallback"
+                  },
+                  "fault": {
+                    "type": "malformed_json",
+                    "probability": 0.1
+                  }
+                }
+              ]
+            },
+            {
+              "name": "pricing-outage",
+              "service": "pricing-api",
+              "enabled": false,
+              "rules": [
+                {
+                  "match": {
+                    "method": "GET",
+                    "path": "/quotes"
+                  },
+                  "fault": {
+                    "type": "http_error",
+                    "status": 503
+                  }
+                }
+              ]
+            }
+          ]
+        }
+      }
+    },
+    {
+      "operation": "getScenario",
+      "status": 200,
+      "headers": {
+        "ETag": "\"rev-11\""
+      },
+      "body": {
+        "data": {
+          "name": "catalog-delay",
+          "service": "catalog-api",
+          "enabled": true,
+          "seed": "42",
+          "rules": [
+            {
+              "match": {
+                "method": "GET",
+                "path": "/orders"
+              },
+              "fault": {
+                "type": "latency",
+                "duration": "250ms",
+                "probability": 0.4
+              }
+            },
+            {
+              "match": {
+                "method": "GET",
+                "path": "/fallback"
+              },
+              "fault": {
+                "type": "malformed_json",
+                "probability": 0.1
+              }
+            }
+          ]
+        }
+      }
+    },
+    {
+      "operation": "getConfig",
+      "status": 200,
+      "headers": {
+        "ETag": "\"rev-11\""
+      },
+      "body": {
+        "data": {
+          "server": {
+            "listen": "127.0.0.1:8080",
+            "read_header_timeout": "5s",
+            "read_timeout": "30s",
+            "write_timeout": "35s",
+            "idle_timeout": "1m0s",
+            "shutdown_timeout": "10s",
+            "max_concurrent_requests": 128
+          },
+          "logging": {
+            "level": "info"
+          },
+          "services": [
+            {
+              "name": "catalog-api",
+              "route": "/catalog",
+              "upstream": "https://catalog.example.test/v1",
+              "timeout": "3s"
+            },
+            {
+              "name": "pricing-api",
+              "route": "/pricing",
+              "upstream": "https://pricing.example.test",
+              "timeout": "2s"
+            }
+          ],
+          "scenarios": [
+            {
+              "name": "catalog-delay",
+              "service": "catalog-api",
+              "enabled": true,
+              "seed": "42",
+              "rules": [
+                {
+                  "match": {
+                    "method": "GET",
+                    "path": "/orders"
+                  },
+                  "fault": {
+                    "type": "latency",
+                    "duration": "250ms",
+                    "probability": 0.4
+                  }
+                },
+                {
+                  "match": {
+                    "method": "GET",
+                    "path": "/fallback"
+                  },
+                  "fault": {
+                    "type": "malformed_json",
+                    "probability": 0.1
+                  }
+                }
+              ]
+            },
+            {
+              "name": "pricing-outage",
+              "service": "pricing-api",
+              "enabled": false,
+              "rules": [
+                {
+                  "match": {
+                    "method": "GET",
+                    "path": "/quotes"
+                  },
+                  "fault": {
+                    "type": "http_error",
+                    "status": 503
+                  }
+                }
+              ]
+            }
+          ]
+        }
+      }
+    },
+    {
+      "operation": "listRevisions",
+      "status": 200,
+      "body": {
+        "data": {
+          "items": [
+            {
+              "revision": 11,
+              "changed_at": "2026-12-11T12:55:35.540Z",
+              "action": "scenario_deactivated",
+              "resource": "pricing-outage"
+            },
+            {
+              "revision": 10,
+              "changed_at": "2026-12-11T12:50:08Z",
+              "action": "scenario_activated",
+              "resource": "pricing-outage"
+            },
+            {
+              "revision": 9,
+              "changed_at": "2026-12-11T12:45:06Z",
+              "action": "scenario_activated",
+              "resource": "catalog-delay"
+            }
+          ],
+          "next_before": 9
+        }
+      }
+    },
+    {
+      "operation": "validateConfig",
+      "status": 200,
+      "body": {
+        "data": {
+          "valid": true
+        }
+      }
+    },
+    {
+      "operation": "exportConfig",
+      "status": 200,
+      "headers": {
+        "ETag": "\"rev-11\"",
+        "Content-Disposition": "attachment; filename=\"stresswire.yaml\""
+      },
+      "body": "services:\n  - name: catalog-api\n    route: /catalog\n    upstream: https://catalog.example.test/v1\n    timeout: 3s\n"
+    },
+    {
+      "operation": "getMetrics",
+      "status": 200,
+      "body": {
+        "data": {
+          "total_requests": 1242,
+          "forwarded_requests": 1190,
+          "injected_faults": 70,
+          "upstream_errors": 39,
+          "cancelled_requests": 4
+        }
+      }
+    },
+    {
+      "operation": "listEvents",
+      "status": 200,
+      "body": {
+        "data": {
+          "items": [
+            {
+              "sequence": 1240,
+              "at": "2026-12-11T12:55:35.540Z",
+              "kind": "configuration_changed",
+              "change": {
+                "revision": 11,
+                "action": "scenario_deactivated",
+                "resource": "pricing-outage"
+              }
+            },
+            {
+              "sequence": 1241,
+              "at": "2026-12-11T12:55:35.770Z",
+              "kind": "request_completed",
+              "request": {
+                "request_id": 1239,
+                "revision": 11,
+                "service": "catalog-api",
+                "scenario": "catalog-delay",
+                "method": "GET",
+                "path": "/catalog/[redacted]",
+                "status": 502,
+                "started_at": "2026-12-11T12:55:35.390Z",
+                "duration": "380ms",
+                "upstream_duration": "126ms",
+                "fault": "latency",
+                "outcome": "upstream_error",
+                "forwarded": true,
+                "upstream_error": true
+              }
+            },
+            {
+              "sequence": 1242,
+              "at": "2026-12-11T12:55:36Z",
+              "kind": "request_completed",
+              "request": {
+                "request_id": 1240,
+                "revision": 10,
+                "service": "pricing-api",
+                "scenario": "pricing-outage",
+                "method": "GET",
+                "path": "/pricing/[redacted]",
+                "status": 503,
+                "started_at": "2026-12-11T12:55:35.539Z",
+                "duration": "461ms",
+                "upstream_duration": "0s",
+                "fault": "http_error",
+                "outcome": "injected",
+                "forwarded": false,
+                "upstream_error": false
+              }
+            }
+          ],
+          "next": 1242,
+          "earliest": 219,
+          "latest": 1242,
+          "dropped": 218,
+          "capacity": 1024
+        }
+      }
+    },
+    {
+      "operation": "replaceService",
+      "status": 412,
+      "headers": {
+        "ETag": "\"rev-11\""
+      },
+      "body": {
+        "error": {
+          "code": "stale_revision",
+          "message": "configuration revision has changed"
+        }
+      }
+    },
+    {
+      "operation": "deleteService",
+      "status": 409,
+      "body": {
+        "error": {
+          "code": "conflict",
+          "message": "configuration conflict: service is referenced by a scenario"
+        }
+      }
+    },
+    {
+      "operation": "validateConfig",
+      "status": 422,
+      "body": {
+        "error": {
+          "code": "invalid_configuration",
+          "message": "invalid configuration: services[0].upstream: must be an absolute http or https URL with a host"
+        }
+      }
+    },
+    {
+      "operation": "establishBrowserSession",
+      "status": 401,
+      "body": {
+        "error": {
+          "code": "invalid_bootstrap",
+          "message": "bootstrap code is invalid or expired"
+        }
+      }
+    },
+    {
+      "operation": "getStatus",
+      "status": 401,
+      "body": {
+        "error": {
+          "code": "invalid_session",
+          "message": "browser session is invalid or expired"
+        }
+      }
+    },
+    {
+      "operation": "streamEvents",
+      "status": 503,
+      "body": {
+        "error": {
+          "code": "stream_capacity",
+          "message": "live event stream limit reached"
+        }
+      }
+    },
+    {
+      "operation": "listServices",
+      "status": 200,
+      "headers": {
+        "ETag": "\"rev-1\""
+      },
+      "body": {
+        "data": {
+          "items": []
+        }
+      }
+    }
+  ],
+  "stream": [
+    {
+      "event": "ready",
+      "id": "8f4e3b1a2c6d497080190abcdeff1234:1239",
+      "data": {
+        "process_id": "8f4e3b1a2c6d497080190abcdeff1234",
+        "earliest": 219,
+        "latest": 1242,
+        "dropped": 218,
+        "capacity": 1024
+      }
+    },
+    {
+      "event": "configuration_changed",
+      "id": "8f4e3b1a2c6d497080190abcdeff1234:1240",
+      "data": {
+        "sequence": 1240,
+        "at": "2026-12-11T12:55:35.540Z",
+        "kind": "configuration_changed",
+        "change": {
+          "revision": 11,
+          "action": "scenario_deactivated",
+          "resource": "pricing-outage"
+        }
+      }
+    },
+    {
+      "event": "request_completed",
+      "id": "8f4e3b1a2c6d497080190abcdeff1234:1241",
+      "data": {
+        "sequence": 1241,
+        "at": "2026-12-11T12:55:35.770Z",
+        "kind": "request_completed",
+        "request": {
+          "request_id": 1239,
+          "revision": 11,
+          "service": "catalog-api",
+          "scenario": "catalog-delay",
+          "method": "GET",
+          "path": "/catalog/[redacted]",
+          "status": 502,
+          "started_at": "2026-12-11T12:55:35.390Z",
+          "duration": "380ms",
+          "upstream_duration": "126ms",
+          "fault": "latency",
+          "outcome": "upstream_error",
+          "forwarded": true,
+          "upstream_error": true
+        }
+      }
+    },
+    {
+      "event": "request_completed",
+      "id": "8f4e3b1a2c6d497080190abcdeff1234:1242",
+      "data": {
+        "sequence": 1242,
+        "at": "2026-12-11T12:55:36Z",
+        "kind": "request_completed",
+        "request": {
+          "request_id": 1240,
+          "revision": 10,
+          "service": "pricing-api",
+          "scenario": "pricing-outage",
+          "method": "GET",
+          "path": "/pricing/[redacted]",
+          "status": 503,
+          "started_at": "2026-12-11T12:55:35.539Z",
+          "duration": "461ms",
+          "upstream_duration": "0s",
+          "fault": "http_error",
+          "outcome": "injected",
+          "forwarded": false,
+          "upstream_error": false
+        }
+      }
+    },
+    {
+      "event": "gap",
+      "id": "8f4e3b1a2c6d497080190abcdeff1234:218",
+      "data": {
+        "first_missing": 189,
+        "last_missing": 218,
+        "earliest": 219
+      }
+    },
+    {
+      "event": "reset",
+      "id": "8f4e3b1a2c6d497080190abcdeff1234:1242",
+      "data": {
+        "process_id": "8f4e3b1a2c6d497080190abcdeff1234",
+        "reason": "process_changed"
+      }
+    }
+  ]
+}

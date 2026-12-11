@@ -1,0 +1,29 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Stresswire integration harness</title>
+  <script type="module" src="/app/assets/harness.js"></script>
+</head>
+<body>
+  <h1>Stresswire integration harness</h1>
+  <form id="session-form" method="post">
+    <label for="code">Operator bootstrap code</label>
+    <input id="code" type="password" maxlength="43" autocomplete="off" required>
+    <button>Start session</button>
+  </form>
+  <p id="session-status" role="status">No session</p>
+  <fieldset id="commands" disabled>
+    <legend>Management API</legend>
+    <button id="services" type="button">List services</button>
+    <label for="scenario">Scenario ID</label>
+    <input id="scenario">
+    <button id="activate" type="button">Activate scenario</button>
+    <button id="logout" type="button">End session</button>
+  </fieldset>
+  <pre id="result" aria-live="polite"></pre>
+  <p id="stream-status" role="status">Stream disconnected</p>
+  <pre id="event" aria-live="polite"></pre>
+</body>
+</html>

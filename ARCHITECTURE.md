@@ -67,6 +67,12 @@ flowchart LR
 
 An accepted change validates a complete catalog and prepares the next snapshot, then commits the SQLite transaction before publishing. The proxy and management views are published immediately afterward. In-flight requests finish with their captured revision. The shared transport and counters survive publication. Active seeded scenarios preserve their random streams across unrelated changes. See [configuration publication](docs/configuration-lifecycle.md), [storage and migrations](docs/persistence.md), and [recent events](docs/event-model.md).
 
+## Checkpoint C1
+
+The existing management listener serves an embedded integration harness under `/app/`. CLI authentication remains available. The same-origin app redeems a one-time operator code and sends a short-lived session credential from tab memory. The management package owns authorization, asset delivery and session expiry. The SQLite schema and data plane are unchanged. See [ADR 0004](docs/adr/0004-browser-sessions-and-streaming.md) and [browser authentication](docs/browser-integration.md).
+
+The same event ring supports HTTP polling and authenticated SSE. Each stream has its own request lifecycle and reads bounded copies of retained entries. Process IDs distinguish restarts from gaps in sequence retention. Stream admission and socket write deadlines isolate slow clients from both proxy traffic and short management operations. See the [SSE protocol](docs/event-stream.md) and [event model](docs/event-model.md).
+
 ## Proposed architecture
 
-Checkpoint C adds a React, TypeScript, Vite, and Tailwind CSS application and bounded Server-Sent Events. Browser access will require an explicit design for serving the UI and protecting sessions, origins, and event subscriptions. Release builds should embed the frontend in the Go executable. Telemetry fields can map to OpenTelemetry HTTP attributes and counters when instrumentation is needed. Export will require explicit configuration.
+Checkpoint C2 designs the graphical interface in Figma and, after review, can embed a React, TypeScript and Vite application through the established same-origin path. The [design handoff](docs/design-handoff/screen-inventory.md) records the current API and data capabilities. Telemetry fields can map to OpenTelemetry HTTP attributes and counters when instrumentation is needed. Export will require explicit configuration.

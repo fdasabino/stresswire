@@ -1,37 +1,50 @@
 package benchmarks
 
 import (
+	"bufio"
+	"context"
 	"fmt"
 	"io"
 	"net/http"
 	"net/http/httptest"
 	"strings"
+	"sync"
+	"sync/atomic"
 	"testing"
 
 	"github.com/stresswire/stresswire/internal/config"
 	"github.com/stresswire/stresswire/internal/faults"
+	"github.com/stresswire/stresswire/internal/management"
 	"github.com/stresswire/stresswire/internal/proxy"
 	"github.com/stresswire/stresswire/internal/rules"
 	"github.com/stresswire/stresswire/internal/telemetry"
 )
 
 func BenchmarkProxyForwarding(b *testing.B) {
-	benchmarkForwarding(b, false, false)
+	benchmarkForwarding(b, false, false, 0)
 }
 
 func BenchmarkProxyConcurrent(b *testing.B) {
-	benchmarkForwarding(b, true, false)
+	benchmarkForwarding(b, true, false, 0)
 }
 
 func BenchmarkProxyForwardingEvents(b *testing.B) {
-	benchmarkForwarding(b, false, true)
+	benchmarkForwarding(b, false, true, 0)
 }
 
 func BenchmarkProxyConcurrentEvents(b *testing.B) {
-	benchmarkForwarding(b, true, true)
+	benchmarkForwarding(b, true, true, 0)
 }
 
-func benchmarkForwarding(b *testing.B, concurrent, events bool) {
+func BenchmarkProxyConcurrentStreams(b *testing.B) {
+	for _, subscribers := range []int{1, 4} {
+		b.Run(fmt.Sprintf("subscribers=%d", subscribers), func(b *testing.B) {
+			benchmarkForwarding(b, true, true, subscribers)
+		})
+	}
+}
+
+func benchmarkForwarding(b *testing.B, concurrent, events bool, subscribers int) {
 	upstream := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
 		_, _ = io.WriteString(w, "synthetic reply")
 	}))
@@ -55,6 +68,10 @@ func benchmarkForwarding(b *testing.B, concurrent, events bool) {
 	client := server.Client()
 	client.Transport.(*http.Transport).MaxIdleConnsPerHost = 64
 	target := server.URL + "/sample/example?kind=synthetic"
+	var received *atomic.Uint64
+	if subscribers > 0 {
+		received = liveBenchmarkReaders(b, recent, subscribers)
+	}
 
 	send := func() bool {
 		res, err := client.Get(target)
@@ -90,7 +107,68 @@ func benchmarkForwarding(b *testing.B, concurrent, events bool) {
 	b.StopTimer()
 	if elapsed := b.Elapsed().Seconds(); elapsed > 0 {
 		b.ReportMetric(float64(b.N)/elapsed, "req/s")
+		if received != nil {
+			b.ReportMetric(float64(received.Load())/elapsed, "event-frames/s")
+		}
 	}
+}
+
+// liveBenchmarkReaders drain authenticated SSE responses on real sockets.
+func liveBenchmarkReaders(b *testing.B, recent *telemetry.Recent, subscribers int) *atomic.Uint64 {
+	b.Helper()
+	server := httptest.NewUnstartedServer(nil)
+	const token = "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef"
+	api := management.New(server.Listener.Addr().String(), token, nil, nil, recent, nil)
+	server.Config.Handler = api
+	server.Start()
+	ctx, cancel := context.WithCancel(b.Context())
+	var group sync.WaitGroup
+	b.Cleanup(func() {
+		cancel()
+		api.StopStreams()
+		group.Wait()
+		server.Close()
+	})
+	var received atomic.Uint64
+	for range subscribers {
+		req, err := http.NewRequestWithContext(ctx, http.MethodGet, server.URL+"/api/v1/events/stream", nil)
+		if err != nil {
+			b.Fatal(err)
+		}
+		req.Header.Set("Authorization", "Bearer "+token)
+		res, err := server.Client().Do(req)
+		if err != nil {
+			b.Fatal(err)
+		}
+		if res.StatusCode != 200 {
+			res.Body.Close()
+			b.Fatalf("cannot start benchmark stream: %s", res.Status)
+		}
+		lines := bufio.NewScanner(res.Body)
+		ready := false
+		for lines.Scan() {
+			if lines.Text() == "event: ready" {
+				ready = true
+				break
+			}
+		}
+		if !ready {
+			res.Body.Close()
+			b.Fatalf("benchmark stream did not become ready: %v", lines.Err())
+		}
+		group.Go(func() {
+			defer res.Body.Close()
+			for lines.Scan() {
+				if lines.Text() == "event: request_completed" {
+					received.Add(1)
+				}
+			}
+			if ctx.Err() == nil {
+				b.Errorf("benchmark stream disconnected: %v", lines.Err())
+			}
+		})
+	}
+	return &received
 }
 
 func BenchmarkRuleEvaluation(b *testing.B) {

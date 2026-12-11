@@ -78,6 +78,8 @@ func serveManaged(ctx context.Context, opts managedOptions, doc config.Document,
 	}
 	serving, stop := context.WithCancel(ctx)
 	defer stop()
+	stopStreaming := context.AfterFunc(serving, api.StopStreams)
+	defer stopStreaming()
 	done := make(chan error, 2)
 	go func() {
 		done <- proxy.Serve(serving, proxyListener, cfg, handler, logger)

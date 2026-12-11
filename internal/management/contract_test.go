@@ -27,7 +27,7 @@ func TestOpenAPIContract(t *testing.T) {
 	if err := json.Unmarshal(file, &contract); err != nil {
 		t.Fatal(err)
 	}
-	if contract["openapi"] != "3.1.1" || !reflect.DeepEqual(contract["security"], []any{schemaMap{"localBearer": []any{}}}) {
+	if contract["openapi"] != "3.1.1" || !reflect.DeepEqual(contract["security"], []any{schemaMap{"localBearer": []any{}}, schemaMap{"browserSession": []any{}}}) {
 		t.Fatal("OpenAPI version or global security changed")
 	}
 	if err := checkReferences(contract, contract); err != nil {
@@ -111,6 +111,9 @@ func TestOpenAPIContract(t *testing.T) {
 	}
 	for path, pathItem := range paths {
 		for _, method := range []string{"get", "post", "put", "delete"} {
+			if path == "/browser/bootstrap" || path == "/browser/session" || path == "/events/stream" {
+				continue // Exercised by the browser and streaming contract tests.
+			}
 			if _, ok := pathItem.(schemaMap)[method]; ok && !seen[method+" "+path] {
 				t.Errorf("missing exercise for %s %s", method, path)
 			}

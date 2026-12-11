@@ -17,7 +17,9 @@ make build
 - **File mode.** In one terminal run `go run ./examples/basic`. In another run `make run`. The [file-mode example](examples/basic/README.md) shows forwarding, injected failures, and JSON logs.
 - **Managed mode.** With the same synthetic upstream running, run `make run-managed`. The proxy listens on `127.0.0.1:8080`, the management API on `127.0.0.1:8082`, and the default example state lives under `.stresswire/`. Follow the [managed-mode example](examples/managed/README.md) to create and activate a scenario, inspect telemetry, and verify persisted settings after restart.
 
-Use `make verify` for local checks, `make smoke-managed` for the managed example, and `make workload` for the asserted 10,000-request exercises. See the [verification guide](docs/verification.md) and [Checkpoint B report](docs/checkpoint-b-report.md).
+The management listener also serves an [embedded browser integration harness](docs/browser-integration.md) and [authenticated live events](docs/event-stream.md). The design handoff describes the capabilities available for a future production interface.
+
+Use `make verify` for local checks, `make smoke-managed` for the managed example, and `make workload` for the asserted 10,000-request exercises. See the [verification guide](docs/verification.md) and [Checkpoint C1 report](docs/checkpoint-c1-report.md).
 
 - [Configuration](docs/configuration.md) and [ownership](docs/configuration-lifecycle.md)
 - [Management API](docs/management-api.md) and [OpenAPI contract](docs/openapi.json)

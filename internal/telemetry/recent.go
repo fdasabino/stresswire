@@ -24,13 +24,17 @@ type Entry struct {
 	Change   *Change   `json:"change,omitempty"`
 }
 
+type Window struct {
+	Earliest uint64 `json:"earliest"`
+	Latest   uint64 `json:"latest"`
+	Dropped  uint64 `json:"dropped"`
+	Capacity int    `json:"capacity"`
+}
+
 type Page struct {
-	Items    []Entry `json:"items"`
-	Earliest uint64  `json:"earliest"`
-	Latest   uint64  `json:"latest"`
-	Next     uint64  `json:"next"`
-	Dropped  uint64  `json:"dropped"`
-	Capacity int     `json:"capacity"`
+	Window
+	Items []Entry `json:"items"`
+	Next  uint64  `json:"next"`
 }
 
 // Keep payloads inline in the ring so a request completion does not allocate.
@@ -67,21 +71,33 @@ func (r *Recent) append(e retainedEntry) {
 	r.slots[(e.sequence-1)%EventCapacity] = e
 }
 
+// Window returns retention metadata without copying an event page.
+func (r *Recent) Window() Window {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	return r.windowLocked()
+}
+
+func (r *Recent) windowLocked() Window {
+	window := Window{Latest: r.latest, Capacity: EventCapacity}
+	if r.latest > 0 {
+		window.Earliest = r.latest - min(r.latest, EventCapacity) + 1
+		window.Dropped = window.Earliest - 1
+	}
+	return window
+}
+
 // Read copies at most one page. No caller or network I/O runs under the lock.
 func (r *Recent) Read(after uint64, limit int) Page {
 	limit = min(max(1, limit), MaxEventPage)
-	page := Page{Items: make([]Entry, 0, limit), Next: after, Capacity: EventCapacity}
 	r.mu.Lock()
 	defer r.mu.Unlock()
-	page.Latest = r.latest
-	if page.Latest == 0 {
-		return page
-	}
-	page.Earliest = page.Latest - min(page.Latest, EventCapacity) + 1
-	page.Dropped = page.Earliest - 1
+	page := Page{Window: r.windowLocked(), Next: after}
 	if after >= page.Latest {
 		return page
 	}
+	count := page.Latest - max(after, page.Dropped)
+	page.Items = make([]Entry, 0, min(uint64(limit), count))
 	for seq := max(after+1, page.Earliest); seq <= page.Latest && len(page.Items) < limit; seq++ {
 		retained := &r.slots[(seq-1)%EventCapacity]
 		entry := Entry{Sequence: retained.sequence, At: retained.at, Kind: retained.kind}

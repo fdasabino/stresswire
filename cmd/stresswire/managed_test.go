@@ -1,6 +1,7 @@
 package main
 
 import (
+	"bufio"
 	"context"
 	"fmt"
 	"io"
@@ -88,6 +89,25 @@ func TestManagedGracefulShutdown(t *testing.T) {
 	if !ready {
 		t.Fatal("management listener did not become ready")
 	}
+	token, err := os.ReadFile(filepath.Join(dir, "management.token"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	sseRequest, err := http.NewRequestWithContext(t.Context(), http.MethodGet,
+		"http://"+managementAddress+"/api/v1/events/stream", nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	sseRequest.Header.Set("Authorization", "Bearer "+strings.TrimSpace(string(token)))
+	events, err := client.Do(sseRequest)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer events.Body.Close()
+	eventReader := bufio.NewReader(events.Body)
+	if first, err := eventReader.ReadString('\n'); err != nil || events.StatusCode != 200 || !strings.HasPrefix(first, "id: ") {
+		t.Fatalf("event stream failed to start: %d %v", events.StatusCode, err)
+	}
 	traffic := make(chan string, 1)
 	go func() {
 		res, err := client.Get("http://" + proxyAddress + "/bank/request")
@@ -105,6 +125,19 @@ func TestManagedGracefulShutdown(t *testing.T) {
 		t.Fatal("proxy request did not start")
 	}
 	stop()
+	sseDone := make(chan error, 1)
+	go func() {
+		_, err := io.Copy(io.Discard, eventReader)
+		sseDone <- err
+	}()
+	select {
+	case err := <-sseDone:
+		if err != nil {
+			t.Fatalf("event stream did not drain normally: %v", err)
+		}
+	case <-time.After(2 * time.Second):
+		t.Fatal("management shutdown did not close the active event stream")
+	}
 	managementClosed := false
 	for deadline := time.Now().Add(2 * time.Second); time.Now().Before(deadline); time.Sleep(10 * time.Millisecond) {
 		conn, err := net.DialTimeout("tcp", managementAddress, 100*time.Millisecond)
