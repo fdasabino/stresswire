@@ -39,8 +39,34 @@ Telemetry records safe request metadata, whether forwarding was attempted, upstr
 
 See [the configuration reference](docs/configuration.md), [the architectural decision](docs/adr/0001-explicit-proxy.md), and [the threat model](SECURITY.md).
 
+## Checkpoint B
+
+Managed mode adds a dedicated control plane while retaining the file-mode request flow above. The listeners share process lifecycle and telemetry. The proxy consumes validated runtime snapshots through an atomic pointer and does no management HTTP or SQLite work.
+
+| Package | Responsibility |
+| --- | --- |
+| `internal/management` | Loopback bearer-authenticated HTTP handlers, request limits, catalog resources and event queries. |
+| `internal/control` | Catalog ownership, config validation, write serialization, snapshot preparation and publication. |
+| `internal/storage` | SQLite connection ownership, migrations, catalog transactions and bounded revision metadata. |
+| `internal/httpserver` | Shared listener drain and redacted server error logging. |
+| `internal/telemetry` | Process counters and optional bounded recent-event retention consumed by management. |
+
+```mermaid
+flowchart LR
+    Client["Application"] --> Proxy["Proxy listener"]
+    Operator["Local operator"] --> API["Management listener"]
+    API --> Control["Configuration controller"]
+    Control --> DB["SQLite catalog"]
+    Control -->|"Publish validated revision"| Snapshot["Atomic snapshot"]
+    Snapshot -->|"One load per request"| Proxy
+    Proxy --> Upstream["Configured HTTP / HTTPS upstream"]
+    Control --> Events["Recent events"]
+    Proxy --> Events
+    Events -->|"Bounded read"| API
+```
+
+An accepted change validates a complete catalog and prepares the next snapshot, then commits the SQLite transaction before publishing. The proxy and management views are published immediately afterward. In-flight requests finish with their captured revision. The shared transport and counters survive publication. Active seeded scenarios preserve their random streams across unrelated changes. See [configuration publication](docs/configuration-lifecycle.md), [storage and migrations](docs/persistence.md), and [recent events](docs/event-model.md).
+
 ## Proposed architecture
 
-A management API will administer versioned configuration and validated snapshots. SQLite will store scenario definitions and other management state. Runtime configuration updates should publish complete snapshots atomically. Request processing will continue to run independently from storage and dashboard consumers.
-
-A React, TypeScript, Vite, and Tailwind CSS application will consume the management API and bounded Server-Sent Events. Release builds should embed the frontend in the Go executable. Telemetry fields can map to OpenTelemetry HTTP attributes and counters when instrumentation is needed. Export will require explicit configuration.
+Checkpoint C adds a React, TypeScript, Vite, and Tailwind CSS application and bounded Server-Sent Events. Browser access will require an explicit design for serving the UI and protecting sessions, origins, and event subscriptions. Release builds should embed the frontend in the Go executable. Telemetry fields can map to OpenTelemetry HTTP attributes and counters when instrumentation is needed. Export will require explicit configuration.

@@ -22,5 +22,7 @@ jobs:
           go-version-file: go.mod
       - run: go mod download
       - run: go mod verify
+      - run: go mod tidy -diff
       - run: make verify
+      - run: CGO_ENABLED=0 make smoke-managed
       - run: make vuln

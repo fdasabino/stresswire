@@ -24,13 +24,13 @@ const (
 
 // Definition is the configuration shared by the decoder and fault compiler.
 type Definition struct {
-	Type        Type           `yaml:"type"`
-	Probability *float64       `yaml:"probability"`
-	Status      *int           `yaml:"status"`
-	Duration    *time.Duration `yaml:"duration"`
-	RetryAfter  *int           `yaml:"retry_after"`
-	Body        *string        `yaml:"body"`
-	ContentType *string        `yaml:"content_type"`
+	Type        Type           `yaml:"type" json:"type"`
+	Probability *float64       `yaml:"probability,omitempty" json:"probability,omitempty"`
+	Status      *int           `yaml:"status,omitempty" json:"status,omitempty"`
+	Duration    *time.Duration `yaml:"duration,omitempty" json:"duration,omitempty"`
+	RetryAfter  *int           `yaml:"retry_after,omitempty" json:"retry_after,omitempty"`
+	Body        *string        `yaml:"body,omitempty" json:"body,omitempty"`
+	ContentType *string        `yaml:"content_type,omitempty" json:"content_type,omitempty"`
 }
 
 type Fault struct {
@@ -54,7 +54,7 @@ func Compile(d Definition) (Fault, error) {
 	if (d.Status != nil && d.Type != HTTPError && d.Type != ResponseReplacement) ||
 		(d.Duration != nil && d.Type != Latency) || (d.RetryAfter != nil && d.Type != RateLimit) ||
 		((d.Body != nil || d.ContentType != nil) && d.Type != ResponseReplacement) {
-		return Fault{}, fmt.Errorf("contains fields that do not apply to fault type %q", d.Type)
+		return Fault{}, fmt.Errorf("contains fields that do not apply to the selected fault type")
 	}
 	switch d.Type {
 	case HTTPError:

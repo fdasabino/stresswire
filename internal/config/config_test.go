@@ -58,7 +58,7 @@ func TestValidation(t *testing.T) {
 		{"extra document", minimal + "---\n{}", "exactly one"},
 		{"anchor", "logging: &root {}\n" + minimal, "anchor"},
 		{"null", "server: null\n" + minimal, "contains null"},
-		{"large", strings.Repeat("x", maxFileSize+1), "1 MiB"},
+		{"large", strings.Repeat("x", MaxDocumentSize+1), "1 MiB"},
 		{"non-numeric bind", "server: {listen: 'localhost:8080'}\n" + minimal, "server.listen"},
 		{"zero port", "server: {listen: '127.0.0.1:0'}\n" + minimal, "server.listen"},
 		{"zero limit", "server: {max_concurrent_requests: 0}\n" + minimal, "max_concurrent_requests"},

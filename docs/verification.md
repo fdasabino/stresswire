@@ -2,28 +2,40 @@
 
 ## Required checks
 
-Run commands from the repository root with Go 1.27.5 or later, Make, and a C compiler for `-race`. Integration tests and network benchmarks need loopback sockets. The Go module cache must be populated before running offline. Vulnerability scanning uses the public Go vulnerability database.
+Run commands from the repository root with Go 1.27.5 or later, Make, and a C compiler for `-race`. The command lifecycle test, integration tests, smoke example and network benchmarks need loopback sockets. The managed smoke target also uses curl and free ports 8080–8082. The Go module cache must be populated before running offline. Vulnerability scanning uses the public Go vulnerability database.
 
 | Command | Evidence |
 | --- | --- |
 | `make fmt-check` | Fails if a Go file needs formatting. |
 | `make lint` | Formatting and `go vet` across the workspace. |
 | `make test-unit` | Package tests and the normal seed corpus for fuzz targets. |
-| `make test-integration` | Synthetic loopback proxy and lifecycle assertions, including the 10,000-request workload. |
+| `make test-integration` | Synthetic loopback proxy and managed lifecycle assertions, including both 10,000-request workloads. |
 | `make test-race` | Unit and network tests with the race detector. |
-| `make fuzz` | Bounded independent fuzz runs for YAML input and HTTP targets. Defaults to 5s per target with two workers. Override with `FUZZ_TIME=30s FUZZ_PARALLEL=2`. |
-| `make workload` | Fresh run of the asserted workload, with response and counter totals, throughput, and latency percentiles. |
-| `make benchmark` | Three samples per baseline with allocation metrics. Override `BENCH_COUNT` or `BENCH_TIME` for repeated comparisons. |
+| `make fuzz` | Bounded independent fuzz runs for YAML, HTTP targets and management JSON. Defaults to 5s per target with two workers. Override with `FUZZ_TIME=30s FUZZ_PARALLEL=2`. |
+| `make workload` | Fresh file-mode and managed workload runs, including concurrent configuration commits and event overflow. Use `WORKLOAD_COUNT=3` for repeated samples. |
+| `make benchmark` | Three samples for proxy forwarding, rules, event recording, snapshot publication and managed commits. Override `BENCH_COUNT` or `BENCH_TIME` for repeated comparisons. |
 | `make vuln` | Pinned govulncheck source analysis. Uses `go run` without installing a binary on PATH. |
+| `CGO_ENABLED=0 make smoke-managed` | Standalone-build local smoke test with authenticated CRUD, fault attribution and graceful and forced restart recovery. |
 | `make verify` | Formatting, vet, tests, race detector, fuzz smoke tests, and an executable build. |
 
-Run `make vuln` and `make benchmark` separately for checkpoint reviews. Keep their unfiltered output and record the Go version, OS, CPU, fixture, concurrency and operator-selected benchmark flags. Report blocked commands separately from failures and hosted CI runs.
+Run `make vuln` and `make benchmark` separately for checkpoint reviews. Keep their unfiltered output and record the Go version, OS, CPU, fixture, concurrency and operator-selected benchmark flags. Report blocked commands separately from failures and hosted CI runs. The management package tests compare all 22 implemented operations to the OpenAPI contract. The CI workflow adds module integrity checks, a CGO-free managed smoke run, and the vulnerability scan.
+
+To profile allocation sources without changing proxy buffers, write the test executable and profile to a temporary directory.
+
+```sh
+profile_dir=$(mktemp -d)
+go test -run '^$' -bench '^BenchmarkProxyForwarding$' -benchtime=1s \
+  -memprofile "$profile_dir/alloc.pprof" -o "$profile_dir/bench.test" ./tests/benchmarks
+go tool pprof -top -alloc_space "$profile_dir/bench.test" "$profile_dir/alloc.pprof"
+go tool pprof -alloc_space -list 'ReverseProxy.*copyResponse' \
+  "$profile_dir/bench.test" "$profile_dir/alloc.pprof"
+```
 
 ## Go guidance and third-party review
 
 No Go-specific installed Agent Skill was found in the inspected Codex and user skill directories. The installed Finton API and bug reproduction skills apply to that project’s entry points. Stresswire uses official Go guidance for [idiomatic Go and errors](https://go.dev/doc/effective_go), [context propagation](https://pkg.go.dev/context), [race detection](https://go.dev/doc/articles/race_detector), [defensive coding](https://go.dev/doc/security/best-practices), [testing and benchmarking](https://pkg.go.dev/testing), [fuzzing](https://go.dev/doc/security/fuzz/), and [structured logging](https://pkg.go.dev/log/slog).
 
-The project skills use the [Agent Skills specification](https://agentskills.io/specification). Review the invoked third-party instructions and script paths for external data transfer, package installs, credentials, hooks, and Git mutations. The skill-creator validator only reads and parses frontmatter and scans for placeholders. Mainline’s installed skill suggests a shell-piped installer and supports hooks, note rewrites and publication. The local preflight completed with `NOT_IN_GIT_REPO`. Graphify’s bundled Codex skill can install packages, use semantic providers, and configure hooks or watchers. RTK can rewrite commands through hooks or run pipelines that invoke models. Use the local workflows described below.
+The project skills use the [Agent Skills specification](https://agentskills.io/specification). Review the invoked third-party instructions and script paths for external data transfer, package installs, credentials, hooks, and Git mutations. The skill-creator validator only reads and parses frontmatter and scans for placeholders. Mainline’s installed skill suggests a shell-piped installer and supports hooks, note rewrites and publication. Checkpoint A preflight reported `NOT_IN_GIT_REPO`. Checkpoint B preflight found the Git baseline and reported `not_initialized`. Graphify’s bundled Codex skill can install packages, use semantic providers, and configure hooks or watchers. RTK can rewrite commands through hooks or run pipelines that invoke models. Use the local workflows described below.
 
 ## Tool inventory and installation
 
@@ -54,5 +66,5 @@ See the maintainers’ installation and compatibility notes for [gopls](https://
 ### Optional developer workflows
 
 - **Graphify** can map dependencies and call paths. The local AST-only extraction completed successfully in a temporary directory. From the repository root, use `graphify extract . --code-only --out "$(mktemp -d)"` and inspect results against source. Keep graph output local and out of Git. Avoid semantic extraction, global merge, and network integrations for this project. [Graphify documentation](https://github.com/Graphify-Labs/graphify)
-- **Mainline** can check for overlapping work in a configured Git checkout. Start with `mainline preflight --json` and inspect only the reported overlap. This workspace has no Git metadata. Establish repository and Mainline setup with the project owner before initialising hooks or recording and publishing intents. [Mainline documentation](https://github.com/mainline-org/mainline)
+- **Mainline** can check for overlapping work in a configured Git checkout. Start with `mainline preflight --json` and inspect only the reported overlap. This checkout has Git history and remains uninitialised for Mainline. Enable repository hooks or intents only as part of an authorised Mainline setup. [Mainline documentation](https://github.com/mainline-org/mainline)
 - **RTK** can compact exploratory reads such as `rtk rg -n 'ReverseProxy' internal`. Run verification directly through Make and retain its output. Hook and pipeline installation is outside the verification workflow. [RTK documentation](https://github.com/rtk-ai/rtk)

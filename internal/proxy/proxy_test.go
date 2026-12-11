@@ -26,7 +26,7 @@ func TestRouteResolution(t *testing.T) {
 		{"/api/v22/x", "short", "/v22/x"},
 		{"/apix", "root", "/apix"},
 	} {
-		r, suffix := h.resolve(tc.path)
+		r, suffix := h.snapshot.Load().resolve(tc.path)
 		if r == nil || r.service.Name != tc.service || suffix != tc.suffix {
 			t.Errorf("unexpected resolution of %q: %v %s", tc.path, r, suffix)
 		}

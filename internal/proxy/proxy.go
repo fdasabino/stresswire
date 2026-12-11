@@ -10,6 +10,7 @@ import (
 	"net/http/httputil"
 	"sort"
 	"strings"
+	"sync/atomic"
 	"time"
 
 	"github.com/stresswire/stresswire/internal/config"
@@ -23,8 +24,14 @@ type route struct {
 	proxy   *httputil.ReverseProxy
 }
 
+// Snapshot owns compiled routes for one configuration revision.
+type Snapshot struct {
+	routes   []route
+	revision uint64
+}
+
 type Handler struct {
-	routes    []route
+	snapshot  atomic.Pointer[Snapshot]
 	transport *http.Transport
 	slots     chan struct{}
 	recorder  *telemetry.Recorder
@@ -51,22 +58,33 @@ func New(cfg config.Config, recorder *telemetry.Recorder) *Handler {
 		slots:     make(chan struct{}, cfg.Server.MaxConcurrentRequests),
 		recorder:  recorder,
 	}
-	for _, service := range cfg.Services {
-		h.routes = append(h.routes, route{service, reverseProxy(service, transport)})
-	}
-	sort.Slice(h.routes, func(i, j int) bool {
-		return len(h.routes[i].service.Route) > len(h.routes[j].service.Route)
-	})
+	h.Publish(h.Prepare(cfg, 0))
 	return h
+}
+
+// Prepare builds a complete snapshot without modifying live traffic.
+func (h *Handler) Prepare(cfg config.Config, revision uint64) *Snapshot {
+	snapshot := &Snapshot{routes: make([]route, 0, len(cfg.Services)), revision: revision}
+	for _, service := range cfg.Services {
+		snapshot.routes = append(snapshot.routes, route{service, reverseProxy(service, h.transport)})
+	}
+	sort.Slice(snapshot.routes, func(i, j int) bool {
+		return len(snapshot.routes[i].service.Route) > len(snapshot.routes[j].service.Route)
+	})
+	return snapshot
+}
+
+func (h *Handler) Publish(snapshot *Snapshot) {
+	h.snapshot.Store(snapshot)
 }
 
 func (h *Handler) CloseIdleConnections() {
 	h.transport.CloseIdleConnections()
 }
 
-func (h *Handler) resolve(path string) (*route, string) {
-	for i := range h.routes {
-		current := &h.routes[i]
+func (s *Snapshot) resolve(path string) (*route, string) {
+	for i := range s.routes {
+		current := &s.routes[i]
 		prefix := current.service.Route
 		if prefix == "/" {
 			return current, path
@@ -82,11 +100,13 @@ func (h *Handler) resolve(path string) (*route, string) {
 }
 
 func (h *Handler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
+	snapshot := h.snapshot.Load()
 	state := requestState{event: telemetry.Event{
-		ID:      h.recorder.Start(),
-		Started: time.Now(),
-		Method:  telemetry.SafeMethod(r.Method),
-		Path:    telemetry.SafePath(""),
+		Revision: snapshot.revision,
+		ID:       h.recorder.Start(),
+		Started:  time.Now(),
+		Method:   telemetry.SafeMethod(r.Method),
+		Path:     telemetry.SafePath(""),
 	}}
 	response := &statusWriter{ResponseWriter: w}
 	defer func() {
@@ -99,7 +119,7 @@ func (h *Handler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		http.Error(response, "Unsupported request target", http.StatusBadRequest)
 		return
 	}
-	current, path := h.resolve(r.URL.Path)
+	current, path := snapshot.resolve(r.URL.Path)
 	if current == nil {
 		state.event.Outcome = telemetry.Unrouted
 		http.NotFound(response, r)

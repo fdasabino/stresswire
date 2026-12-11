@@ -16,14 +16,22 @@ import (
 )
 
 func BenchmarkProxyForwarding(b *testing.B) {
-	benchmarkForwarding(b, false)
+	benchmarkForwarding(b, false, false)
 }
 
 func BenchmarkProxyConcurrent(b *testing.B) {
-	benchmarkForwarding(b, true)
+	benchmarkForwarding(b, true, false)
 }
 
-func benchmarkForwarding(b *testing.B, concurrent bool) {
+func BenchmarkProxyForwardingEvents(b *testing.B) {
+	benchmarkForwarding(b, false, true)
+}
+
+func BenchmarkProxyConcurrentEvents(b *testing.B) {
+	benchmarkForwarding(b, true, true)
+}
+
+func benchmarkForwarding(b *testing.B, concurrent, events bool) {
 	upstream := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
 		_, _ = io.WriteString(w, "synthetic reply")
 	}))
@@ -36,7 +44,11 @@ func benchmarkForwarding(b *testing.B, concurrent bool) {
 	if err != nil {
 		b.Fatal(err)
 	}
-	h := proxy.New(cfg, telemetry.New(nil))
+	var recent *telemetry.Recent
+	if events {
+		recent = &telemetry.Recent{}
+	}
+	h := proxy.New(cfg, telemetry.NewWithEvents(nil, recent))
 	defer h.CloseIdleConnections()
 	server := httptest.NewServer(h)
 	defer server.Close()

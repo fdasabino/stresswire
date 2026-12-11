@@ -14,7 +14,7 @@ Integration tests that exercise only successful dependency responses leave retry
 2. Select a failure scenario and exercise the real client code. Use method and path matching to isolate a critical operation and observe how the client handles failure.
 3. Save a scenario with the project. As scenario execution and assertions arrive, run it against synthetic dependencies in CI and publish a machine-readable result.
 
-Checkpoint A delivers the executable, local YAML configuration, five pre-upstream fault types, and local telemetry. The MVP extends this with local scenario management, live traffic, assertion-driven execution, and a CI-friendly command. See [the roadmap](ROADMAP.md).
+Checkpoint A delivers the executable, local YAML configuration, five pre-upstream fault types, and local telemetry. Checkpoint B adds authenticated local scenario management and persistent configuration. The MVP extends this with live traffic, assertion-driven execution, and a CI-friendly command. See [the roadmap](ROADMAP.md).
 
 The intended environment is authorised development and testing. Production traffic management, transparent interception, application instrumentation, distributed coordination, hosted accounts, and arbitrary user scripts are outside the MVP.
 

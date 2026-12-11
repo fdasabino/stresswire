@@ -16,7 +16,7 @@ import (
 	"go.yaml.in/yaml/v3"
 )
 
-const maxFileSize = 1 << 20
+const MaxDocumentSize = 1 << 20
 
 type Config struct {
 	Server   Server
@@ -42,44 +42,73 @@ type Service struct {
 	Scenario *rules.Scenario
 }
 
-type document struct {
-	Server struct {
-		Listen                *string        `yaml:"listen"`
-		ReadHeaderTimeout     *time.Duration `yaml:"read_header_timeout"`
-		ReadTimeout           *time.Duration `yaml:"read_timeout"`
-		WriteTimeout          *time.Duration `yaml:"write_timeout"`
-		IdleTimeout           *time.Duration `yaml:"idle_timeout"`
-		ShutdownTimeout       *time.Duration `yaml:"shutdown_timeout"`
-		MaxConcurrentRequests *int           `yaml:"max_concurrent_requests"`
-	} `yaml:"server"`
-	Services []struct {
-		Name     string         `yaml:"name"`
-		Route    string         `yaml:"route"`
-		Upstream string         `yaml:"upstream"`
-		Timeout  *time.Duration `yaml:"timeout"`
-	} `yaml:"services"`
-	Scenarios []struct {
-		Name    string `yaml:"name"`
-		Service string `yaml:"service"`
-		Enabled bool   `yaml:"enabled"`
-		Seed    *int64 `yaml:"seed"`
-		Rules   []struct {
-			Match rules.Match       `yaml:"match"`
-			Fault faults.Definition `yaml:"fault"`
-		} `yaml:"rules"`
-	} `yaml:"scenarios"`
-	Logging struct {
-		Level *string `yaml:"level"`
-	} `yaml:"logging"`
+// Document contains operator-authored configuration, independent of runtime state.
+type Document struct {
+	Startup   `yaml:",inline"`
+	Services  []ServiceDefinition  `yaml:"services" json:"services"`
+	Scenarios []ScenarioDefinition `yaml:"scenarios,omitempty" json:"scenarios"`
+}
+
+type Startup struct {
+	Server  ServerDefinition  `yaml:"server,omitempty" json:"server"`
+	Logging LoggingDefinition `yaml:"logging,omitempty" json:"logging"`
+}
+
+type ServerDefinition struct {
+	Listen                *string        `yaml:"listen,omitempty" json:"listen,omitempty"`
+	ReadHeaderTimeout     *time.Duration `yaml:"read_header_timeout,omitempty" json:"read_header_timeout,omitempty"`
+	ReadTimeout           *time.Duration `yaml:"read_timeout,omitempty" json:"read_timeout,omitempty"`
+	WriteTimeout          *time.Duration `yaml:"write_timeout,omitempty" json:"write_timeout,omitempty"`
+	IdleTimeout           *time.Duration `yaml:"idle_timeout,omitempty" json:"idle_timeout,omitempty"`
+	ShutdownTimeout       *time.Duration `yaml:"shutdown_timeout,omitempty" json:"shutdown_timeout,omitempty"`
+	MaxConcurrentRequests *int           `yaml:"max_concurrent_requests,omitempty" json:"max_concurrent_requests,omitempty"`
+}
+
+type LoggingDefinition struct {
+	Level *string `yaml:"level,omitempty" json:"level,omitempty"`
+}
+
+type ServiceDefinition struct {
+	Name     string         `yaml:"name" json:"name"`
+	Route    string         `yaml:"route" json:"route"`
+	Upstream string         `yaml:"upstream" json:"upstream"`
+	Timeout  *time.Duration `yaml:"timeout,omitempty" json:"timeout,omitempty"`
+}
+
+type ScenarioDefinition struct {
+	Name    string           `yaml:"name" json:"name"`
+	Service string           `yaml:"service" json:"service"`
+	Enabled bool             `yaml:"enabled,omitempty" json:"enabled"`
+	Seed    *int64           `yaml:"seed,omitempty" json:"seed,omitempty,string"`
+	Rules   []RuleDefinition `yaml:"rules" json:"rules"`
+}
+
+type RuleDefinition struct {
+	Match rules.Match       `yaml:"match,omitempty" json:"match,omitempty"`
+	Fault faults.Definition `yaml:"fault" json:"fault"`
+}
+
+var ErrActivationConflict = errors.New("scenario activation conflict")
+
+func LoadDocument(path string) (Document, error) {
+	file, err := os.Open(path)
+	if err != nil {
+		return Document{}, fmt.Errorf("open config: %w", err)
+	}
+	defer file.Close()
+	doc, err := ParseDocument(file)
+	if err != nil {
+		return Document{}, fmt.Errorf("config %q: %w", path, err)
+	}
+	return doc, nil
 }
 
 func Load(path string) (Config, error) {
-	file, err := os.Open(path)
+	doc, err := LoadDocument(path)
 	if err != nil {
-		return Config{}, fmt.Errorf("open config: %w", err)
+		return Config{}, err
 	}
-	defer file.Close()
-	cfg, err := Parse(file)
+	cfg, err := doc.Compile(false)
 	if err != nil {
 		return Config{}, fmt.Errorf("config %q: %w", path, err)
 	}
@@ -87,39 +116,47 @@ func Load(path string) (Config, error) {
 }
 
 func Parse(r io.Reader) (Config, error) {
-	data, err := io.ReadAll(io.LimitReader(r, maxFileSize+1))
+	doc, err := ParseDocument(r)
 	if err != nil {
-		return Config{}, fmt.Errorf("read YAML: %w", err)
+		return Config{}, err
 	}
-	if len(data) > maxFileSize {
-		return Config{}, fmt.Errorf("YAML must be at most 1 MiB")
+	return doc.Compile(false)
+}
+
+func ParseDocument(r io.Reader) (Document, error) {
+	data, err := io.ReadAll(io.LimitReader(r, MaxDocumentSize+1))
+	if err != nil {
+		return Document{}, fmt.Errorf("read YAML: %w", err)
+	}
+	if len(data) > MaxDocumentSize {
+		return Document{}, fmt.Errorf("YAML must be at most 1 MiB")
 	}
 
 	nodes := yaml.NewDecoder(bytes.NewReader(data))
 	var root, extra yaml.Node
 	if err := nodes.Decode(&root); err != nil {
-		return Config{}, fmt.Errorf("decode YAML: %w", err)
+		return Document{}, fmt.Errorf("decode YAML: %w", err)
 	}
 	if len(root.Content) != 1 || root.Content[0].Kind != yaml.MappingNode {
-		return Config{}, fmt.Errorf("YAML document must be a mapping")
+		return Document{}, fmt.Errorf("YAML document must be a mapping")
 	}
 	if err := validateNode(root.Content[0], 0); err != nil {
-		return Config{}, err
+		return Document{}, err
 	}
 	if err := nodes.Decode(&extra); !errors.Is(err, io.EOF) {
 		if err != nil {
-			return Config{}, fmt.Errorf("decode trailing YAML: %w", err)
+			return Document{}, fmt.Errorf("decode trailing YAML: %w", err)
 		}
-		return Config{}, fmt.Errorf("expected exactly one YAML document")
+		return Document{}, fmt.Errorf("expected exactly one YAML document")
 	}
 
 	decoder := yaml.NewDecoder(bytes.NewReader(data))
 	decoder.KnownFields(true)
-	var doc document
+	var doc Document
 	if err := decoder.Decode(&doc); err != nil {
-		return Config{}, fmt.Errorf("decode YAML fields: %w", err)
+		return Document{}, fmt.Errorf("decode YAML fields: %w", err)
 	}
-	return doc.validate()
+	return doc, nil
 }
 
 func validateNode(node *yaml.Node, depth int) error {
@@ -140,7 +177,7 @@ func validateNode(node *yaml.Node, depth int) error {
 	return nil
 }
 
-func (d document) validate() (Config, error) {
+func (d Startup) Compile() (Config, error) {
 	server := Server{
 		Listen:                valueOr(d.Server.Listen, "127.0.0.1:8080"),
 		ReadHeaderTimeout:     valueOr(d.Server.ReadHeaderTimeout, 5*time.Second),
@@ -179,7 +216,18 @@ func (d document) validate() (Config, error) {
 	default:
 		return Config{}, fmt.Errorf("logging.level must be debug, info, warn or error")
 	}
-	if len(d.Services) < 1 || len(d.Services) > 128 {
+	return cfg, nil
+}
+
+func (d Document) Compile(managed bool) (Config, error) {
+	cfg, err := d.Startup.Compile()
+	if err != nil {
+		return Config{}, err
+	}
+	if len(d.Services) == 0 && !managed {
+		return Config{}, fmt.Errorf("services must contain between 1 and 128 entries")
+	}
+	if len(d.Services) > 128 {
 		return Config{}, fmt.Errorf("services must contain between 1 and 128 entries")
 	}
 	if len(d.Scenarios) > 128 {
@@ -227,7 +275,7 @@ func (d document) validate() (Config, error) {
 			return Config{}, fmt.Errorf("scenarios[%d].service must identify a configured service", i)
 		}
 		if scenario.Enabled && cfg.Services[index].Scenario != nil {
-			return Config{}, fmt.Errorf("scenarios[%d].enabled conflicts with another enabled scenario for service %q", i, scenario.Service)
+			return Config{}, fmt.Errorf("scenarios[%d].enabled conflicts with another enabled scenario for service %q: %w", i, scenario.Service, ErrActivationConflict)
 		}
 		if len(scenario.Rules) < 1 || len(scenario.Rules) > 256 {
 			return Config{}, fmt.Errorf("scenarios[%d].rules must contain between 1 and 256 entries", i)
@@ -298,4 +346,16 @@ func validMethod(method string) bool {
 		}
 	}
 	return true
+}
+
+// YAML encodes a portable document within the same bound used by the parser.
+func (d Document) YAML() ([]byte, error) {
+	data, err := yaml.Marshal(d)
+	if err != nil {
+		return nil, fmt.Errorf("encode YAML: %w", err)
+	}
+	if len(data) > MaxDocumentSize {
+		return nil, fmt.Errorf("encoded YAML must be at most 1 MiB")
+	}
+	return data, nil
 }

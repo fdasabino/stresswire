@@ -8,8 +8,8 @@ import (
 )
 
 type Match struct {
-	Method string `yaml:"method"`
-	Path   string `yaml:"path"`
+	Method string `yaml:"method,omitempty" json:"method,omitempty"`
+	Path   string `yaml:"path,omitempty" json:"path,omitempty"`
 }
 
 type Rule struct {
@@ -18,16 +18,20 @@ type Rule struct {
 }
 
 type Scenario struct {
-	Name  string
-	rules []Rule
-	mu    sync.Mutex
-	rng   *rand.Rand
+	Name   string
+	rules  []Rule
+	stream *randomStream
+}
+
+type randomStream struct {
+	mu  sync.Mutex
+	rng *rand.Rand
 }
 
 func NewScenario(name string, seed *int64, rules []Rule) *Scenario {
 	s := &Scenario{Name: name, rules: append([]Rule(nil), rules...)}
 	if seed != nil {
-		s.rng = rand.New(rand.NewSource(*seed))
+		s.stream = &randomStream{rng: rand.New(rand.NewSource(*seed))}
 	}
 	return s
 }
@@ -50,10 +54,10 @@ func (s *Scenario) inject(probability float64) bool {
 	case 1:
 		return true
 	}
-	if s.rng == nil {
+	if s.stream == nil {
 		return rand.Float64() < probability
 	}
-	s.mu.Lock()
-	defer s.mu.Unlock()
-	return s.rng.Float64() < probability
+	s.stream.mu.Lock()
+	defer s.stream.mu.Unlock()
+	return s.stream.rng.Float64() < probability
 }

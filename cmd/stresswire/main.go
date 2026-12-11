@@ -29,25 +29,59 @@ func main() {
 func run(ctx context.Context, args []string, output io.Writer) error {
 	flags := flag.NewFlagSet("stresswire", flag.ContinueOnError)
 	flags.SetOutput(output)
-	configPath := flags.String("config", "", "path to the YAML configuration file")
+	configPath := flags.String("config", "", "YAML settings and optional initial managed catalog")
+	var managed managedOptions
+	flags.StringVar(&managed.database, "db", "", "SQLite path, enabling managed mode")
+	flags.StringVar(&managed.listen, "management-listen", "127.0.0.1:8082", "numeric loopback management address")
+	flags.StringVar(&managed.tokenFile, "token-file", "", "management token path (default: management.token beside the database)")
+	flags.BoolVar(&managed.requestLogs, "managed-request-logs", false, "log each managed-mode proxy request")
 	if err := flags.Parse(args); err != nil {
 		if errors.Is(err, flag.ErrHelp) {
 			return nil
 		}
 		return err
 	}
-	if *configPath == "" || flags.NArg() != 0 {
-		return errors.New("usage: stresswire -config path/to/stresswire.yaml")
+	if flags.NArg() != 0 || (*configPath == "" && managed.database == "") {
+		return errors.New("usage: stresswire -config path/to/stresswire.yaml or stresswire -db private-dir/stresswire.db [-config path/to/bootstrap.yaml]")
 	}
-	cfg, err := config.Load(*configPath)
+	var managementFlags bool
+	flags.Visit(func(f *flag.Flag) {
+		if f.Name == "management-listen" || f.Name == "token-file" || f.Name == "managed-request-logs" {
+			managementFlags = true
+		}
+	})
+	if managed.database == "" && managementFlags {
+		return errors.New("management flags require -db")
+	}
+	var doc config.Document
+	if *configPath != "" {
+		var err error
+		doc, err = config.LoadDocument(*configPath)
+		if err != nil {
+			if managed.database != "" {
+				return errors.New("could not read managed bootstrap YAML; check the file and configuration syntax")
+			}
+			return err
+		}
+	}
+	var cfg config.Config
+	var err error
+	if managed.database == "" {
+		cfg, err = doc.Compile(false)
+	} else {
+		cfg, err = doc.Startup.Compile()
+	}
 	if err != nil {
-		return err
+		return fmt.Errorf("validate startup configuration: %w", err)
 	}
 	var level slog.Level
 	if err := level.UnmarshalText([]byte(cfg.LogLevel)); err != nil {
 		return fmt.Errorf("set log level: %w", err)
 	}
 	logger := slog.New(slog.NewJSONHandler(output, &slog.HandlerOptions{Level: level}))
+	if managed.database != "" {
+		return serveManaged(ctx, managed, doc, cfg.Server, logger)
+	}
 	recorder := telemetry.New(logger)
 	handler := proxy.New(cfg, recorder)
 	listener, err := net.Listen("tcp", cfg.Server.Listen)
@@ -56,7 +90,11 @@ func run(ctx context.Context, args []string, output io.Writer) error {
 	}
 	logger.Info("proxy listening", "address", listener.Addr().String())
 	err = proxy.Serve(ctx, listener, cfg.Server, handler, logger)
-	counts := recorder.Counts()
+	logCounts(logger, recorder.Counts())
+	return err
+}
+
+func logCounts(logger *slog.Logger, counts telemetry.Counts) {
 	logger.Info("proxy stopped",
 		"total_requests", counts.TotalRequests,
 		"forwarded_requests", counts.ForwardedRequests,
@@ -64,5 +102,4 @@ func run(ctx context.Context, args []string, output io.Writer) error {
 		"upstream_errors", counts.UpstreamErrors,
 		"cancelled_requests", counts.CancelledRequests,
 	)
-	return err
 }

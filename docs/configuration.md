@@ -1,6 +1,8 @@
-# Checkpoint A configuration
+# Stresswire configuration
 
-Stresswire reads one YAML mapping from a required file. Unknown and duplicate fields, aliases, anchors, merge keys, explicit nulls, additional documents, and malformed values are rejected. Configuration is read at startup and requires a restart to change.
+Stresswire reads one YAML mapping. Unknown and duplicate fields, aliases, anchors, merge keys, explicit nulls, additional documents, and malformed values are rejected. The Checkpoint A schema is supported in both operating modes.
+
+File mode requires `-config` and at least one service. Managed mode is enabled with `-db` and permits an empty service catalog. Its optional `-config` supplies startup settings and seeds a fresh catalog. Services and scenarios can then be updated through the authenticated control plane. See [configuration ownership](configuration-lifecycle.md) for restart settings and import semantics.
 
 ## Server and services
 

@@ -1,12 +1,15 @@
 GO ?= go
 GOFMT ?= gofmt
 CONFIG ?= examples/basic/stresswire.yaml
+STATE_DIR ?= .stresswire
+MANAGEMENT_LISTEN ?= 127.0.0.1:8082
 FUZZ_TIME ?= 5s
 FUZZ_PARALLEL ?= 2
 BENCH_COUNT ?= 3
 BENCH_TIME ?= 1s
+WORKLOAD_COUNT ?= 1
 
-.PHONY: build run fmt-check lint test test-unit test-integration test-race fuzz workload benchmark vuln verify
+.PHONY: build run run-managed smoke-managed fmt-check lint test test-unit test-integration test-race fuzz workload benchmark vuln verify
 
 build:
 	mkdir -p bin
@@ -14,6 +17,13 @@ build:
 
 run: build
 	./bin/stresswire -config "$(CONFIG)"
+
+run-managed: build
+	mkdir -p -m 700 "$(STATE_DIR)"
+	./bin/stresswire -db "$(STATE_DIR)/stresswire.db" -config examples/managed/bootstrap.yaml -management-listen "$(MANAGEMENT_LISTEN)"
+
+smoke-managed: build
+	GO="$(GO)" sh examples/managed/smoke.sh
 
 fmt-check:
 	@files="$$($(GOFMT) -l cmd internal examples tests)" || exit $$?; \
@@ -36,9 +46,10 @@ test-race:
 fuzz:
 	$(GO) test ./internal/config -run '^$$' -fuzz '^FuzzParse$$' -fuzztime=$(FUZZ_TIME) -parallel=$(FUZZ_PARALLEL)
 	$(GO) test ./internal/security -run '^$$' -fuzz '^FuzzRequestTarget$$' -fuzztime=$(FUZZ_TIME) -parallel=$(FUZZ_PARALLEL)
+	$(GO) test ./internal/management -run '^$$' -fuzz '^FuzzDecodeManagementJSON$$' -fuzztime=$(FUZZ_TIME) -parallel=$(FUZZ_PARALLEL)
 
 workload:
-	$(GO) test -v -count=1 -timeout 60s -run '^TestSyntheticWorkload$$' ./tests/integration
+	$(GO) test -v -count=$(WORKLOAD_COUNT) -timeout 60s -run '^Test(Managed)?SyntheticWorkload$$' ./tests/integration
 
 benchmark:
 	$(GO) test -run '^$$' -bench . -benchmem -count=$(BENCH_COUNT) -benchtime=$(BENCH_TIME) -timeout 5m ./tests/benchmarks
