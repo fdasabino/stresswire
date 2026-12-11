@@ -45,7 +45,7 @@ The test checks the application's baseline, fallback during an injected banking 
 
 ## Platform and release status
 
-Local candidate archives include the executable, embedded console, SHA-256 checksums, SPDX inventory and dependency notices. macOS arm64 is the locally exercised runtime. Linux, Windows and Intel macOS candidates have separate verification requirements. [Platform compatibility](docs/platform-compatibility.md), [local distribution](docs/distribution.md), [release gates](docs/release-readiness.md)
+Local candidate archives include the executable, embedded console, SHA-256 checksums, SPDX inventory and dependency notices. The platform matrix records native, Rosetta and Docker verification for the proposed v0.1.0 developer preview. [Platform compatibility](docs/platform-compatibility.md), [local distribution](docs/distribution.md), [draft release notes](docs/release-notes-v0.1.0.md)
 
 ## Known limitations
 

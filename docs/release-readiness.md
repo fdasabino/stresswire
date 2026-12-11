@@ -1,14 +1,14 @@
 # Local release readiness
 
-Checkpoint F prepares local archives, an image definition and a hosted verification plan. Public distribution is a separate decision.
+Checkpoint G1 establishes the local release candidate and prepares the private hosted verification for the proposed v0.1.0 developer preview. [Checkpoint G1 report](checkpoint-g1-report.md)
 
 | Gate | State |
 | --- | --- |
-| Recoverable baseline | Checkpoint E commit `852ea35` is tagged `checkpoint-e`. Work is on `feature/checkpoint-f`. |
-| Verification | See the [final checkpoint evidence](checkpoint-f-report.md). The hosted verification evidence is tracked separately from the local checkpoint verification. |
-| Candidate archives | The [distribution procedure](distribution.md) builds five CGO-free archives with checksums, SPDX and notices. Only macOS arm64 runtime is verified locally. |
-| Docker | A minimal non-root image definition and smoke procedure are prepared. The local Docker daemon was unavailable during the first verification run. |
-| Licence | The operator confirmed Apache 2.0 for the private source repository. The licence is included in candidate archives. Public distribution remains a separate release decision. |
+| Recoverable baseline | Checkpoint F commit `df061e5` is tagged locally as `checkpoint-f`. G1 work is on `feature/checkpoint-g`. |
+| Verification | Checkpoint F passed local verification and hosted Linux CI. The corrected G1 hosted platform matrix awaits an approved private push. |
+| Candidate archives | The [distribution procedure](distribution.md) builds five CGO-free archives with checksums, SPDX and notices. See the [platform matrix](platform-compatibility.md) for runtime evidence. |
+| Docker | The local Linux arm64 candidate passed non-root, proxy, report, loopback management, restart persistence and shutdown checks. |
+| Licence | The existing private repository and candidate archives use Apache 2.0. Use of Apache 2.0 for the proposed public preview awaits operator confirmation. |
 | Accessibility and browser support | See [accessibility review](accessibility-review.md) and [platform matrix](platform-compatibility.md) for verified scope and remaining manual checks. |
 
 ## Distributed components and attribution
@@ -23,6 +23,6 @@ Checkpoint F prepares local archives, an image definition and a hosted verificat
 
 The source audit used the original licence files and generated bundled notices. The release builder uses `NOASSERTION` for Go-module licence declarations where it does not mechanically assert a single SPDX expression. Archive contents include those modules' original files. The reviewed linked and embedded licence terms can coexist with Apache 2.0 if their attribution and redistribution conditions are maintained. Final release approval covers the exact source, archives and container base digest. [Apache License 2.0](https://www.apache.org/licenses/LICENSE-2.0), [OFL redistribution guidance](https://openfontlicense.org/how-to-use-ofl-fonts/)
 
-## Before Checkpoint G publication
+## Before public distribution
 
 Verify the hosted workflows, native target environments, browser and assistive-technology limits, Docker operation, and the corresponding licence inventory. Confirm the licence, archive version, supported platforms and release notes with the operator. Build from the reviewed committed revision, regenerate checksums and SBOMs, and verify those exact archives before requesting any publication. [Distribution procedure](distribution.md)

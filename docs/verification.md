@@ -114,3 +114,9 @@ Keep credentials out of fixtures and browser logs. Compare only documented appli
 - Run `python3 scripts/smoke-onboarding.py` on macOS or Linux to exercise local source installation, fresh projects, both suite outcomes, JSON and XML report parsing, and process cleanup.
 - Run matched samples from a frozen archive and the candidate based on the [performance report](performance-report.md). Copy the physical `web/node_modules` to an archived checkout for offline comparison. Symlinked dependencies can change Vite asset source paths in the manifest.
 - Generate and check the [candidate archives](distribution.md). Use the provided Docker smoke where a daemon and the pinned base image are available.
+
+## Checkpoint G1
+
+- Run `python3 scripts/smoke-onboarding.py` on macOS and Linux, or `python scripts/smoke-onboarding.py` on Windows. The smoke installs Stresswire, validates a fresh project, checks passing and failing exit codes, parses both report formats, and checks standalone listener cleanup.
+- Run `actionlint` from the repository root before pushing workflow changes. The [release platform matrix](../.github/workflows/platforms.yml) verifies native Go tests and onboarding on five runner labels. Its Linux amd64 job builds all five release archives from the checkout and verifies `SHA256SUMS`.
+- Review hosted job allocation and execution against the actual commit SHA. See the [Checkpoint G1 report](checkpoint-g1-report.md) for observed runs, local commands and pending approval.
