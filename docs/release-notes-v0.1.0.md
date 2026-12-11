@@ -21,7 +21,7 @@ stresswire test --config examples/resilience/bootstrap.yaml \
 
 ## Environments and limitations
 
-The preview baseline has native macOS arm64 and hosted Linux amd64 verification. The Intel Mac candidate ran the banking suite under Rosetta. The Linux arm64 candidate passed Docker runtime checks in an arm64 Linux VM. A Windows amd64 archive builds, with native Windows verification pending. See the matrix for hosted, browser and OS-specific coverage. [Platform compatibility](platform-compatibility.md)
+Hosted Go tests and first-use CLI checks passed on macOS arm64 and Intel, Linux amd64 and arm64, and Windows amd64. The Intel Mac archive also ran the banking suite under Rosetta. The Linux arm64 candidate passed Docker runtime checks in an arm64 Linux VM. See the matrix for browser and OS-specific coverage and limits. [Platform compatibility](platform-compatibility.md)
 
 Use the preview in trusted development and test environments. The proxy data listener has no client authentication. The management listener requires numeric loopback and credentials, with exact Host and browser-origin checks. Keep configuration, state and tokens private. TLS verification stays enabled for configured HTTPS upstreams. [Threat model](../SECURITY.md)
 

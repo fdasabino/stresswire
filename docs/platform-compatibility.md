@@ -4,11 +4,11 @@ All release candidates target CGO-free executables containing the console, local
 
 | Platform | Local cross-build | Runtime evidence |
 | --- | --- | --- |
-| macOS arm64 | Built | Native Go, CLI, proxy, SQLite, resilience, JSON/XML, management and Chrome workflows. |
-| macOS amd64 | Built | The packaged executable reported its version and passed the banking suite under Rosetta on the arm64 Mac. Native Intel execution awaits the corrected hosted matrix. |
-| Linux amd64 | Built | Checkpoint F passed native hosted CI and browser jobs. The G1 matrix is pending. |
-| Linux arm64 | Built | The candidate passed the Docker proxy, resilience and persistence checks in a native-architecture Linux VM. The full hosted suite is pending. |
-| Windows amd64 | Built | Native Windows execution is pending. State directory ACLs, browser launch and delivery of console control events remain unverified. |
+| macOS arm64 | Built | Native hosted Go tests and onboarding. Local Go, CLI, proxy, SQLite, resilience, JSON/XML, management and Chrome workflows. |
+| macOS amd64 | Built | Native Intel hosted Go tests and onboarding. The packaged executable also passed the banking suite under Rosetta on the arm64 Mac. |
+| Linux amd64 | Built | Native hosted Go tests, onboarding, Linux CI and browser jobs. Hosted packaging built and checked all five archives. |
+| Linux arm64 | Built | Native hosted Go tests and onboarding. The candidate passed Docker proxy, resilience and persistence checks in an arm64 Linux VM. |
+| Windows amd64 | Built | Native hosted Go tests and onboarding. State directory ACLs, browser launch and delivery of console control events remain unverified. |
 
 The [hosted platform matrix](../.github/workflows/platforms.yml) runs on pushes to `feature/checkpoint-g` and supports manual dispatch. It checks the Go host platform before running the CGO-free Go suite and source onboarding. The primary Linux CI job runs race detection and fuzzing. The matrix runs the cross-platform Go checks for managed shutdown and permissions. On Windows, the CLI cancellation fixture uses context cancellation because Go cannot send `os.Interrupt` to a child process on that platform. Actual Windows console events and ACL privacy require native checks. [GitHub-hosted runner labels](https://docs.github.com/en/actions/reference/runners/github-hosted-runners), [Go signal documentation](https://go.dev/src/os/signal/doc.go)
 

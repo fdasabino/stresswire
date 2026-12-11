@@ -5,7 +5,7 @@ Checkpoint G1 establishes the local release candidate and prepares the private h
 | Gate | State |
 | --- | --- |
 | Recoverable baseline | Checkpoint F commit `df061e5` is tagged locally as `checkpoint-f`. G1 work is on `feature/checkpoint-g`. |
-| Verification | Checkpoint F passed local verification and hosted Linux CI. The corrected G1 hosted platform matrix awaits an approved private push. |
+| Verification | Checkpoint F passed local verification and hosted Linux CI. G1 verified native Go and CLI checks on all five target platforms, with additional Linux CI and browser coverage. [Hosted results](checkpoint-g1-report.md#hosted-ci-results) |
 | Candidate archives | The [distribution procedure](distribution.md) builds five CGO-free archives with checksums, SPDX and notices. See the [platform matrix](platform-compatibility.md) for runtime evidence. |
 | Docker | The local Linux arm64 candidate passed non-root, proxy, report, loopback management, restart persistence and shutdown checks. |
 | Licence | The existing private repository and candidate archives use Apache 2.0. Use of Apache 2.0 for the proposed public preview awaits operator confirmation. |
