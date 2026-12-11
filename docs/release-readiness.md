@@ -1,6 +1,6 @@
 # Local release readiness
 
-Checkpoint G1 establishes the local release candidate and prepares the private hosted verification for the proposed v0.1.0 developer preview. [Checkpoint G1 report](checkpoint-g1-report.md)
+Checkpoint G1 establishes the local release candidate and records completed private hosted verification for the proposed v0.1.0 developer preview. [Checkpoint G1 report](checkpoint-g1-report.md)
 
 | Gate | State |
 | --- | --- |

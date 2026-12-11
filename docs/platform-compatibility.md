@@ -2,15 +2,15 @@
 
 All release candidates target CGO-free executables containing the console, local fonts and licence notices. A build proves binary generation only. Runtime support requires installation and exercise on the target operating system.
 
-| Platform | Local cross-build | Runtime evidence |
-| --- | --- | --- |
-| macOS arm64 | Built | Native hosted Go tests and onboarding. Local Go, CLI, proxy, SQLite, resilience, JSON/XML, management and Chrome workflows. |
-| macOS amd64 | Built | Native Intel hosted Go tests and onboarding. The packaged executable also passed the banking suite under Rosetta on the arm64 Mac. |
-| Linux amd64 | Built | Native hosted Go tests, onboarding, Linux CI and browser jobs. Hosted packaging built and checked all five archives. |
-| Linux arm64 | Built | Native hosted Go tests and onboarding. The candidate passed Docker proxy, resilience and persistence checks in an arm64 Linux VM. |
-| Windows amd64 | Built | Native hosted Go tests and onboarding. State directory ACLs, browser launch and delivery of console control events remain unverified. |
+| Target | Observed GitHub runner OS and label | Local archive | Runtime evidence |
+| --- | --- | --- | --- |
+| macOS arm64 | macOS 15.8.3, `macos-15` | Verified | Native hosted Go tests and onboarding. Local Go, CLI, proxy, SQLite, resilience, JSON/XML, management and Chrome workflows. |
+| macOS amd64 | macOS 15.7.9, `macos-15-intel` | Verified | Native Intel hosted Go tests and onboarding. The packaged executable also passed the banking suite under Rosetta on the arm64 Mac. |
+| Linux amd64 | Ubuntu 24.04.5 LTS, `ubuntu-24.04` | Verified | Native hosted Go tests, onboarding, Linux CI and browser jobs. Hosted packaging built and checked all five archives. |
+| Linux arm64 | Ubuntu 24.04.5 LTS, `ubuntu-24.04-arm` | Verified | Native hosted Go tests and onboarding. The candidate passed Docker proxy, resilience and persistence checks in an arm64 Linux VM. |
+| Windows amd64 | Windows Server 2025 Datacenter, build 26100, `windows-2025` | Verified | Native hosted Go tests and installed CLI onboarding. SQLite recovery and managed shutdown under context cancellation passed. State directory ACLs, browser launch and delivery of console control events remain unverified. |
 
-The [hosted platform matrix](../.github/workflows/platforms.yml) runs on pushes to `feature/checkpoint-g` and supports manual dispatch. It checks the Go host platform before running the CGO-free Go suite and source onboarding. The primary Linux CI job runs race detection and fuzzing. The matrix runs the cross-platform Go checks for managed shutdown and permissions. On Windows, the CLI cancellation fixture uses context cancellation because Go cannot send `os.Interrupt` to a child process on that platform. Actual Windows console events and ACL privacy require native checks. [GitHub-hosted runner labels](https://docs.github.com/en/actions/reference/runners/github-hosted-runners), [Go signal documentation](https://go.dev/src/os/signal/doc.go)
+The [hosted platform matrix](../.github/workflows/platforms.yml) runs on pushes to `feature/checkpoint-g` and supports manual dispatch. It checks the Go host OS and architecture before running the CGO-free Go suite and source onboarding. The primary Linux CI job runs race detection and fuzzing. The matrix runs the cross-platform Go checks for managed shutdown and file handling. On Windows, the CLI cancellation fixture uses context cancellation because Go cannot send `os.Interrupt` to a child process on that platform. Use a private local NTFS directory with operator-managed ACLs. [Hosted platform run](https://github.com/fdasabino/stresswire/actions/runs/48844818962), [Go signal documentation](https://go.dev/src/os/signal/doc.go)
 
 ## Browser matrix
 
