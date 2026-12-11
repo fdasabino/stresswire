@@ -37,7 +37,7 @@ async function until(label, probe) {
 
 // Use a CLI-style client for operator requests. Node fetch adds
 // Sec-Fetch-Mode, which correctly fails the server's CLI policy.
-function operatorRequest(url, method = "GET", headers = {}) {
+function operatorRequest(url, method = "GET", headers = {}, body) {
   return new Promise((resolve, reject) => {
     const request = http.request(url, {
       method,
@@ -48,13 +48,13 @@ function operatorRequest(url, method = "GET", headers = {}) {
         response.setEncoding("utf8");
         let body = "";
         for await (const chunk of response) body += chunk;
-        resolve({ status: response.statusCode, body });
+        resolve({ status: response.statusCode, body, headers: response.headers });
       } catch (error) {
         reject(error);
       }
     });
     request.once("error", reject);
-    request.end();
+    request.end(body);
   });
 }
 
@@ -94,7 +94,7 @@ try {
   const { data: { code } } = JSON.parse(bootstrap.body);
   const profile = join(scratch, "chrome");
   child(chrome, [
-    "--headless", "--no-first-run", "--no-default-browser-check", "--disable-background-networking",
+    "--headless", "--window-size=1440,940", "--no-first-run", "--no-default-browser-check", "--disable-background-networking",
     "--disable-component-update", "--disable-sync", "--password-store=basic", "--no-proxy-server",
     "--host-resolver-rules=MAP * ~NOTFOUND, EXCLUDE 127.0.0.1",
     "--remote-debugging-port=0", "--user-data-dir=" + profile, management + "/app/",
@@ -108,12 +108,17 @@ try {
   ws = new WebSocket(tab.webSocketDebuggerUrl);
   await Promise.race([once(ws, "open"), sleep(2000).then(() => { throw new Error("DevTools connection timed out"); })]);
   let next = 0;
+  const screenshotPath = process.env.STRESSWIRE_SCREENSHOT;
+  const browserErrors = [];
   const pending = new Map();
   ws.addEventListener("message", (event) => {
     const frame = JSON.parse(event.data);
     pending.get(frame.id)?.(frame);
+    if (frame.method === "Log.entryAdded" && frame.params.entry.source === "security") {
+      browserErrors.push(frame.params.entry.text);
+    }
   });
-  async function evaluate(expression) {
+  async function command(method, params = {}) {
     const id = ++next;
     const frame = await new Promise((resolve, reject) => {
       const timeout = setTimeout(() => {
@@ -121,27 +126,140 @@ try {
         reject(new Error("Chrome evaluation timed out"));
       }, 2000);
       pending.set(id, (reply) => { clearTimeout(timeout); pending.delete(id); resolve(reply); });
-      ws.send(JSON.stringify({ id, method: "Runtime.evaluate", params: { expression, returnByValue: true } }));
+      ws.send(JSON.stringify({ id, method, params }));
     });
-    if (frame.error || frame.result.exceptionDetails) throw new Error("Chrome evaluation failed");
-    return frame.result.result.value;
+    if (frame.error || frame.result.exceptionDetails) throw new Error("Chrome command failed: " + method);
+    return frame.result;
   }
-  await until("embedded harness", () => evaluate('document.readyState === "complete" && !!document.querySelector("#session-form")'));
-  await evaluate(`document.querySelector("#code").value = ${JSON.stringify(code)}; document.querySelector("#session-form").requestSubmit()`);
-  await until("same-origin browser session", () => evaluate('!document.querySelector("#commands").disabled'));
-  await until("authenticated SSE", () => evaluate('document.querySelector("#stream-status").textContent === "Stream connected"'));
-  await evaluate('document.querySelector("#services").click()');
-  await until("retrieved service", () => evaluate('document.querySelector("#result").textContent.includes("\\"demo\\"")'));
-  await evaluate('document.querySelector("#scenario").value = "outage"; document.querySelector("#activate").click()');
-  await until("scenario activation", () => evaluate('document.querySelector("#result").textContent.includes("\\"revision\\": 2")'));
-  const traffic = await fetch(proxy + "/demo/accounts", { signal: AbortSignal.timeout(2000) });
-  await traffic.text();
-  if (traffic.status !== 503) throw new Error("Activated scenario did not affect the proxy");
-  await until("live injected request", () => evaluate('document.querySelector("#event").textContent.includes("\\"fault\\": \\"http_error\\"")'));
-  await evaluate('document.querySelector("#logout").click()');
-  await until("browser logout", () => evaluate('document.querySelector("#session-status").textContent === "Session ended"'));
+  async function evaluate(expression) {
+    return (await command("Runtime.evaluate", { expression, returnByValue: true })).result.value;
+  }
+  async function click(selector) {
+    await until(selector, () => evaluate(`Boolean(document.querySelector(${JSON.stringify(selector)}))`));
+    await evaluate(`document.querySelector(${JSON.stringify(selector)}).click()`);
+  }
+  async function button(label) {
+    const find = `[...document.querySelectorAll("button")].find(node => node.textContent.trim() === ${JSON.stringify(label)} && !node.disabled)`;
+    await until(label, () => evaluate("Boolean(" + find + ")"));
+    await evaluate(find + ".click()");
+  }
+  async function set(label, value) {
+    const field = `[...document.querySelectorAll("label")].find(node => node.firstChild.textContent.trim() === ${JSON.stringify(label)}).querySelector("input,textarea")`;
+    await evaluate(`(() => {
+      const field = ${field};
+      Object.getOwnPropertyDescriptor(Object.getPrototypeOf(field), "value").set.call(field, ${JSON.stringify(value)});
+      field.dispatchEvent(new Event("input", { bubbles: true }));
+    })()`);
+  }
+  async function contains(label, copy, selector = "main") {
+    await until(label, () => evaluate(`document.querySelector(${JSON.stringify(selector)})?.textContent.includes(${JSON.stringify(copy)})`));
+  }
+  async function proxied(expected) {
+    const response = await fetch(proxy + "/demo/accounts?secret=synthetic-secret", { signal: AbortSignal.timeout(2000) });
+    await response.text();
+    if (response.status !== expected) throw new Error("Unexpected proxy status " + response.status);
+  }
+  await command("Log.enable");
+  await until("embedded React application", () => evaluate('document.readyState === "complete" && Boolean(document.querySelector("input[type=password]"))'));
+  await set("Bootstrap code", code);
+  await button("Start session");
+  await contains("authenticated SSE", "Connected", ".topbar");
+  await until("embedded styles and local fonts", async () => {
+    return evaluate(`getComputedStyle(document.querySelector(".sidebar")).backgroundColor === "rgb(21, 38, 34)" &&
+      document.fonts.check('400 14px "IBM Plex Sans"')`);
+  });
+  await click('nav a[href="/app/services"]');
+  await contains("retrieved service", "demo", 'table[aria-label="Service catalog"]');
+  await click('a[href="/app/services/create/new"]');
+  await set("Service ID", "inventory");
+  await set("Proxy route", "/inventory");
+  await set("Upstream URL", "http://127.0.0.1:" + upstream.address().port);
+  await button("Create service");
+  await contains("created service", "inventory", 'table[aria-label="Service catalog"]');
+  await click('a[aria-label="Open inventory"]');
+  await click('a[href="/app/services/inventory/edit"]');
+  await set("Timeout", "3s");
+  const configResponse = await operatorRequest(management + "/api/v1/config", "GET", { Authorization: "Bearer " + token });
+  const edit = JSON.stringify({ name: "demo", route: "/demo", upstream: "http://127.0.0.1:" + upstream.address().port, timeout: "2s" });
+  const concurrentEdit = await operatorRequest(management + "/api/v1/services/demo", "PUT", {
+    Authorization: "Bearer " + token, "If-Match": configResponse.headers.etag, "Content-Type": "application/json",
+    "Content-Length": Buffer.byteLength(edit),
+  }, edit);
+  if (concurrentEdit.status !== 200) throw new Error("Synthetic concurrent edit failed");
+  await button("Save changes");
+  await contains("stale revision", "Configuration revision changed");
+  await button("Review latest");
+  await button("Keep draft on this revision");
+  await button("Save changes");
+  await contains("saved service timeout", "3s");
+  await button("Delete service");
+  await click("dialog .danger");
+  await contains("service removed", "1 services", ".table-footer");
+
+  await click('nav a[href="/app/scenarios"]');
+  await click('button[aria-label="Activate outage"]');
+  await contains("activated scenario", "Active on demo");
+  await click('a[href="/app/scenarios/create/new"]');
+  await set("Scenario ID", "second-outage");
+  await set("Status code", "502");
+  await button("Create scenario");
+  await contains("updated scenario catalog", "second-outage", 'table[aria-label="Scenario catalog"]');
+  await click('button[aria-label="Activate second-outage"]');
+  await contains("activation conflict", "This service already has an active scenario");
+  await click('a[href="/app/scenarios/outage"]');
+  await contains("existing active scenario", "Scenario settings");
+  await click('nav a[href="/app/scenarios"]');
+  await click('a[aria-label="Edit scenario second-outage"]');
+  await set("Status code", "504");
+  await button("Save changes");
+  await contains("saved fault status", "HTTP error · 504");
+  await click('a[aria-label="Edit scenario second-outage"]');
+  await button("Delete scenario");
+  await click("dialog .danger");
+  await contains("scenario removed", "1 scenarios", ".table-footer");
+  await proxied(503);
+  await click('nav a[href="/app/traffic"]');
+  await contains("live injected request", "HTTP error injected", 'table[aria-label="Traffic events"]');
+  await click('table[aria-label="Traffic events"] a[aria-label^="Inspect request"]');
+  await contains("request inspector", "Captured revision");
+  await click('a[href$="/details"]');
+  await contains("request details", "HTTP 503");
+  if (await evaluate('document.body.textContent.includes("synthetic-secret")')) {
+    throw new Error("The browser displayed a sensitive query value");
+  }
+  await click('nav a[href="/app/scenarios"]');
+  await click('button[aria-label="Deactivate outage"]');
+  await contains("deactivated scenario", "Inactive on demo");
+  await proxied(200);
+  await click('nav a[href="/app/configuration"]');
+  await contains("revision history", "Scenario deactivated", 'table[aria-label="Revision history"]');
+  await click('a[href="/app/configuration/yaml"]');
+  await set("YAML preview", "services: [}");
+  await button("Validate YAML");
+  await contains("invalid YAML", "Validation failed");
+  const exported = await operatorRequest(management + "/api/v1/config/export", "GET", { Authorization: "Bearer " + token });
+  if (exported.status !== 200) throw new Error("Could not export fixture YAML");
+  await set("YAML preview", exported.body);
+  await button("Validate YAML");
+  await contains("valid YAML", "Configuration is valid");
+  await button("Import and replace catalog");
+  await click("dialog .primary");
+  await contains("import confirmation", "Catalog imported");
+  if (await evaluate("localStorage.length !== 0 || sessionStorage.length !== 0 || document.cookie !== ''")) {
+    throw new Error("Browser stored persistent session state");
+  }
+  if (screenshotPath) {
+    await click('nav a[href="/app/"]');
+    await contains("overview", "Recent outcomes");
+    const screenshot = await command("Page.captureScreenshot", { format: "png" });
+    await writeFile(screenshotPath, Buffer.from(screenshot.data, "base64"));
+  }
+  if (browserErrors.length) throw new Error("Browser security errors: " + browserErrors.join("; "));
+  await button("End session");
+  await contains("browser logout", "Connect to Stresswire");
   console.log((await (await fetch("http://127.0.0.1:" + port + "/json/version")).json()).Browser);
-  console.log("Browser smoke passed: embedded module, one-time code, same-origin session, service retrieval, SSE, scenario activation, injected 503, logout.");
+  console.log("Browser smoke passed: embedded styling, login, service and scenario CRUD, stale revisions, activation conflicts, traffic details, deactivation, YAML validate/import, and logout.");
+
 } finally {
   ws?.close();
   for (const { proc, done } of children.reverse()) {

@@ -1,6 +1,6 @@
 # Browser authentication and embedded application
 
-The management listener serves an engineering harness at `/app/`. It verifies browser authentication, API connectivity, scenario activation and live events against the same origin. Checkpoint C2 owns the production interface after design review. The proxy listener and file mode keep their existing responsibilities.
+The management listener serves the local Stresswire console at `/app/`. Its application, API and live events share the same numeric loopback origin.
 
 ## Establish a session
 
@@ -13,8 +13,8 @@ The management listener serves an engineering harness at `/app/`. It verifies br
        http://127.0.0.1:8082/api/v1/browser/bootstrap
    ```
 
-3. Paste the code into the harness and submit it. The browser sends the code once in a JSON body. On success it holds a session credential in tab memory and sends it explicitly in the Authorization header. The harness clears the input, uses no cookies or web storage, and does not put credentials in the address bar.
-4. Use **List services**. To verify activation, enter the ID of an existing scenario and use **Activate scenario**. The harness reads the current ETag and sends it with the activation. It shows live request or change metadata as events arrive.
+3. Paste the code into **Bootstrap code** and select **Start session**. The browser sends the code once in a JSON body. On success it holds a session credential in tab memory and sends it explicitly in the Authorization header. The console clears the input. Credentials remain in the tab’s memory until expiry, logout or loss of the tab.
+4. Open **Services** to inspect the configured catalog. Open **Scenarios** and select **Activate** on a saved scenario. Browse **Live traffic** while making requests through the proxy. The selected request’s inspector shows its captured revision, redacted path and separate fault and upstream-error indicators.
 5. Use **End session** to revoke the active browser session. To revoke all browser sessions and pending codes, send the same authenticated CLI request from step 2 using `DELETE` and the path `/api/v1/browser/session`.
 
 ## Credential and policy contract
@@ -29,8 +29,16 @@ Use `Sec-Fetch-Site: same-origin` from the browser and set `X-Stresswire-Browser
 
 The server checks numeric loopback binding, the actual loopback peer and exact Host. It returns no CORS allow headers. It uses no ambient browser credentials. The origin, Fetch Metadata and custom header checks gate all browser writes including redemption and revocation. A 503 `session_capacity` leaves a valid unredeemed code available until expiry. The server stores hashes in process memory and checks expiry when it authenticates a request. Revocation interrupts live streams. A write authorised before expiry or revocation may finish. See the [security model](../SECURITY.md#management-listener).
 
-## Assets and future Vite workflow
+## Development and distribution
 
-The Go executable embeds the small harness with no Node or build dependency. Application navigation uses the shell under `/app/`, while assets are served from `/app/assets/`. The server uses no-store caching, a restrictive CSP, same-origin resource policy and no-referrer headers. Missing assets return 404. The management API retains its own route tree and JSON errors.
+Run the following from the repository root with Node 22.18 or later. CI uses Node 26.15.0.
 
-C2 can replace the embedded harness with Vite output using `base: "/app/"`. The app shell will stay uncached. Only manifest-backed content-hashed assets will receive immutable caching. Use a Vite build watch and rebuild the Go binary to keep development on the management origin. HMR proxying and a production React pipeline are outside C1. Browser management requires a browser that supplies Fetch Metadata on numeric loopback HTTP. See the [architectural decision](adr/0004-browser-sessions-and-streaming.md).
+```sh
+(cd web && npm ci --ignore-scripts --no-audit --no-fund)
+make web-build
+make run-managed
+```
+
+Rebuild after editing the frontend, then restart Stresswire so Go embeds the new files. A clean fetch of the repository already contains the production assets for Go-only builds. Under `/app/`, the shell is served with `Cache-Control: no-store`. Vite manifest-backed JavaScript, CSS and font files have hashed names and immutable caching. Third-party notices are available at `/app/licenses.md`. The console uses the existing real browser policy during development, including a code issued by the operator. [ADR 0005](adr/0005-embedded-console.md)
+
+When you run `make web-verify`, it regenerates TypeScript types from the OpenAPI contract and rebuilds the assets in temporary directories, then compares them to the checked-in copies. [Verification guide](verification.md)

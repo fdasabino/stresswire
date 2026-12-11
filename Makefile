@@ -1,6 +1,7 @@
 GO ?= go
 GOFMT ?= gofmt
 NODE ?= node
+NPM ?= npm
 CONFIG ?= examples/basic/stresswire.yaml
 STATE_DIR ?= .stresswire
 MANAGEMENT_LISTEN ?= 127.0.0.1:8082
@@ -10,7 +11,7 @@ BENCH_COUNT ?= 3
 BENCH_TIME ?= 1s
 WORKLOAD_COUNT ?= 1
 
-.PHONY: build run run-managed smoke-managed smoke-browser fmt-check lint test test-unit test-integration test-race fuzz workload benchmark vuln verify
+.PHONY: build run run-managed smoke-managed smoke-browser web-build web-verify fmt-check lint test test-unit test-integration test-race fuzz workload benchmark vuln verify
 
 build:
 	mkdir -p bin
@@ -28,6 +29,12 @@ smoke-managed: build
 
 smoke-browser: build
 	$(NODE) tests/browser/smoke.mjs
+
+web-build:
+	cd web && $(NPM) run build
+
+web-verify:
+	cd web && sh verify.sh
 
 fmt-check:
 	@files="$$($(GOFMT) -l cmd internal examples tests)" || exit $$?; \
