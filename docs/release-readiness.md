@@ -4,11 +4,11 @@ Checkpoint G1 establishes the local release candidate and prepares the private h
 
 | Gate | State |
 | --- | --- |
-| Recoverable baseline | Checkpoint F commit `df061e5` is tagged locally as `checkpoint-f`. G1 work is on `feature/checkpoint-g`. |
+| Recoverable baseline | Checkpoint F commit `df061e5` is tagged as `checkpoint-f` locally and in the private repository. G1 work is on `feature/checkpoint-g`. |
 | Verification | Checkpoint F passed local verification and hosted Linux CI. G1 verified native Go and CLI checks on all five target platforms, with additional Linux CI and browser coverage. [Hosted results](checkpoint-g1-report.md#hosted-ci-results) |
 | Candidate archives | The [distribution procedure](distribution.md) builds five CGO-free archives with checksums, SPDX and notices. See the [platform matrix](platform-compatibility.md) for runtime evidence. |
 | Docker | The local Linux arm64 candidate passed non-root, proxy, report, loopback management, restart persistence and shutdown checks. |
-| Licence | The existing private repository and candidate archives use Apache 2.0. Use of Apache 2.0 for the proposed public preview awaits operator confirmation. |
+| Licence and proposed version | The operator confirmed Apache 2.0 as the intended public project licence and `v0.1.0` as the proposed first developer preview. Public distribution requires separate approval. |
 | Accessibility and browser support | See [accessibility review](accessibility-review.md) and [platform matrix](platform-compatibility.md) for verified scope and remaining manual checks. |
 
 ## Distributed components and attribution
@@ -25,4 +25,4 @@ The source audit used the original licence files and generated bundled notices. 
 
 ## Before public distribution
 
-Verify the hosted workflows, native target environments, browser and assistive-technology limits, Docker operation, and the corresponding licence inventory. Confirm the licence, archive version, supported platforms and release notes with the operator. Build from the reviewed committed revision, regenerate checksums and SBOMs, and verify those exact archives before requesting any publication. [Distribution procedure](distribution.md)
+Approve the final release revision and platform support wording. Build the public artifacts from that revision, regenerate checksums and SBOMs, and verify those exact artifacts. Public tagging and distribution require separate approval. [Distribution procedure](distribution.md), [remaining verification limits](checkpoint-g1-report.md#remaining-release-blockers-and-operator-actions)
