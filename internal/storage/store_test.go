@@ -8,6 +8,7 @@ import (
 	"os"
 	"path/filepath"
 	"reflect"
+	"runtime"
 	"strings"
 	"testing"
 	"time"
@@ -36,7 +37,12 @@ func openTestStore(t *testing.T, path string) *Store {
 }
 
 func TestMigrateCommitAndRecover(t *testing.T) {
-	path := filepath.Join(privateDir(t), "catalog with ? and #.sqlite")
+	name := "catalog with ? and #.sqlite"
+	if runtime.GOOS == "windows" {
+		// Windows forbids '?' in filenames. Exercise URI escaping and literal percent encoding.
+		name = "catalog with %23 and #.sqlite"
+	}
+	path := filepath.Join(privateDir(t), name)
 	store := openTestStore(t, path)
 	for sql, want := range map[string]string{
 		"PRAGMA foreign_keys":                    "1",
@@ -79,6 +85,13 @@ scenarios:
 	}
 	if err := store.Close(); err != nil {
 		t.Fatal(err)
+	}
+	info, err := os.Stat(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if info.Size() == 0 {
+		t.Fatal("SQLite did not write the catalog at the requested filename")
 	}
 	store = openTestStore(t, path)
 	t.Cleanup(func() {
