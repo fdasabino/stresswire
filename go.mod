@@ -1,4 +1,4 @@
-module github.com/stresswire/stresswire
+module github.com/fdasabino/stresswire
 
 go 1.27.5
 

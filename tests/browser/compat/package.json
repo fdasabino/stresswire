@@ -1,0 +1,9 @@
+{
+  "name": "stresswire-browser-compat",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "devDependencies": {
+    "playwright": "1.66.0"
+  }
+}

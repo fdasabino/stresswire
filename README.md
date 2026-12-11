@@ -43,4 +43,12 @@ The test checks the application's baseline, fallback during an injected banking 
 - [Architecture](ARCHITECTURE.md), [persistence](docs/persistence.md), and [event model](docs/event-model.md)
 - [Threat model](SECURITY.md) and [roadmap](ROADMAP.md)
 
-Stresswire is intended for authorised development and testing. The project is licensed under [Apache 2.0](LICENSE).
+## Platform and release status
+
+Local candidate archives include the executable, embedded console, SHA-256 checksums, SPDX inventory and dependency notices. macOS arm64 is the locally exercised runtime. Linux, Windows and Intel macOS candidates have separate verification requirements. [Platform compatibility](docs/platform-compatibility.md), [local distribution](docs/distribution.md), [release gates](docs/release-readiness.md)
+
+## Known limitations
+
+Keep both listeners in an authorised development or testing environment. Application targets and upstream routes are operator-configured and use trusted DNS. Test evidence is bounded in memory and retained run reports are limited on disk. A passing run establishes evidence for the requests, fault scope and recovery assertions that it exercised. Production conditions extend beyond that evidence.
+
+The project is licensed under [Apache 2.0](LICENSE).

@@ -4,6 +4,7 @@ import (
 	"context"
 	"database/sql"
 	"errors"
+	"fmt"
 	"os"
 	"path/filepath"
 	"reflect"
@@ -11,7 +12,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/stresswire/stresswire/internal/config"
+	"github.com/fdasabino/stresswire/internal/config"
 )
 
 func privateDir(t *testing.T) string {
@@ -198,5 +199,76 @@ func TestResolveCommitOutcome(t *testing.T) {
 	defer store.db.Exec("ROLLBACK")
 	if err := store.confirmCommit(0, 1, writeErr); !errors.Is(err, ErrUnknownCommit) {
 		t.Fatalf("revision read from an unfinished transaction: %v", err)
+	}
+}
+
+func TestRejectUnsafeSQLiteSidecar(t *testing.T) {
+	for _, suffix := range []string{"-journal", "-wal", "-shm"} {
+		t.Run(suffix, func(t *testing.T) {
+			dir := privateDir(t)
+			path := filepath.Join(dir, "catalog.db")
+			if err := os.Mkdir(path+suffix, 0o700); err != nil {
+				t.Fatal(err)
+			}
+			store, err := Open(t.Context(), path)
+			if err == nil {
+				store.Close()
+				t.Fatal("non-regular sidecar accepted")
+			}
+			if !strings.Contains(err.Error(), "SQLite sidecar") {
+				t.Fatal(err)
+			}
+			if _, err := os.Stat(path); !errors.Is(err, os.ErrNotExist) {
+				t.Fatalf("unsafe sidecar modified database startup state: %v", err)
+			}
+		})
+	}
+}
+
+func TestOpenRejectsCorruptDatabaseWithoutReplacingBytes(t *testing.T) {
+	path := filepath.Join(privateDir(t), "catalog.db")
+	body := []byte("synthetic broken database")
+	if err := os.WriteFile(path, body, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if store, err := Open(t.Context(), path); err == nil {
+		store.Close()
+		t.Fatal("corrupt database accepted")
+	}
+	content, err := os.ReadFile(path)
+	if err != nil || string(content) != string(body) {
+		t.Fatalf("database bytes changed after failed startup: %v", err)
+	}
+}
+
+func TestCatalogSurvivesSQLitePageLimit(t *testing.T) {
+	store := openTestStore(t, filepath.Join(privateDir(t), "capacity.db"))
+	defer store.Close()
+	original := config.Document{Services: []config.ServiceDefinition{{Name: "bank", Route: "/bank", Upstream: "http://localhost"}}}
+	before := Revision{ID: 1, ChangedAt: time.Now().UTC(), Action: "initialised"}
+	if err := store.Commit(t.Context(), 0, original, before); err != nil {
+		t.Fatal(err)
+	}
+	var pages int
+	if err := store.db.QueryRowContext(t.Context(), "PRAGMA page_count").Scan(&pages); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := store.db.ExecContext(t.Context(), fmt.Sprintf("PRAGMA max_page_count = %d", pages)); err != nil {
+		t.Fatal(err)
+	}
+	large, err := config.ParseDocument(strings.NewReader("services: [{name: bank, route: /bank, upstream: 'http://localhost'}]\n" +
+		"scenarios:\n  - name: synthetic\n    service: bank\n    rules:\n" +
+		strings.Repeat("      - fault: {type: response_replacement, status: 201, body: "+strings.Repeat("x", 32000)+"}\n", 4)))
+	if err != nil {
+		t.Fatal(err)
+	}
+	failed := Revision{ID: 2, ChangedAt: before.ChangedAt, Action: "imported"}
+	if err := store.Commit(t.Context(), 1, large, failed); err == nil || !strings.Contains(err.Error(), "database or disk is full") {
+		t.Fatalf("expected SQLite page limit failure, got %v", err)
+	}
+	document, revision, err := store.Load(t.Context())
+	if err != nil || revision.ID != before.ID || revision.Action != before.Action || !revision.ChangedAt.Equal(before.ChangedAt) ||
+		len(document.Services) != 1 || document.Services[0] != original.Services[0] || len(document.Scenarios) != 0 {
+		t.Fatalf("database did not retain the last committed catalog: revision=%d error=%v", revision.ID, err)
 	}
 }

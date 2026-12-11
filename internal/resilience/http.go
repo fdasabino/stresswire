@@ -8,7 +8,7 @@ import (
 	"strings"
 	"time"
 
-	"github.com/stresswire/stresswire/internal/proxy"
+	"github.com/fdasabino/stresswire/internal/proxy"
 )
 
 const maxBody = 64 << 10

@@ -6,7 +6,7 @@ import (
 	"sync/atomic"
 	"time"
 
-	"github.com/stresswire/stresswire/internal/faults"
+	"github.com/fdasabino/stresswire/internal/faults"
 )
 
 type Outcome string

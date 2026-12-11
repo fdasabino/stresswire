@@ -8,8 +8,8 @@ import (
 	"io"
 	"strconv"
 
-	"github.com/stresswire/stresswire/internal/config"
-	"github.com/stresswire/stresswire/internal/resilience"
+	"github.com/fdasabino/stresswire/internal/config"
+	"github.com/fdasabino/stresswire/internal/resilience"
 )
 
 const reportLimit = 512 * 1024

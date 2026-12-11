@@ -4,7 +4,7 @@ import (
 	"math/rand"
 	"sync"
 
-	"github.com/stresswire/stresswire/internal/faults"
+	"github.com/fdasabino/stresswire/internal/faults"
 )
 
 type Match struct {

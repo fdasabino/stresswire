@@ -7,7 +7,7 @@ import (
 	"fmt"
 	"time"
 
-	"github.com/stresswire/stresswire/internal/config"
+	"github.com/fdasabino/stresswire/internal/config"
 )
 
 // Load reads the catalog at startup, before management traffic is admitted.

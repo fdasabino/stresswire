@@ -13,10 +13,10 @@ import (
 	"sync/atomic"
 	"time"
 
-	"github.com/stresswire/stresswire/internal/config"
-	"github.com/stresswire/stresswire/internal/faults"
-	"github.com/stresswire/stresswire/internal/security"
-	"github.com/stresswire/stresswire/internal/telemetry"
+	"github.com/fdasabino/stresswire/internal/config"
+	"github.com/fdasabino/stresswire/internal/faults"
+	"github.com/fdasabino/stresswire/internal/security"
+	"github.com/fdasabino/stresswire/internal/telemetry"
 )
 
 type route struct {
@@ -35,6 +35,7 @@ type Handler struct {
 	scope     atomic.Pointer[Scope]
 	transport *http.Transport
 	slots     chan struct{}
+	buffers   responseBuffers
 	recorder  *telemetry.Recorder
 }
 
@@ -57,6 +58,7 @@ func New(cfg config.Config, recorder *telemetry.Recorder) *Handler {
 	h := &Handler{
 		transport: transport,
 		slots:     make(chan struct{}, cfg.Server.MaxConcurrentRequests),
+		buffers:   make(responseBuffers, min(64, cfg.Server.MaxConcurrentRequests)),
 		recorder:  recorder,
 	}
 	h.Publish(h.Prepare(cfg, 0))
@@ -67,7 +69,7 @@ func New(cfg config.Config, recorder *telemetry.Recorder) *Handler {
 func (h *Handler) Prepare(cfg config.Config, revision uint64) *Snapshot {
 	snapshot := &Snapshot{routes: make([]route, 0, len(cfg.Services)), revision: revision}
 	for _, service := range cfg.Services {
-		snapshot.routes = append(snapshot.routes, route{service, reverseProxy(service, h.transport)})
+		snapshot.routes = append(snapshot.routes, route{service, reverseProxy(service, h.transport, h.buffers)})
 	}
 	sort.Slice(snapshot.routes, func(i, j int) bool {
 		return len(snapshot.routes[i].service.Route) > len(snapshot.routes[j].service.Route)
@@ -231,19 +233,16 @@ func interruptUpload(ctx context.Context, w http.ResponseWriter, r *http.Request
 	}
 }
 
-func reverseProxy(service config.Service, transport *http.Transport) *httputil.ReverseProxy {
+func reverseProxy(service config.Service, transport *http.Transport, buffers responseBuffers) *httputil.ReverseProxy {
 	return &httputil.ReverseProxy{
 		Rewrite: func(r *httputil.ProxyRequest) {
 			r.SetURL(&service.Upstream)
 			r.Out.URL.RawQuery = r.In.URL.RawQuery
-			r.Out.Header.Del(ContextHeader)
-			for header := range r.Out.Header {
-				if strings.HasPrefix(strings.ToLower(header), "x-forwarded-") || strings.EqualFold(header, "X-Real-IP") {
-					delete(r.Out.Header, header)
-				}
-			}
+			stripPrivateMetadata(r.Out.Header)
+			stripPrivateMetadata(r.Out.Trailer)
 		},
-		Transport: observedTransport{transport},
+		Transport:  observedTransport{transport},
+		BufferPool: buffers,
 		// The package logs raw copy errors. The request outcome below reports
 		// their classification without including untrusted transport text.
 		ErrorLog: log.New(io.Discard, "", 0),
@@ -261,6 +260,17 @@ func reverseProxy(service config.Service, transport *http.Transport) *httputil.R
 			}
 			http.Error(w, "Upstream unavailable", http.StatusBadGateway)
 		},
+	}
+}
+
+func stripPrivateMetadata(fields http.Header) {
+	const prefix = "X-Forwarded-"
+	for name := range fields {
+		if strings.EqualFold(name, ContextHeader) || strings.EqualFold(name, "Forwarded") ||
+			strings.EqualFold(name, "X-Real-IP") ||
+			len(name) >= len(prefix) && strings.EqualFold(name[:len(prefix)], prefix) {
+			delete(fields, name)
+		}
 	}
 }
 

@@ -13,7 +13,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/stresswire/stresswire/internal/telemetry"
+	"github.com/fdasabino/stresswire/internal/telemetry"
 )
 
 type schemaMap = map[string]any

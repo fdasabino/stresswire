@@ -3,7 +3,7 @@ package rules
 import (
 	"testing"
 
-	"github.com/stresswire/stresswire/internal/faults"
+	"github.com/fdasabino/stresswire/internal/faults"
 )
 
 func TestMatchAndPrecedence(t *testing.T) {

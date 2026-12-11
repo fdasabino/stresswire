@@ -12,12 +12,12 @@ import (
 	"sync/atomic"
 	"testing"
 
-	"github.com/stresswire/stresswire/internal/config"
-	"github.com/stresswire/stresswire/internal/faults"
-	"github.com/stresswire/stresswire/internal/management"
-	"github.com/stresswire/stresswire/internal/proxy"
-	"github.com/stresswire/stresswire/internal/rules"
-	"github.com/stresswire/stresswire/internal/telemetry"
+	"github.com/fdasabino/stresswire/internal/config"
+	"github.com/fdasabino/stresswire/internal/faults"
+	"github.com/fdasabino/stresswire/internal/management"
+	"github.com/fdasabino/stresswire/internal/proxy"
+	"github.com/fdasabino/stresswire/internal/rules"
+	"github.com/fdasabino/stresswire/internal/telemetry"
 )
 
 func BenchmarkProxyForwarding(b *testing.B) {

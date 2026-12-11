@@ -15,9 +15,9 @@ import (
 	"syscall"
 	"time"
 
-	"github.com/stresswire/stresswire/internal/httpserver"
-	"github.com/stresswire/stresswire/internal/proxy"
-	"github.com/stresswire/stresswire/internal/security"
+	"github.com/fdasabino/stresswire/internal/httpserver"
+	"github.com/fdasabino/stresswire/internal/proxy"
+	"github.com/fdasabino/stresswire/internal/security"
 )
 
 func main() {

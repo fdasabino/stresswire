@@ -8,8 +8,8 @@ import (
 	"fmt"
 	"time"
 
-	"github.com/stresswire/stresswire/internal/config"
-	"github.com/stresswire/stresswire/internal/resilience"
+	"github.com/fdasabino/stresswire/internal/config"
+	"github.com/fdasabino/stresswire/internal/resilience"
 )
 
 const runColumns = "id, suite, definition_revision, state, queued_at, completed_at, duration_ns, cleanup"

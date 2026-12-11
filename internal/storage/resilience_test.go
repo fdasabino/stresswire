@@ -8,7 +8,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/stresswire/stresswire/internal/resilience"
+	"github.com/fdasabino/stresswire/internal/resilience"
 )
 
 func TestUpgradeVersionOneAndRecoverAbandonedRun(t *testing.T) {

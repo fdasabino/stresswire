@@ -11,7 +11,7 @@ const chrome = process.env.STRESSWIRE_CHROME ??
   "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome";
 const scratch = await mkdtemp(join(tmpdir(), "stresswire-c1-browser-"));
 const children = [];
-let ws;
+let browser;
 const upstream = http.createServer((_, res) => res.end("synthetic response"));
 const unpropagated = http.createServer((_, res) => {
   res.setHeader("Content-Type", "application/json");
@@ -72,6 +72,71 @@ function child(exe, args, stdio = "ignore") {
   return proc;
 }
 
+async function openChrome(management, browserErrors) {
+  const profile = join(scratch, "chrome");
+  child(chrome, [
+    "--headless", "--window-size=1440,940", "--no-first-run", "--no-default-browser-check", "--disable-background-networking",
+    "--disable-component-update", "--disable-sync", "--password-store=basic", "--no-proxy-server",
+    "--host-resolver-rules=MAP * ~NOTFOUND, EXCLUDE 127.0.0.1",
+    "--remote-debugging-port=0", "--user-data-dir=" + profile, management + "/app/",
+  ]);
+  const port = await until("Chrome DevTools", async () =>
+    Number((await readFile(join(profile, "DevToolsActivePort"), "utf8")).split("\n")[0]));
+  const tab = await until("Stresswire browser tab", async () => {
+    const tabs = await (await fetch("http://127.0.0.1:" + port + "/json/list")).json();
+    return tabs.find((entry) => entry.url === management + "/app/");
+  });
+  const ws = new WebSocket(tab.webSocketDebuggerUrl);
+  await Promise.race([once(ws, "open"), sleep(2000).then(() => { throw new Error("DevTools connection timed out"); })]);
+  let next = 0;
+  const pending = new Map();
+  ws.addEventListener("message", (event) => {
+    const frame = JSON.parse(event.data);
+    pending.get(frame.id)?.(frame);
+    if (frame.method === "Log.entryAdded" && frame.params.entry.source === "security") {
+      browserErrors.push(frame.params.entry.text);
+    }
+  });
+  async function command(method, params = {}) {
+    const id = ++next;
+    const frame = await new Promise((resolve, reject) => {
+      const timeout = setTimeout(() => {
+        pending.delete(id);
+        reject(new Error("Chrome evaluation timed out"));
+      }, 2000);
+      pending.set(id, (reply) => { clearTimeout(timeout); pending.delete(id); resolve(reply); });
+      ws.send(JSON.stringify({ id, method, params }));
+    });
+    if (frame.error || frame.result.exceptionDetails) throw new Error("Chrome command failed: " + method);
+    return frame.result;
+  }
+  await command("Log.enable");
+  return {
+    evaluate: async expression => (await command("Runtime.evaluate", { expression, returnByValue: true })).result.value,
+    press: async key => {
+      const codes = { Tab: 9, Escape: 27 };
+      for (const type of ["keyDown", "keyUp"]) {
+        await command("Input.dispatchKeyEvent", { type, key, code: key, windowsVirtualKeyCode: codes[key] });
+      }
+    },
+    resize: (width, height) => width ? command("Emulation.setDeviceMetricsOverride", {
+      width, height, deviceScaleFactor: 1, mobile: false,
+    }) : command("Emulation.clearDeviceMetricsOverride"),
+    screenshot: async fullPage => {
+      const options = { format: "png" };
+      if (fullPage) {
+        const { cssContentSize: { width, height } } = await command("Page.getLayoutMetrics");
+        options.captureBeyondViewport = true;
+        options.clip = { x: 0, y: 0, width, height, scale: 1 };
+      }
+      return Buffer.from((await command("Page.captureScreenshot", options)).data, "base64");
+    },
+    downloadInto: downloadPath => command("Browser.setDownloadBehavior", { behavior: "allow", downloadPath }),
+    version: async () => (await (await fetch("http://127.0.0.1:" + port + "/json/version")).json()).Browser,
+    close: () => ws.close(),
+  };
+}
+
 try {
   const managementPort = await freePort();
   let proxyPort;
@@ -109,10 +174,12 @@ try {
     '    service: bank',
     '    rules: [{fault: {type: http_error, status: 503}}]',
   ].join("\n"));
-  child("./bin/stresswire", ["-config", config, "-db", join(scratch, "stresswire.db"),
+  const launch = () => child("./bin/stresswire", ["-config", config, "-db", join(scratch, "stresswire.db"),
     "-management-listen", "127.0.0.1:" + managementPort, "-test-targets", targets]);
-  await until("management liveness", async () =>
+  let instance = launch();
+  const ready = () => until("management liveness", async () =>
     (await operatorRequest(management + "/api/v1/health")).status === 401);
+  await ready();
   const token = (await readFile(join(scratch, "management.token"), "utf8")).trim();
   const bootstrap = await operatorRequest(management + "/api/v1/browser/bootstrap", "POST", {
     Authorization: "Bearer " + token,
@@ -121,48 +188,12 @@ try {
     throw new Error("Bootstrap endpoint returned HTTP " + bootstrap.status);
   }
   const { data: { code } } = JSON.parse(bootstrap.body);
-  const profile = join(scratch, "chrome");
-  child(chrome, [
-    "--headless", "--window-size=1440,940", "--no-first-run", "--no-default-browser-check", "--disable-background-networking",
-    "--disable-component-update", "--disable-sync", "--password-store=basic", "--no-proxy-server",
-    "--host-resolver-rules=MAP * ~NOTFOUND, EXCLUDE 127.0.0.1",
-    "--remote-debugging-port=0", "--user-data-dir=" + profile, management + "/app/",
-  ]);
-  const port = await until("Chrome DevTools", async () =>
-    Number((await readFile(join(profile, "DevToolsActivePort"), "utf8")).split("\n")[0]));
-  const tab = await until("Stresswire browser tab", async () => {
-    const tabs = await (await fetch("http://127.0.0.1:" + port + "/json/list")).json();
-    return tabs.find((entry) => entry.url === management + "/app/");
-  });
-  ws = new WebSocket(tab.webSocketDebuggerUrl);
-  await Promise.race([once(ws, "open"), sleep(2000).then(() => { throw new Error("DevTools connection timed out"); })]);
-  let next = 0;
-  const screenshotPath = process.env.STRESSWIRE_SCREENSHOT;
   const browserErrors = [];
-  const pending = new Map();
-  ws.addEventListener("message", (event) => {
-    const frame = JSON.parse(event.data);
-    pending.get(frame.id)?.(frame);
-    if (frame.method === "Log.entryAdded" && frame.params.entry.source === "security") {
-      browserErrors.push(frame.params.entry.text);
-    }
-  });
-  async function command(method, params = {}) {
-    const id = ++next;
-    const frame = await new Promise((resolve, reject) => {
-      const timeout = setTimeout(() => {
-        pending.delete(id);
-        reject(new Error("Chrome evaluation timed out"));
-      }, 2000);
-      pending.set(id, (reply) => { clearTimeout(timeout); pending.delete(id); resolve(reply); });
-      ws.send(JSON.stringify({ id, method, params }));
-    });
-    if (frame.error || frame.result.exceptionDetails) throw new Error("Chrome command failed: " + method);
-    return frame.result;
-  }
-  async function evaluate(expression) {
-    return (await command("Runtime.evaluate", { expression, returnByValue: true })).result.value;
-  }
+  const engine = process.env.STRESSWIRE_BROWSER_ENGINE;
+  browser = engine
+    ? await (await import("./compat/driver.mjs")).openCompatibleBrowser(engine, management + "/app/", browserErrors, scratch)
+    : await openChrome(management, browserErrors);
+  const { evaluate } = browser;
   async function click(selector) {
     await until(selector, () => evaluate(`Boolean(document.querySelector(${JSON.stringify(selector)}))`));
     await evaluate(`document.querySelector(${JSON.stringify(selector)}).click()`);
@@ -203,7 +234,6 @@ try {
     await response.text();
     if (response.status !== expected) throw new Error("Unexpected proxy status " + response.status);
   }
-  await command("Log.enable");
   await until("embedded React application", () => evaluate('document.readyState === "complete" && Boolean(document.querySelector("input[type=password]"))'));
   await evaluate(`(() => {
     const fetch = window.fetch.bind(window);
@@ -247,6 +277,11 @@ try {
   await button("Keep draft on this revision");
   await button("Save changes");
   await contains("saved service timeout", "3s");
+  await evaluate('[...document.querySelectorAll("button")].find(node => node.textContent === "Delete service").focus()');
+  await button("Delete service");
+  await until("confirmation directs focus to Cancel", () => evaluate('document.activeElement?.textContent.trim() === "Cancel"'));
+  await browser.press("Escape");
+  await until("confirmation restores focus", () => evaluate('document.activeElement?.textContent.trim() === "Delete service"'));
   await button("Delete service");
   await click("dialog .danger");
   await contains("service removed", "2 services", ".table-footer");
@@ -301,7 +336,7 @@ try {
   await click("dialog .primary");
   await contains("import confirmation", "Catalog imported");
   await exerciseResilience({
-    api, button, click, command, contains, evaluate, select, set, until, scratch,
+    api, browser, button, click, contains, evaluate, select, set, until, scratch,
     screenshotDir: process.env.STRESSWIRE_RESILIENCE_SCREENSHOTS,
   });
   const revoked = await api("/browser/session", "DELETE");
@@ -312,23 +347,38 @@ try {
   await set("Bootstrap code", JSON.parse(nextBootstrap.body).data.code);
   await button("Start session");
   await contains("session returns to the same route", "Edit test");
+  const stopped = once(instance, "exit");
+  instance.kill("SIGTERM");
+  const [exitStatus] = await stopped;
+  if (exitStatus !== 0) throw new Error("Managed instance did not exit cleanly before browser restart check");
+  instance = launch();
+  await ready();
+  await contains("restarted process invalidates the old session", "Session expired");
+  const restartBootstrap = await api("/browser/bootstrap", "POST");
+  if (restartBootstrap.status !== 201) throw new Error("Could not reconnect after process restart");
+  await set("Bootstrap code", JSON.parse(restartBootstrap.body).data.code);
+  await button("Start session");
+  await click('nav a[href="/app/resilience"]');
+  await click('a[href="/app/resilience/history"]');
+  await contains("retained execution after process restart", "account-resilience");
   if (await evaluate("localStorage.length !== 0 || sessionStorage.length !== 0 || document.cookie !== ''")) {
     throw new Error("Browser stored persistent session state");
   }
+  const screenshotPath = process.env.STRESSWIRE_SCREENSHOT;
   if (screenshotPath) {
     await click('nav a[href="/app/"]');
     await contains("overview", "Recent outcomes");
-    const screenshot = await command("Page.captureScreenshot", { format: "png" });
-    await writeFile(screenshotPath, Buffer.from(screenshot.data, "base64"));
+    await until("chart description", () => evaluate('Boolean(document.getElementById(document.querySelector("svg[aria-describedby]")?.getAttribute("aria-describedby")))'));
+    await writeFile(screenshotPath, await browser.screenshot(false));
   }
-  if (browserErrors.length) throw new Error("Browser security errors: " + browserErrors.join("; "));
+  console.log(await browser.version());
   await button("End session");
   await contains("browser logout", "Connect to Stresswire");
-  console.log((await (await fetch("http://127.0.0.1:" + port + "/json/version")).json()).Browser);
-  console.log("Browser smoke passed: embedded styling, login, service and scenario CRUD, stale revisions, activation conflicts, traffic details, deactivation, YAML validate/import, and logout.");
+  if (browserErrors.length) throw new Error("Browser security errors: " + browserErrors.join("; "));
+  console.log("Browser smoke passed: embedded styling, login, service and scenario CRUD, stale revisions, activation conflicts, traffic details, deactivation, YAML validate/import, completed run retention across process restart, and logout.");
 
 } finally {
-  ws?.close();
+  await browser?.close();
   for (const { proc, done } of children.reverse()) {
     proc.kill("SIGTERM");
     await Promise.race([done, sleep(1500)]);

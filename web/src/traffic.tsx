@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useId, useMemo, useState } from "react";
 import type { Entry, Fault, RequestEntry, Scenario } from "./api";
 import type { useOperatorData, useTraffic } from "./state";
 import {
@@ -10,6 +10,7 @@ type Operator = ReturnType<typeof useOperatorData>;
 type TrafficState = ReturnType<typeof useTraffic>;
 
 function Trend({ entries, incomplete }: { entries: Entry[]; incomplete: boolean }) {
+  const summaryID = useId();
   const [now, setNow] = useState(Date.now);
   useEffect(() => {
     const timer = window.setInterval(() => setNow(Date.now()), 1000);
@@ -24,7 +25,8 @@ function Trend({ entries, incomplete }: { entries: Entry[]; incomplete: boolean 
   const ceiling = Math.max(2, Math.ceil(Math.max(...bins) / 2) * 2);
   return <Card className="trend">
     <div className="between"><h2>Request completions</h2><span className="muted small">Retained events · last 60 s</span></div>
-    <svg viewBox="0 0 700 164" role="img" aria-label={bins.reduce((a, b) => a + b, 0) + " retained completions in the last minute"}>
+    <svg viewBox="0 0 700 164" role="img" aria-label={bins.reduce((a, b) => a + b, 0) + " retained completions in the last minute"}
+      aria-describedby={summaryID}>
       {[20, 72, 124].map((y, index) => <g key={y}>
         <line x1="38" x2="690" y1={y} y2={y} className="gridline" />
         <text x="30" y={y + 3} textAnchor="end">{ceiling - index * ceiling / 2}</text>
@@ -36,6 +38,10 @@ function Trend({ entries, incomplete }: { entries: Entry[]; incomplete: boolean 
       <text x="39" y="146">−60 s</text><text x="252" y="146">−40 s</text>
       <text x="467" y="146">−20 s</text><text x="690" y="146" textAnchor="end">Now</text>
     </svg>
+    <p className="sr-only" id={summaryID}>{[60, 40, 20].map((start, index) => {
+      const count = bins.slice(index * 10, (index + 1) * 10).reduce((sum, bin) => sum + bin, 0);
+      return `${start} to ${start - 20} seconds ago: ${count}.`;
+    }).join(" ")}{incomplete && " Some completions may be missing from this window."}</p>
     {incomplete && <small className="muted">Some completions may be missing from this window.</small>}
   </Card>;
 }

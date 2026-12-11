@@ -3,7 +3,7 @@ import { mkdir, readFile, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 
 export async function exerciseResilience({
-  api, button, click, command, contains, evaluate, screenshotDir, scratch, select, set, until,
+  api, browser, button, click, contains, evaluate, screenshotDir, scratch, select, set, until,
 }) {
   const app = "/app/resilience";
   const draft = app + "/suites/browser-draft";
@@ -14,11 +14,7 @@ export async function exerciseResilience({
   async function capture(name) {
     if (!screenshotDir) return;
     await mkdir(screenshotDir, { recursive: true });
-    const { cssContentSize: { width, height } } = await command("Page.getLayoutMetrics");
-    const screenshot = await command("Page.captureScreenshot", {
-      format: "png", captureBeyondViewport: true, clip: { x: 0, y: 0, width, height, scale: 1 },
-    });
-    await writeFile(join(screenshotDir, name + ".png"), Buffer.from(screenshot.data, "base64"));
+    await writeFile(join(screenshotDir, name + ".png"), await browser.screenshot(true));
   }
 
   async function readSuite(id = "account-resilience") {
@@ -103,7 +99,7 @@ export async function exerciseResilience({
   await button("Import suite");
   await contains("imported fixture", "fallback-and-recovery", 'table[aria-label="Test cases"]');
   const original = await readSuite();
-  await command("Browser.setDownloadBehavior", { behavior: "allow", downloadPath });
+  await browser.downloadInto(downloadPath);
   await button("Export YAML");
   await until("YAML download", async () =>
     (await readFile(join(downloadPath, "account-resilience.yaml"), "utf8")).includes("fallback-and-recovery"));
@@ -172,11 +168,11 @@ export async function exerciseResilience({
   await click(`a[href="${suite}"]`);
   const inconclusive = await runCase(noContext.id, "Inconclusive");
   await contains("missing capability evidence", "No attributed dependency calls");
-  await command("Emulation.setDeviceMetricsOverride", { width: 390, height: 844, deviceScaleFactor: 1, mobile: false });
+  await browser.resize(390, 844);
   await until("compact layout", () => evaluate("document.documentElement.clientWidth === 390"));
   assert.equal(await evaluate("document.documentElement.scrollWidth <= document.documentElement.clientWidth"), true, "compact run overflow");
   await capture("compact-inconclusive-run");
-  await command("Emulation.clearDeviceMetricsOverride");
+  await browser.resize();
 
   await click(`nav a[href="${app}"]`);
   await click(`a[href="${suite}"]`);
@@ -216,20 +212,18 @@ export async function exerciseResilience({
   await click(`a[href="${suite}/tests/fallback-and-recovery/edit"]`);
   await contains("editor guidance visible", "Propagate the test context");
   await capture("desktop-test-editor");
-  await command("Emulation.setDeviceMetricsOverride", { width: 390, height: 844, deviceScaleFactor: 1, mobile: false });
+  await browser.resize(390, 844);
   await until("compact editor layout", () => evaluate("document.documentElement.clientWidth === 390"));
   assert.equal(await evaluate("document.documentElement.scrollWidth <= document.documentElement.clientWidth"), true, "compact editor overflow");
   await capture("compact-test-editor");
-  await command("Emulation.clearDeviceMetricsOverride");
+  await browser.resize();
 
   await evaluate('document.querySelector("main").focus()');
-  await command("Input.dispatchKeyEvent", { type: "keyDown", key: "Tab", code: "Tab", windowsVirtualKeyCode: 9 });
-  await command("Input.dispatchKeyEvent", { type: "keyUp", key: "Tab", code: "Tab", windowsVirtualKeyCode: 9 });
+  await browser.press("Tab");
   assert.equal(await evaluate('document.activeElement?.matches(":focus-visible")'), true, "visible keyboard focus");
   await button("View local integration example");
   await contains("accessible modal", "Local integration example", 'dialog[open]');
-  await command("Input.dispatchKeyEvent", { type: "keyDown", key: "Escape", code: "Escape", windowsVirtualKeyCode: 27 });
-  await command("Input.dispatchKeyEvent", { type: "keyUp", key: "Escape", code: "Escape", windowsVirtualKeyCode: 27 });
+  await browser.press("Escape");
   await until("Escape dismisses dialog", () => evaluate('!document.querySelector("dialog[open]")'));
   const config = await api("/config");
   const scenario = JSON.parse(config.body).data.scenarios.find(scenario => scenario.name === "banking-outage");

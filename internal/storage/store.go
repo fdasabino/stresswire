@@ -13,7 +13,7 @@ import (
 	"runtime"
 	"time"
 
-	"github.com/stresswire/stresswire/internal/config"
+	"github.com/fdasabino/stresswire/internal/config"
 	_ "modernc.org/sqlite"
 )
 
@@ -90,6 +90,18 @@ func prepareFile(path string) error {
 	if !dir.IsDir() || (runtime.GOOS != "windows" && dir.Mode().Perm()&0o077 != 0) {
 		return errors.New("database must be in a private directory (mode 0700)")
 	}
+	for _, suffix := range []string{"-journal", "-wal", "-shm"} {
+		info, err := os.Lstat(path + suffix)
+		if errors.Is(err, os.ErrNotExist) {
+			continue
+		}
+		if err != nil {
+			return fmt.Errorf("inspect SQLite sidecar %q: %w", suffix, err)
+		}
+		if !privateFile(info) {
+			return fmt.Errorf("SQLite sidecar %q must be a private regular file (mode 0600)", suffix)
+		}
+	}
 	file, err := os.OpenFile(path, os.O_CREATE|os.O_EXCL|os.O_RDWR, 0o600)
 	if err == nil {
 		return file.Close()
@@ -101,10 +113,14 @@ func prepareFile(path string) error {
 	if err != nil {
 		return fmt.Errorf("inspect database file: %w", err)
 	}
-	if !info.Mode().IsRegular() || (runtime.GOOS != "windows" && info.Mode().Perm()&0o077 != 0) {
+	if !privateFile(info) {
 		return errors.New("database must be a private regular file (mode 0600)")
 	}
 	return nil
+}
+
+func privateFile(info os.FileInfo) bool {
+	return info.Mode().IsRegular() && (runtime.GOOS == "windows" || info.Mode().Perm()&0o077 == 0)
 }
 
 func (s *Store) initialise(ctx context.Context) error {

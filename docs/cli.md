@@ -62,6 +62,7 @@ The runner independently limits each run to two minutes and applies each configu
 
 ## Troubleshooting
 
+- **Database could not open.** Use a private, writable state directory. A live instance can hold the SQLite lock. If the file is corrupt, keep the database and sidecars for inspection or restore a consistent backup.
 - **Port already in use.** Pick a free numeric loopback port in `server.listen` and point the application’s dependency URL at that port. Stop any previous instance using the management port or choose a separate management port at startup.
 - **No application target or missing scenario.** Verify the three input files together. Managed targets come from the allowlist loaded at startup, and managed suites use scenarios in the instance catalog.
 - **Inconclusive observations.** Confirm the application forwards `X-Stresswire-Test-Context` on relevant calls to its fixed Stresswire routes. Unattributed calls cannot establish dependency evidence. [Integration recipes](integration-recipes.md)

@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from "react";
+import { useId, useLayoutEffect, useRef, useState } from "react";
 import type { AnchorHTMLAttributes, ButtonHTMLAttributes, ReactNode } from "react";
 import type { Fault, RequestEntry } from "./api";
 
@@ -68,13 +68,27 @@ export function Field({ label, hint, children }: { label: string; hint?: string;
 export function Confirm({ title, note, label, apply, close, tone = "danger" }: {
   title: string; note: string; label: string; apply: () => void; close: () => void; tone?: string;
 }) {
-  const box = useRef<HTMLDialogElement>(null);
-  useEffect(() => { box.current?.showModal(); }, []);
-  return <dialog ref={box} onCancel={event => { event.preventDefault(); close(); }} aria-labelledby="confirm-title">
-    <h2 id="confirm-title">{title}</h2><p>{note}</p>
+  const box = useModal();
+  const titleID = useId();
+  return <dialog ref={box} onCancel={event => { event.preventDefault(); close(); }} aria-labelledby={titleID}>
+    <h2 id={titleID}>{title}</h2><p>{note}</p>
     <div className="actions"><Button autoFocus onClick={close}>Cancel</Button>
       <Button tone={tone} onClick={apply}>{label}</Button></div>
   </dialog>;
+}
+
+export function useModal() {
+  const box = useRef<HTMLDialogElement>(null);
+  useLayoutEffect(() => {
+    const dialog = box.current;
+    const trigger = document.activeElement;
+    dialog?.showModal();
+    return () => {
+      dialog?.close();
+      if (trigger instanceof HTMLElement && trigger.isConnected) trigger.focus({ preventScroll: true });
+    };
+  }, []);
+  return box;
 }
 
 export function Pager<T>({ items, render, label }: { items: T[]; render: (visible: T[]) => ReactNode; label: string }) {

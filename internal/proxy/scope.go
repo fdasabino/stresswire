@@ -10,7 +10,7 @@ import (
 	"sync"
 	"time"
 
-	"github.com/stresswire/stresswire/internal/telemetry"
+	"github.com/fdasabino/stresswire/internal/telemetry"
 )
 
 // ContextHeader selects a short-lived private snapshot. It is never forwarded upstream.

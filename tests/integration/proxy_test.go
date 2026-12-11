@@ -20,9 +20,9 @@ import (
 	"testing"
 	"time"
 
-	"github.com/stresswire/stresswire/internal/config"
-	"github.com/stresswire/stresswire/internal/proxy"
-	"github.com/stresswire/stresswire/internal/telemetry"
+	"github.com/fdasabino/stresswire/internal/config"
+	"github.com/fdasabino/stresswire/internal/proxy"
+	"github.com/fdasabino/stresswire/internal/telemetry"
 )
 
 type fixture struct {
@@ -621,4 +621,38 @@ func (c observeDeadline) Deadline() (time.Time, bool) {
 		close(c.started)
 	}
 	return c.Context.Deadline()
+}
+
+func TestConcurrentLargeResponseIsolation(t *testing.T) {
+	payloads := [2]string{strings.Repeat("synthetic response alpha\n", 5000), strings.Repeat("synthetic response beta\n", 5500)}
+	upstream := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		index := 0
+		if r.URL.Path == "/other" {
+			index = 1
+		}
+		_, _ = io.WriteString(w, payloads[index])
+	}))
+	defer upstream.Close()
+	fixture := newFixture(t, upstream.URL, "5s", "", nil)
+	proxy := runFixture(t, fixture)
+	var group sync.WaitGroup
+	for i := range 12 {
+		group.Go(func() {
+			path := "/sample/first"
+			if i%2 == 1 {
+				path = "/sample/other"
+			}
+			response, err := proxy.Client().Get(proxy.URL + path)
+			if err != nil {
+				t.Error(err)
+				return
+			}
+			defer response.Body.Close()
+			body, err := io.ReadAll(response.Body)
+			if err != nil || response.StatusCode != 200 || string(body) != payloads[i%2] {
+				t.Errorf("large response %d: status %d, bytes %d, read error %v", i, response.StatusCode, len(body), err)
+			}
+		})
+	}
+	group.Wait()
 }

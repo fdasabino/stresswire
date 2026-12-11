@@ -1,8 +1,8 @@
-import { useEffect, useRef, useState } from "react";
+import { useId, useState } from "react";
 import type { ReactNode } from "react";
 import type { Client } from "../api";
 import { APIError, message } from "../api";
-import { Badge, Button, Card, Link, Notice, Table } from "../ui";
+import { Badge, Button, Card, Link, Notice, Table, useModal } from "../ui";
 import { historyRoute, isStatus, savedSuite, suiteList, useAction } from "./data";
 import { states } from "./model";
 import type { State, SuiteRecord } from "./model";
@@ -50,19 +50,11 @@ export function AdaptiveTable({ label, headings, rows }: { label: string; headin
 }
 
 export function ReviewDialog({ title, children, close }: { title: string; children: ReactNode; close: () => void }) {
-  const box = useRef<HTMLDialogElement>(null);
-  useEffect(() => {
-    const dialog = box.current;
-    const previouslyFocused = document.activeElement;
-    dialog?.showModal();
-    return () => {
-      dialog?.close();
-      if (previouslyFocused instanceof HTMLElement && previouslyFocused.isConnected) previouslyFocused.focus();
-    };
-  }, []);
-  return <dialog ref={box} aria-labelledby="review-title" className="resilience-dialog"
+  const box = useModal();
+  const titleID = useId();
+  return <dialog ref={box} aria-labelledby={titleID} className="resilience-dialog"
     onCancel={event => { event.preventDefault(); close(); }}>
-    <h2 id="review-title">{title}</h2>
+    <h2 id={titleID}>{title}</h2>
     <div className="stack-sm">{children}</div>
   </dialog>;
 }

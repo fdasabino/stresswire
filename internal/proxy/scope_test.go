@@ -6,8 +6,8 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/stresswire/stresswire/internal/config"
-	"github.com/stresswire/stresswire/internal/telemetry"
+	"github.com/fdasabino/stresswire/internal/config"
+	"github.com/fdasabino/stresswire/internal/telemetry"
 )
 
 func TestPrivateScopeRejectsInvalidAndBoundsEvidence(t *testing.T) {

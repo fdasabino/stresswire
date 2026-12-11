@@ -46,3 +46,7 @@ Fields specific to other fault types are invalid. Synthetic bodies are limited t
 ## CLI validation and standalone tests
 
 Use `stresswire validate --config FILE` for file mode and add `--managed` when validating a bootstrap that may have an empty initial catalog. Supply `--targets FILE --suite-file FILE` to validate references against the startup allowlist and catalog offline. For standalone tests, set `server.listen` to a numeric loopback address with a free port, and configure the application’s dependency URL to point at that listener. The test target allowlist identifies the application itself. It must use a separate listener from Stresswire and the proxied dependencies. [CLI reference](cli.md), [tutorial](first-resilience-test.md)
+
+## State storage and recovery
+
+Keep the SQLite database and its remaining journal, WAL and SHM files together in a private directory. On POSIX, the directory must be private and existing files must be regular and private. Use a user-private ACL on Windows. Do not copy only the main file from a running process and treat it as a complete backup. On startup failure, preserve the original database and sidecars for inspection or restore a consistent backup. Use a fresh private directory when the old state is disposable. [Persistence](persistence.md), [platform compatibility](platform-compatibility.md)

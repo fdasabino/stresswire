@@ -11,11 +11,11 @@ import (
 	"sync/atomic"
 	"time"
 
-	"github.com/stresswire/stresswire/internal/config"
-	"github.com/stresswire/stresswire/internal/proxy"
-	"github.com/stresswire/stresswire/internal/rules"
-	"github.com/stresswire/stresswire/internal/storage"
-	"github.com/stresswire/stresswire/internal/telemetry"
+	"github.com/fdasabino/stresswire/internal/config"
+	"github.com/fdasabino/stresswire/internal/proxy"
+	"github.com/fdasabino/stresswire/internal/rules"
+	"github.com/fdasabino/stresswire/internal/storage"
+	"github.com/fdasabino/stresswire/internal/telemetry"
 )
 
 var (

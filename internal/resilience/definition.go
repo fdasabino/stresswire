@@ -14,9 +14,9 @@ import (
 	"strings"
 	"time"
 
-	"github.com/stresswire/stresswire/internal/config"
-	"github.com/stresswire/stresswire/internal/faults"
-	"github.com/stresswire/stresswire/internal/security"
+	"github.com/fdasabino/stresswire/internal/config"
+	"github.com/fdasabino/stresswire/internal/faults"
+	"github.com/fdasabino/stresswire/internal/security"
 	"go.yaml.in/yaml/v3"
 )
 

@@ -6,8 +6,8 @@ import (
 	"net"
 	"net/http"
 
-	"github.com/stresswire/stresswire/internal/config"
-	"github.com/stresswire/stresswire/internal/httpserver"
+	"github.com/fdasabino/stresswire/internal/config"
+	"github.com/fdasabino/stresswire/internal/httpserver"
 )
 
 // Serve owns the listener and drains active handlers on cancellation.

@@ -16,11 +16,11 @@ import (
 	"testing"
 	"time"
 
-	"github.com/stresswire/stresswire/internal/config"
-	"github.com/stresswire/stresswire/internal/control"
-	"github.com/stresswire/stresswire/internal/management"
-	"github.com/stresswire/stresswire/internal/storage"
-	"github.com/stresswire/stresswire/internal/telemetry"
+	"github.com/fdasabino/stresswire/internal/config"
+	"github.com/fdasabino/stresswire/internal/control"
+	"github.com/fdasabino/stresswire/internal/management"
+	"github.com/fdasabino/stresswire/internal/storage"
+	"github.com/fdasabino/stresswire/internal/telemetry"
 )
 
 const managementTestToken = "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef"

@@ -5,3 +5,5 @@
 /.stresswire/
 
 /web/node_modules/
+/dist/
+/tests/browser/compat/node_modules/

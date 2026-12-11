@@ -8,11 +8,11 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/stresswire/stresswire/internal/config"
-	"github.com/stresswire/stresswire/internal/control"
-	"github.com/stresswire/stresswire/internal/proxy"
-	"github.com/stresswire/stresswire/internal/storage"
-	"github.com/stresswire/stresswire/internal/telemetry"
+	"github.com/fdasabino/stresswire/internal/config"
+	"github.com/fdasabino/stresswire/internal/control"
+	"github.com/fdasabino/stresswire/internal/proxy"
+	"github.com/fdasabino/stresswire/internal/storage"
+	"github.com/fdasabino/stresswire/internal/telemetry"
 )
 
 func BenchmarkEventRecording(b *testing.B) {
@@ -20,10 +20,12 @@ func BenchmarkEventRecording(b *testing.B) {
 		name      string
 		retention bool
 		logging   bool
+		file      bool
 	}{
 		{name: "counters"},
 		{name: "full_ring", retention: true},
 		{name: "full_ring_and_json_log", retention: true, logging: true},
+		{name: "full_ring_and_json_log_file", retention: true, logging: true, file: true},
 	} {
 		b.Run(test.name, func(b *testing.B) {
 			var recent *telemetry.Recent
@@ -32,7 +34,16 @@ func BenchmarkEventRecording(b *testing.B) {
 			}
 			var logger *slog.Logger
 			if test.logging {
-				logger = slog.New(slog.NewJSONHandler(io.Discard, nil))
+				var sink io.Writer = io.Discard
+				if test.file {
+					logFile, err := os.Create(filepath.Join(b.TempDir(), "synthetic.jsonl"))
+					if err != nil {
+						b.Fatal(err)
+					}
+					defer logFile.Close()
+					sink = logFile
+				}
+				logger = slog.New(slog.NewJSONHandler(sink, nil))
 			}
 			recorder := telemetry.NewWithEvents(logger, recent)
 			event := telemetry.Event{Service: "synthetic", Method: "GET", Path: "/sample/[redacted]", Status: 200, Outcome: telemetry.Forwarded, Forwarded: true}

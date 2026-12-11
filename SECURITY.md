@@ -46,3 +46,9 @@ Connecting commands require an explicitly configured numeric loopback management
 Standalone testing binds only a numeric loopback proxy address and owns a private temporary SQLite directory. There is no management listener or operator token in that mode. The executable starts no child applications from YAML. The local fixture driver or the calling CI job owns those processes. Trust startup YAML and its destinations. Separate state and ports across jobs and avoid running on a shared host where another user can observe local network traffic or access private filesystem state. On Windows protect the project, state and artifacts with filesystem ACLs.
 
 The CLI requests scoped cancellation before tearing down standalone state or returning from an interrupted managed execution. It reports cleanup failure when confirmation is unavailable. A hard kill or host failure can leave disposable standalone state on disk. A managed run that loses its client remains bounded by the runner until it finishes or is cancelled. Keep report files private and upload only the requested JSON and JUnit outputs. Reports include authored expectations and identifying configuration metadata, so keep secrets out of definitions. Artifact readers do not need the operator token.
+
+## Release hardening
+
+The proxy strips capability and forwarding metadata from outbound headers and trailers. For on-disk databases, the existing rollback journal, WAL and SHM paths must be regular private files. Keep the token and SQLite files in operator-controlled directories. On Windows, configure a private ACL for the directory and its contents.
+
+The browser shell defaults to a no-referrer policy. Management fetches send only the local origin as referrer, which keeps exact Origin checks interoperable on state-changing requests across browser engines. The management API still requires same-origin Fetch Metadata on browser requests. [Structured review](docs/security-review.md)

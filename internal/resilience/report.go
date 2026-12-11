@@ -3,8 +3,8 @@ package resilience
 import (
 	"time"
 
-	"github.com/stresswire/stresswire/internal/faults"
-	"github.com/stresswire/stresswire/internal/telemetry"
+	"github.com/fdasabino/stresswire/internal/faults"
+	"github.com/fdasabino/stresswire/internal/telemetry"
 )
 
 type State string

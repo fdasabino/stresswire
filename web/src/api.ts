@@ -48,6 +48,9 @@ export class Client {
     const signal = init.signal && this.lifetime ? AbortSignal.any([init.signal, this.lifetime]) : init.signal ?? this.lifetime;
     const response = await fetch("/api/v1" + path, {
       ...init, headers, signal, mode: "same-origin", credentials: "omit", redirect: "error", cache: "no-store",
+      // Some engines serialize Origin as null on same-origin writes under
+      // no-referrer. Send only the loopback origin so the exact check still works.
+      referrerPolicy: "origin",
     });
     if (!response.ok) {
       if (response.status === 401 && this.session) this.expired?.();

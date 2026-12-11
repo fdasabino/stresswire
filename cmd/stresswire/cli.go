@@ -13,6 +13,10 @@ import (
 
 type exitCode int
 
+// Release archives embed the reviewed source identity independently of buildvcs.
+var buildRevision string
+var buildModified string
+
 const (
 	ok              exitCode = 0
 	assertionFailed exitCode = 1
@@ -153,6 +157,11 @@ func printVersion(out io.Writer, asJSON bool) error {
 				value.Dirty = &dirty
 			}
 		}
+	}
+	if buildRevision != "" {
+		value.Revision = buildRevision
+		dirty := buildModified == "true"
+		value.Dirty = &dirty
 	}
 	if asJSON {
 		return writeJSON(out, value)

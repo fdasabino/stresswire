@@ -14,13 +14,13 @@ import (
 	"strconv"
 	"time"
 
-	"github.com/stresswire/stresswire/internal/config"
-	"github.com/stresswire/stresswire/internal/control"
-	"github.com/stresswire/stresswire/internal/management"
-	"github.com/stresswire/stresswire/internal/proxy"
-	"github.com/stresswire/stresswire/internal/resilience"
-	"github.com/stresswire/stresswire/internal/storage"
-	"github.com/stresswire/stresswire/internal/telemetry"
+	"github.com/fdasabino/stresswire/internal/config"
+	"github.com/fdasabino/stresswire/internal/control"
+	"github.com/fdasabino/stresswire/internal/management"
+	"github.com/fdasabino/stresswire/internal/proxy"
+	"github.com/fdasabino/stresswire/internal/resilience"
+	"github.com/fdasabino/stresswire/internal/storage"
+	"github.com/fdasabino/stresswire/internal/telemetry"
 )
 
 func testCommand(parent context.Context, flags *flag.FlagSet, args []string, out, diag io.Writer) (exitCode, error) {

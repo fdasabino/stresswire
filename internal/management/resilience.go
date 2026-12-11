@@ -8,8 +8,8 @@ import (
 	"strconv"
 	"strings"
 
-	"github.com/stresswire/stresswire/internal/resilience"
-	"github.com/stresswire/stresswire/internal/storage"
+	"github.com/fdasabino/stresswire/internal/resilience"
+	"github.com/fdasabino/stresswire/internal/storage"
 	"go.yaml.in/yaml/v3"
 )
 

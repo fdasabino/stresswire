@@ -73,14 +73,14 @@ The management listener serves the embedded React application under `/app/`. CLI
 
 The same event ring supports HTTP polling and authenticated SSE. Each stream has its own request lifecycle and reads bounded copies of retained entries. Process IDs distinguish restarts from gaps in sequence retention. Stream admission and socket write deadlines isolate slow clients from both proxy traffic and short management operations. See the [SSE protocol](docs/event-stream.md) and [event model](docs/event-model.md).
 
-## Proposed architecture
+## Checkpoint C2
 
 The React application uses TypeScript definitions generated from OpenAPI and is built with Vite and Tailwind CSS. Its browser tab loads a configuration catalog, polls process counters, and keeps up to 1,024 redacted SSE entries in memory. The app shell uses no-store caching, and hashed assets use immutable caching. Ordinary Go builds embed the reviewed build output already in the repository. See the [design handoff](docs/design-handoff/screen-inventory.md) and [asset delivery ADR](docs/adr/0005-embedded-console.md). Telemetry fields can map to OpenTelemetry HTTP attributes and counters when instrumentation is needed. Export will require explicit configuration.
 
 
 ## Checkpoint D
 
-The resilience runner owns execution and typed assertion evaluation. Managed startup supplies a fixed application target allowlist. The management package accepts authorized suite edits and run admissions. Storage persists revisioned definitions and bounded redacted run reports. The console retains its Checkpoint C screens pending a separate design review.
+The resilience runner owns execution and typed assertion evaluation. Managed startup supplies a fixed application target allowlist. The management package accepts authorized suite edits and run admissions. Storage persists revisioned definitions and bounded redacted run reports. The Checkpoint D2 console uses the same management API to edit suites, run saved tests and inspect persisted evidence.
 
 ```mermaid
 flowchart LR
@@ -101,3 +101,7 @@ The runner captures a catalog revision and compiles private test snapshots. A sh
 The CLI dispatches commands under `cmd/stresswire`. File and managed startup use the existing server entry point. Connecting commands use the authenticated loopback API.
 
 Standalone tests compose the existing proxy listener, control plane, SQLite store and resilience runner in one process. A private temporary catalog is separate from all managed instances. The CLI loads a validated catalog and suite, starts the proxy, waits on the existing durable run record, drains the runner and listener, then removes temporary state. It writes the existing JSON report and an XML projection for CI. Managed tests use a saved suite revision and report from the selected instance. [ADR 0007](docs/adr/0007-command-line-and-headless-tests.md)
+
+## Checkpoint F
+
+Each proxy handler shares a bounded pool of cleared 32 KiB response buffers across configuration snapshots. The standard library still owns response copying and streaming. The management listener preserves exact loopback Host, peer and browser-Origin checks. SQLite validates regular private database and sidecar files before opening the catalog. See [performance evaluation](docs/performance-report.md) and [security review](docs/security-review.md).

@@ -105,3 +105,12 @@ Keep credentials out of fixtures and browser logs. Compare only documented appli
 - `CGO_ENABLED=0 make smoke-cli` uses the real executable with the banking, checkout, account balance and provider fallback fixtures. It requires local loopback sockets, Node, Python 3 and a Go toolchain. It parses the JSON and XML reports and checks request-scoped capability propagation under concurrent traffic.
 - `make verify`, `make web-verify`, `make smoke-managed smoke-resilience smoke-browser`, `make vuln`, and `make workload benchmark` cover compatibility with the earlier checkpoints.
 - Validate a workflow run locally with `sh examples/ci/run.sh ecommerce REPORT_DIR`. The GitHub Actions example builds from the checked-out SHA and uploads only the generated reports, then gates on the captured test exit status. [CI guide](ci-resilience.md)
+
+## Checkpoint F
+
+- Run `make verify web-verify`, `go mod verify`, `go mod tidy -diff`, `make vuln`, and `npm --prefix web audit`. Real network integration tests need the ability to bind numeric loopback sockets.
+- Run `CGO_ENABLED=0 make smoke-cli smoke-managed smoke-resilience smoke-browser`. On macOS, the default browser runner uses installed Chrome. See the [platform report](platform-compatibility.md) for the alternative engines.
+- From the repository root, install the pinned compatibility harness with `npm --prefix tests/browser/compat ci --ignore-scripts --no-audit --no-fund`. Run `tests/browser/compat/node_modules/.bin/playwright install chromium firefox webkit` and then `STRESSWIRE_BROWSER_ENGINE=webkit make smoke-browser`. Substitute `chromium` or `firefox`. On Linux CI the workflow installs browser runtime prerequisites first. To record screenshots set `STRESSWIRE_RESILIENCE_SCREENSHOTS` and `STRESSWIRE_SCREENSHOT`.
+- Run `python3 scripts/smoke-onboarding.py` on macOS or Linux to exercise local source installation, fresh projects, both suite outcomes, JSON and XML report parsing, and process cleanup.
+- Run matched samples from a frozen archive and the candidate based on the [performance report](performance-report.md). Copy the physical `web/node_modules` to an archived checkout for offline comparison. Symlinked dependencies can change Vite asset source paths in the manifest.
+- Generate and check the [candidate archives](distribution.md). Use the provided Docker smoke where a daemon and the pinned base image are available.

@@ -14,7 +14,7 @@ import (
 	"runtime"
 	"strings"
 
-	"github.com/stresswire/stresswire/internal/security"
+	"github.com/fdasabino/stresswire/internal/security"
 )
 
 const tokenLength = 64
@@ -61,6 +61,14 @@ func ReadToken(path string) (string, error) {
 	file, err := os.Open(path)
 	if err != nil {
 		return "", fmt.Errorf("open management token file: %w", err)
+	}
+	opened, err := file.Stat()
+	if err != nil {
+		return "", errors.Join(fmt.Errorf("inspect opened management token file: %w", err), file.Close())
+	}
+	if !os.SameFile(info, opened) || !opened.Mode().IsRegular() ||
+		(runtime.GOOS != "windows" && opened.Mode().Perm()&0o077 != 0) {
+		return "", errors.Join(errors.New("management token changed while opening"), file.Close())
 	}
 	data, readErr := io.ReadAll(io.LimitReader(file, tokenLength+2))
 	if err := errors.Join(readErr, file.Close()); err != nil {

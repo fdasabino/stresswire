@@ -12,7 +12,7 @@ Integration tests that exercise only successful dependency responses leave retry
 
 1. Register a dependency by configuring an upstream URL and a local route. Update the application’s dependency base URL and verify normal forwarding.
 2. Select a failure scenario and exercise the real client code. Use method and path matching to isolate a critical operation and observe how the client handles failure.
-3. Save a scenario with the project. As scenario execution and assertions arrive, run it against synthetic dependencies in CI and publish a machine-readable result.
+3. Save a scenario with the project. Run saved suites against synthetic dependencies with the CLI and retain JSON or JUnit reports in CI.
 
 Checkpoint A delivers the executable, local YAML configuration, five pre-upstream fault types, and local telemetry. Checkpoint B adds authenticated local scenario management and persistent configuration. The MVP extends this with live traffic, assertion-driven execution, and a CI-friendly command. See [the roadmap](ROADMAP.md).
 
@@ -32,4 +32,4 @@ Future opportunities include reusable dependency profiles, scenario libraries, a
 
 - A developer can reproduce the example offline after building and see both a genuine upstream failure and an injected failure attributed correctly.
 - A team can version a scenario and reproduce its injection sequence under the documented sequential inputs.
-- At MVP completion, CI can assert retry and recovery behaviour explicitly, and publish a result that identifies which assertions passed.
+- CI can gate on required assertions and retain evidence of observed dependency behaviour and application recovery.

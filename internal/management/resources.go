@@ -5,8 +5,8 @@ import (
 	"net/http"
 	"slices"
 
-	"github.com/stresswire/stresswire/internal/config"
-	"github.com/stresswire/stresswire/internal/control"
+	"github.com/fdasabino/stresswire/internal/config"
+	"github.com/fdasabino/stresswire/internal/control"
 )
 
 func listResources[T any](w http.ResponseWriter, r *http.Request, rev uint64, collection []T) {

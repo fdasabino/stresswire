@@ -8,7 +8,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/stresswire/stresswire/internal/config"
+	"github.com/fdasabino/stresswire/internal/config"
 )
 
 func TestDesignHandoffFixturesConform(t *testing.T) {

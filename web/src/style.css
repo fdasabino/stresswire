@@ -154,7 +154,7 @@ td.mono { overflow-wrap: anywhere; }
 .trend svg { width: 100%; min-height: 130px; }
 .trend svg text { fill: var(--muted); font: 10px var(--font-mono); }
 .gridline { stroke: var(--border); }
-.bar { fill: var(--chart); }
+.bar { fill: var(--chart); stroke: var(--chart-dark); stroke-width: 1; }
 .bar.last { fill: var(--chart-dark); }
 .active-list { border-top: 1px solid var(--border); }
 .active-list li { padding: 9px 0 5px; }
