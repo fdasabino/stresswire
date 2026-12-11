@@ -1,5 +1,7 @@
 # Checkpoint G2 · v0.1.0 publication review
 
+> Historical pre-publication review. Stresswire v0.1.0 was published on 11 December 2026. The [G3 publication report](checkpoint-g3-report.md) records the completed verification and public release.
+
 **NO-GO for public publication today.** The proposed developer preview is built and locally verified. Publication needs exact-revision hosted checks, an operator decision on the private repository’s history and retained GitHub data, and an approved private vulnerability reporting channel at cutover. The intended project licence is Apache 2.0. The proposed release source is **`778e1a514324d960f6bb1edfd0047b31095d536c`**. This operator review is recorded separately from that revision.
 
 ## Verified repository and release baseline

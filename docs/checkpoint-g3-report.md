@@ -19,7 +19,7 @@
 | Linux arm64 | `ubuntu-24.04-arm`, Ubuntu 24.04.5 LTS | Passed |
 | Windows amd64 | `windows-2025`, Windows Server 2025 Datacenter build 26100 | Passed, including SQLite recovery, managed cancellation and installed CLI exits `0` and `1` with reports and cleanup. |
 
-The local G2 review records `make verify`, advisory checks and benchmarks for this same revision. Each of the two synthetic workloads processed 10,000 asserted requests, with 9,221 forwarded, 779 injected and 2,500 genuine upstream errors. No performance testing was repeated for G3 because the candidate code is identical.
+The [G2 review](checkpoint-g2-report.md#verification-checks) records `make verify`, advisory checks and benchmarks for this same revision. Each of the two synthetic workloads processed 10,000 asserted requests, with 9,221 forwarded, 779 injected and 2,500 genuine upstream errors. No performance testing was repeated for G3 because the candidate code is identical.
 
 ## Original packaged executables and native Docker
 
