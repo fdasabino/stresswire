@@ -1,6 +1,6 @@
 # Checkpoint G3 · Final verification and private staging gate
 
-**NO-GO for private staging pending the priority packaged Windows check.** The proposed Apache 2.0 developer preview is `v0.1.0` at **`778e1a514324d960f6bb1edfd0047b31095d536c`**. The authorised push fast-forwarded only the private `feature/checkpoint-g` branch to that SHA. The candidate descends from the approved G1 tip `fc308c5` and the annotated `checkpoint-f` tag at `df061e5`. The subsequent G2 operator-review commit `45121d7` is local. The release description and six candidate assets are ready for review.
+**Private staging complete. NO-GO for public publication until operator approval.** All five original archives passed native hosted execution, including the mandatory packaged Windows amd64 check. Native Linux amd64 Docker also passed. The Apache 2.0 developer preview is `v0.1.0` at **`778e1a514324d960f6bb1edfd0047b31095d536c`**. Remote `main`, `feature/checkpoint-g` and the peeled annotated tag all point to that fixed candidate. The G2 operator-review commit `45121d7` and this report are local. [Private prerelease draft](https://github.com/fdasabino/stresswire/releases/tag/untagged-15f42a04fe2fedd679eb)
 
 ## Hosted verification of the exact source
 
@@ -21,23 +21,31 @@
 
 The [G2 report](checkpoint-g2-report.md#verification-checks) records local `make verify`, advisory checks and benchmarks for this same revision. Each of the two synthetic workloads processed 10,000 asserted requests, with 9,221 forwarded, 779 injected and 2,500 genuine upstream errors. No performance testing was repeated for G3 because the candidate code is identical.
 
-## Existing packaged executables
+## Original packaged executables and native Docker
 
-The original archives were re-extracted. All five passed SHA-256, full revision, `v0.1.0`, clean `BUILDINFO.json`, executable architecture and binary digest, SPDX schema and notice checks. Four exact executables ran `version --json` and both banking cases, with exit `0` for success and `1` for the deliberate assertion failure. Their JSON and JUnit results and listener cleanup passed.
+The [native package verification run](https://github.com/fdasabino/stresswire/actions/runs/48852599085) passed on the separate private `verify/v0.1.0-packaged` branch at harness revision `d4ceb59d4921560d4250fed7e01e554462032742`. Its source checkout and synthetic fixture were pinned to candidate `778e1a5`. The binaries came from the existing draft archives. Each job checked the original manifest and archive SHA-256, the extracted executable digest, and CLI metadata including `v0.1.0`, the full revision and `modified: false`. Every original executable returned exit `0` for fallback and recovery and exit `1` for the deliberate assertion failure. Each passed JSON and JUnit validation and released its listener after both runs.
 
-| Archive target | Execution evidence for the original packaged binary |
+| Archive | Native execution evidence |
 | --- | --- |
-| macOS arm64 | **Verified locally, native.** Extracted executable reported the expected version, platform and clean revision. Both runs released the standalone listener. |
-| macOS amd64 | **Verified locally, Rosetta.** Same checks on the extracted Intel executable. Hosted native evidence covers the source build. |
-| Linux arm64 | **Verified locally, native CPU architecture in a Linux Docker VM.** The cached image executable matched the new extraction byte for byte. Private management, pass/fail reports, SIGTERM and resource cleanup passed. |
-| Linux amd64 | **Verified locally, CPU emulation in the arm64 Linux Docker VM.** The cached image executable matched the archive. Private management, pass/fail reports, SIGTERM and resource cleanup passed. |
-| Windows amd64 | **Runtime blocked.** Archive integrity, build metadata and the x86-64 PE executable were verified. Windows hosted tests used a source-installed executable. The existing workflow has no input or step for the original archive. No native Windows test host was available locally. |
+| Windows amd64 | **Passed** on Windows Server 2025 Datacenter, build 26100. The original archive SHA-256 was `38404e458002bf9ef81207606223665e8f7041395bf94b09952b6d83e1b8e583` and the executable SHA-256 was `f57d07acbb74dd4d29a44be855e5868952a3943f994335a8a4052984f28e1b55`. The passing JUnit report had 15 cases and zero failures or errors. The deliberate failure report had four cases, one assertion failure and zero errors. Both JSON reports recorded cleanup released. [Windows job](https://github.com/fdasabino/stresswire/actions/runs/48852599085/job/150221887723) |
+| macOS amd64 | **Passed** on a native Intel macOS runner. [Intel job](https://github.com/fdasabino/stresswire/actions/runs/48852599085/job/150221887544) |
+| macOS arm64 | **Passed** on a native arm64 macOS runner. [Apple Silicon job](https://github.com/fdasabino/stresswire/actions/runs/48852599085/job/150221887604) |
+| Linux arm64 | **Passed** on a native aarch64 Ubuntu runner. [Linux arm64 job](https://github.com/fdasabino/stresswire/actions/runs/48852599085/job/150221887443) |
+| Linux amd64 | **Passed** on a native x86-64 Ubuntu runner, with an additional native Docker verification. [Linux amd64 job](https://github.com/fdasabino/stresswire/actions/runs/48852599085/job/150221887620) |
 
-The hosted Linux amd64 runner was allocated and passed its configured steps. The candidate workflow has no Docker step or delivery mechanism for these existing assets, so native hosted Docker execution was blocked. To close the packaged Windows gap, use an approved native Windows host with access to the unchanged archive, or explicitly approve a separate verification harness revision and private asset delivery to a hosted runner. Native amd64 Docker can use the same approval path. No candidate fix or new release revision was identified. [Platform workflow](../.github/workflows/platforms.yml), [candidate platform limits](platform-compatibility.md)
+The Linux amd64 job confirmed an x86-64 host and Docker daemon and a `linux/amd64` image. It built the image locally from `gcr.io/distroless/static-debian13:nonroot@sha256:8ce6dd87e9823c5b48dcfb2c8604714ccb351ce59607327bcc4957448da279b5`. The image's executable matched the original extracted binary byte for byte with SHA-256 `a577ff5bf44dd9f2e5d238060fc3115984910ce640b0794c7f88c5c095764c05`. UID/GID 65532, a read-only root, dropped capabilities, isolated networking and the absence of published ports were verified. The smoke rejected a non-loopback management binding, authenticated to loopback management, checked both resilience outcomes and report formats, and confirmed SIGTERM exit `0` and container cleanup. This native result is separate from the earlier G3 amd64 emulation result on an arm64 Docker host.
+
+### Private delivery and final staging
+
+An authenticated transfer-only job used the private prerelease draft. Its job-scoped token had repository Contents write permission to read the unpublished draft. That job verified all six pinned SHA-256 digests and handed the archives to execution jobs through a private, one-day Actions artifact. The native execution jobs had read-only repository permissions. [Transfer job](https://github.com/fdasabino/stresswire/actions/runs/48852599085/job/150221772318), [release asset API](https://docs.github.com/en/rest/releases/assets#get-a-release-asset)
+
+After the Windows job passed, remote `main` fast-forwarded from `df061e5f7e653ee1952466e022fd8327704b7f95` to the exact candidate. The annotated tag object is `c0b5ecd34b2dd34e520920036c7b422cdc1813ef` and peels to the same candidate. A fresh authenticated download after the fast-forward verified every original digest and the exact six-file inventory. Read-back confirmed private repository visibility, draft and prerelease flags, and release notes matching the locked revision. No release asset was rebuilt or replaced. [Private prerelease draft](https://github.com/fdasabino/stresswire/releases/tag/untagged-15f42a04fe2fedd679eb)
+
+The automatic post-fast-forward CI also completed successfully at the exact candidate SHA on `main`. [Main CI](https://github.com/fdasabino/stresswire/actions/runs/48852937611)
 
 ## Final release assets
 
-Original assets under `dist/checkpoint-g2-v0.1.0/` were reused. The release description correctly treats hosted coverage as Go and CLI verification and limits Windows, browser and container claims to observed evidence. [Release description](release-notes-v0.1.0.md)
+Original assets under `dist/checkpoint-g2-v0.1.0/` were reused. The locked release description keeps its conservative Windows, browser and container wording. Native archive and Docker evidence is recorded above. [Release description](release-notes-v0.1.0.md)
 
 | Asset | SHA-256 |
 | --- | --- |
@@ -52,119 +60,28 @@ Original assets under `dist/checkpoint-g2-v0.1.0/` were reused. The release desc
 
 | Classification | Surface and finding |
 | --- | --- |
-| Reviewed | Remote branches are `main`, `feature/checkpoint-g` and `imgbot`. The ImgBot branch and sole closed PR concern optimisation of 14 synthetic design screenshots. There are zero issues or releases. The product description is generic, with no external homepage or topics. GitHub detects Apache 2.0. Discussions and Pages are off. |
+| Reviewed | The original repository review covered `main`, `feature/checkpoint-g` and `imgbot`. The private verification branch was added for package execution. The ImgBot branch and sole closed PR concern optimisation of 14 synthetic design screenshots. There were zero issues and no releases before the authorised private draft. The product description is generic, with no external homepage or topics. GitHub detects Apache 2.0. Discussions and Pages are off. |
 | Reviewed | The wiki setting is enabled. Its Git endpoint returned a not-found response. The signed-in web UI displayed **Create the first page**, confirming the current wiki is empty. |
-| Reviewed | Six retained Actions artifacts were downloaded and inspected. Each contains only its documented synthetic JSON and JUnit reports. No credential-shaped or personal-path matches were found in those files. |
-| Reviewed | Scanned 18 of 21 Actions run archives for credential patterns, personal email addresses and non-runner macOS home paths. No matches in the downloadable logs. The Git history scan again reported only the three known fixed synthetic credential fixtures. |
+| Reviewed | Six synthetic Actions artifacts had been downloaded and inspected before the private delivery run. Each contains only its documented synthetic JSON and JUnit reports. No credential-shaped or personal-path matches were found in those files. |
+| Reviewed | The initial G3 review scanned 18 of 21 Actions run archives for credential patterns, personal email addresses and non-runner macOS home paths. The package verification run and the two additional CI runs were scanned on closure. No matches in the downloadable logs. The Git history scan again reported only the three known fixed synthetic credential fixtures. |
 | Operator decision | Existing Git commits and two annotated checkpoint tags carry non-noreply email metadata. Older commits retain design-review URLs removed from the candidate. A visibility change exposes these historical records. Approve disclosure or choose a separate remediation plan. |
 | Operator decision | The ruleset and effective-rule endpoints returned empty lists, and neither `main` nor `feature/checkpoint-g` has classic branch protection. Actions are enabled and repository-wide SHA pinning is optional, though candidate workflow actions are pinned. A public visibility flip disables push rulesets and exposes Actions history and logs. Review the intended public repository policy at cutover. [Visibility consequences](https://docs.github.com/en/repositories/managing-your-repositorys-settings-and-features/managing-repository-settings/setting-repository-visibility#changing-from-private-to-public) |
+| Operator decision | The private package transfer artifact contains the six original release assets and expires on 12 December 2026 at 18:55 UTC. Recheck retention and decide whether to wait for expiry before changing visibility. [Private transfer artifact](https://github.com/fdasabino/stresswire/actions/runs/48852599085/artifacts/16557662897) |
 | Unavailable | The same three historical workflow records returned HTTP 404 for logs. Their run metadata was available and each had zero allocated jobs. |
 | Confirm at cutover | Dependency vulnerability alerts are disabled. The private vulnerability reporting and repository security advisories endpoints returned HTTP 404 on the private repository. These responses do not establish a working disclosure channel. Enable and confirm private vulnerability reporting during a separately approved public cutover. [GitHub configuration guidance](https://docs.github.com/en/code-security/how-tos/report-and-fix-vulnerabilities/configure-vulnerability-reporting/configure-for-a-repository) |
 
 Windows ACL enforcement, console-control shutdown and automatic browser launch remain outside the verified scope. Use a private local NTFS directory with operator-managed ACLs. Native Safari, assistive-technology coverage and mid-run browser-session expiry remain deferred. The reported tests establish only the configured assertions and available evidence.
 
-## Private staging commands · separate approvals required
+## Final publication approval checklist
 
-Use the following in a POSIX shell at the repository root. The steps are prepared for operator use after approval. Keep the repository private throughout staging. Run each step in order and verify its result before proceeding.
+Engineering verification and private staging are complete. The remaining decisions are for the operator.
 
-### Read-only preflight
+- [ ] Accept disclosure of historical Git author and tag metadata, or authorise a separate remediation plan.
+- [ ] Accept disclosure of historical design-review links, or authorise a separate remediation plan.
+- [ ] Accept the three historical Actions records that had zero jobs and unavailable logs. Review the current private Actions inventory and the short-lived package transfer artifact before visibility changes.
+- [ ] Decide whether to enable dependency vulnerability alerts. The last settings read-back reported them disabled.
+- [ ] Confirm intended public repository settings, including branch protection, rulesets, Actions permissions, issues and wiki. Decide whether the verification branch should be visible at cutover.
+- [ ] Approve the visibility change and confirm the private vulnerability reporting channel at cutover.
+- [ ] Approve publishing the verified prerelease draft and its six assets.
 
-```bash
-repo=fdasabino/stresswire
-revision=778e1a514324d960f6bb1edfd0047b31095d536c
-baseline=df061e5f7e653ee1952466e022fd8327704b7f95
-assets="$PWD/dist/checkpoint-g2-v0.1.0"
-manifest=7f73ef5f369d4ce6da3930ad7b7172802aba24c1026be7e5efdb506139765fa8
-
-(
-  set -e
-  test "$(git remote get-url --push origin)" = "https://github.com/$repo.git"
-  test "$(gh repo view "$repo" --json visibility --jq .visibility)" = PRIVATE
-  ref=$(git ls-remote origin refs/heads/feature/checkpoint-g)
-  test "$(printf '%s\n' "$ref" | cut -f1)" = "$revision"
-  git merge-base --is-ancestor "$baseline" "$revision"
-  cd "$assets"
-  printf '%s  SHA256SUMS\n' "$manifest" | shasum -a 256 -c -
-  shasum -a 256 -c SHA256SUMS
-)
-```
-
-### 1. Approved fast-forward of remote `main`
-
-```bash
-(
-  set -e
-  test "$(gh repo view "$repo" --json visibility --jq .visibility)" = PRIVATE
-  ref=$(git ls-remote origin refs/heads/main)
-  test "$(printf '%s\n' "$ref" | cut -f1)" = "$baseline"
-  git merge-base --is-ancestor "$baseline" "$revision"
-  git push --atomic origin "$revision:refs/heads/main"
-  ref=$(git ls-remote origin refs/heads/main)
-  test "$(printf '%s\n' "$ref" | cut -f1)" = "$revision"
-)
-```
-
-### 2. Approved annotated tag on the exact candidate
-
-```bash
-(
-  set -e
-  test "$(gh repo view "$repo" --json visibility --jq .visibility)" = PRIVATE
-  ref=$(git ls-remote origin refs/heads/main)
-  test "$(printf '%s\n' "$ref" | cut -f1)" = "$revision"
-  ref=$(git ls-remote --tags origin refs/tags/v0.1.0)
-  test -z "$ref"
-  test -z "$(git tag --list v0.1.0)"
-  git -c user.email=80074078+fdasabino@users.noreply.github.com tag -a v0.1.0 "$revision" \
-    -m 'Stresswire v0.1.0 developer preview'
-  git push --atomic origin refs/tags/v0.1.0:refs/tags/v0.1.0
-  ref=$(git ls-remote origin 'refs/tags/v0.1.0^{}')
-  test "$(printf '%s\n' "$ref" | cut -f1)" = "$revision"
-)
-```
-
-### 3. Approved private prerelease draft
-
-```bash
-(
-  set -e
-  test "$(gh repo view "$repo" --json visibility --jq .visibility)" = PRIVATE
-  ref=$(git ls-remote origin 'refs/tags/v0.1.0^{}')
-  test "$(printf '%s\n' "$ref" | cut -f1)" = "$revision"
-  notes=$(mktemp)
-  trap 'rm -f "$notes"' EXIT
-  git show "$revision:docs/release-notes-v0.1.0.md" > "$notes"
-  gh release create v0.1.0 --repo "$repo" --verify-tag --draft --prerelease --latest=false \
-    --title 'Stresswire v0.1.0 developer preview' --notes-file "$notes"
-)
-```
-
-### 4. Approved upload and private integrity round-trip
-
-```bash
-(
-  set -e
-  test "$(gh repo view "$repo" --json visibility --jq .visibility)" = PRIVATE
-  ref=$(git ls-remote origin 'refs/tags/v0.1.0^{}')
-  test "$(printf '%s\n' "$ref" | cut -f1)" = "$revision"
-  test "$(gh release view v0.1.0 --repo "$repo" --json isDraft,isPrerelease --jq '.isDraft and .isPrerelease')" = true
-  (
-    cd "$assets"
-    printf '%s  SHA256SUMS\n' "$manifest" | shasum -a 256 -c -
-    shasum -a 256 -c SHA256SUMS
-  )
-  gh release upload v0.1.0 --repo "$repo" \
-    "$assets/SHA256SUMS" \
-    "$assets/stresswire-v0.1.0-darwin-arm64.tar.gz" "$assets/stresswire-v0.1.0-darwin-amd64.tar.gz" \
-    "$assets/stresswire-v0.1.0-linux-amd64.tar.gz" "$assets/stresswire-v0.1.0-linux-arm64.tar.gz" \
-    "$assets/stresswire-v0.1.0-windows-amd64.zip"
-  download=$(mktemp -d)
-  gh release download v0.1.0 --repo "$repo" --dir "$download"
-  cmp "$assets/SHA256SUMS" "$download/SHA256SUMS"
-  test "$(find "$download" -type f | wc -l | tr -d ' ')" = 6
-  (cd "$download" && shasum -a 256 -c SHA256SUMS)
-  gh release view v0.1.0 --repo "$repo" --json tagName,isDraft,isPrerelease,assets
-)
-```
-
-**Operator decisions:** Approve a native Windows verification path or explicitly accept that gap before staging. Decide separately on native hosted amd64 Docker scope. Authorise each private staging step only after reviewing the verified candidate and assets. Public visibility and publication require a separate disclosure and release decision.
+**Recommendation:** **NO-GO for public publication now.** The release is ready for final operator review. Approve public disclosure, repository settings and publication separately. The repository and prerelease draft remain private.
