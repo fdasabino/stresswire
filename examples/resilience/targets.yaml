@@ -1,0 +1,4 @@
+version: 1
+targets:
+  - id: account-application
+    base_url: http://127.0.0.1:8091

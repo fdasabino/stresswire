@@ -29,3 +29,12 @@ Management bodies, headers, nesting depth, processing deadlines and concurrent r
 ## Reporting vulnerabilities
 
 Avoid publishing exploit details or credentials in an issue. Use the repository’s private vulnerability reporting channel if available. A dedicated disclosure channel is a public release requirement.
+
+
+## Resilience execution
+
+Test execution is privileged and requires the same authorization as other management mutations. A private startup file configures fixed application authorities and base paths. Imported definitions choose allowlisted target identifiers and canonical relative paths. They cannot provide an authority, redirects, request credentials, scripts, request bodies or arbitrary headers. A target should be its own listener. The runner rejects configured proxy and dependency authorities it can identify. An operator must also verify target identities across DNS aliases. Local addresses remain supported, and approved DNS names and their resolution are part of the trusted configuration. The client uses no environment proxy or redirect following and keeps standard TLS verification.
+
+The application must propagate the one-step context only on test dependency calls. Treat it as a credential. It expires on step completion, cancellation or process termination. The proxy consumes it and rejects unknown, spent and duplicate values. A trusted local actor with the capability can contribute traffic to that step. The runner does not infer attribution from timestamps or unrelated ring entries. Test operators must isolate application data and use safe synthetic requests. The runner can bound its own requests and cancel its scope, but it cannot undo application or upstream side effects.
+
+Evaluate decoded response fields in bounded memory. Persist authored expectations and safe observations such as HTTP status, duration, count and redacted fault classification. Response headers, raw bodies and capability material are excluded from execution evidence. Avoid real secrets in definition paths, header expectations and JSON literals. Resource ceilings include one run, fixed deadlines, a 64 KiB response bound, bounded observations, retained history and a database page limit. See [resilience limits and evidence semantics](docs/resilience-testing.md).

@@ -124,39 +124,48 @@ func Parse(r io.Reader) (Config, error) {
 }
 
 func ParseDocument(r io.Reader) (Document, error) {
-	data, err := io.ReadAll(io.LimitReader(r, MaxDocumentSize+1))
+	var doc Document
+	err := DecodeYAML(r, MaxDocumentSize, &doc)
+	return doc, err
+}
+
+// DecodeYAML parses one bounded mapping using the project YAML input rules.
+func DecodeYAML(r io.Reader, limit int64, target any) error {
+	data, err := io.ReadAll(io.LimitReader(r, limit+1))
 	if err != nil {
-		return Document{}, fmt.Errorf("read YAML: %w", err)
+		return fmt.Errorf("read YAML: %w", err)
 	}
-	if len(data) > MaxDocumentSize {
-		return Document{}, fmt.Errorf("YAML must be at most 1 MiB")
+	if int64(len(data)) > limit {
+		if limit == MaxDocumentSize {
+			return errors.New("YAML must be at most 1 MiB")
+		}
+		return fmt.Errorf("YAML must be at most %d bytes", limit)
 	}
 
 	nodes := yaml.NewDecoder(bytes.NewReader(data))
 	var root, extra yaml.Node
 	if err := nodes.Decode(&root); err != nil {
-		return Document{}, fmt.Errorf("decode YAML: %w", err)
+		return fmt.Errorf("decode YAML: %w", err)
 	}
 	if len(root.Content) != 1 || root.Content[0].Kind != yaml.MappingNode {
-		return Document{}, fmt.Errorf("YAML document must be a mapping")
+		return fmt.Errorf("YAML document must be a mapping")
 	}
 	if err := validateNode(root.Content[0], 0); err != nil {
-		return Document{}, err
+		return err
 	}
 	if err := nodes.Decode(&extra); !errors.Is(err, io.EOF) {
 		if err != nil {
-			return Document{}, fmt.Errorf("decode trailing YAML: %w", err)
+			return fmt.Errorf("decode trailing YAML: %w", err)
 		}
-		return Document{}, fmt.Errorf("expected exactly one YAML document")
+		return fmt.Errorf("expected exactly one YAML document")
 	}
 
 	decoder := yaml.NewDecoder(bytes.NewReader(data))
 	decoder.KnownFields(true)
-	var doc Document
-	if err := decoder.Decode(&doc); err != nil {
-		return Document{}, fmt.Errorf("decode YAML fields: %w", err)
+	if err := decoder.Decode(target); err != nil {
+		return fmt.Errorf("decode YAML fields: %w", err)
 	}
-	return doc, nil
+	return nil
 }
 
 func validateNode(node *yaml.Node, depth int) error {

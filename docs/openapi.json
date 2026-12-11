@@ -2,8 +2,8 @@
   "openapi": "3.1.1",
   "info": {
     "title": "Stresswire Management API",
-    "version": "1.1.0",
-    "description": "Local operator API. Use the exact numeric loopback listener authority. Authenticate with the CLI bearer or a temporary same-origin browser session. Browser authenticated requests require X-Stresswire-Browser: 1 and Sec-Fetch-Site: same-origin. Origin must match exactly when sent and is required on browser mutations. Catalog edits require If-Match and return the committed ETag."
+    "version": "1.2.0",
+    "description": "Local operator API. Use the exact numeric loopback listener authority. Authenticate with the CLI bearer or a temporary same-origin browser session. Browser authenticated requests require X-Stresswire-Browser: 1 and Sec-Fetch-Site: same-origin. Origin must match exactly when sent and is required on browser mutations. Catalog edits require If-Match and return the committed ETag. Resilience definitions use an independent suite ETag and test runs snapshot the accepted definition."
   },
   "servers": [
     {
@@ -1490,7 +1490,7 @@
     "/events/stream": {
       "get": {
         "operationId": "streamEvents",
-        "description": "Bounded SSE stream. See event-stream.md for framing and reconnection.",
+        "description": "Bounded SSE stream. See event-stream.md for framing and reconnection. Test run state changes are delivered as test_run_changed event frames.",
         "parameters": [
           {
             "$ref": "#/components/parameters/ResumeEvent"
@@ -1524,6 +1524,9 @@
               },
               "configuration_changed": {
                 "$ref": "#/components/schemas/Event"
+              },
+              "test_run_changed": {
+                "$ref": "#/components/schemas/Event"
               }
             }
           },
@@ -1540,6 +1543,1391 @@
             "$ref": "#/components/responses/Error503"
           }
         }
+      }
+    },
+    "/test-targets": {
+      "get": {
+        "operationId": "listTestTargets",
+        "responses": {
+          "200": {
+            "description": "Successful operation.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "required": [
+                    "data"
+                  ],
+                  "properties": {
+                    "data": {
+                      "type": "array",
+                      "items": {
+                        "type": "string",
+                        "pattern": "^[a-z][a-z0-9_-]{0,62}$"
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/Error400"
+          },
+          "401": {
+            "$ref": "#/components/responses/Error401"
+          },
+          "403": {
+            "$ref": "#/components/responses/Error403"
+          },
+          "503": {
+            "$ref": "#/components/responses/TestError503"
+          }
+        }
+      }
+    },
+    "/test-suites": {
+      "get": {
+        "operationId": "listTestSuites",
+        "responses": {
+          "200": {
+            "description": "Successful operation.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "required": [
+                    "data"
+                  ],
+                  "properties": {
+                    "data": {
+                      "type": "array",
+                      "items": {
+                        "$ref": "#/components/schemas/SuiteRecord"
+                      },
+                      "minItems": 0,
+                      "maxItems": 32
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/Error400"
+          },
+          "401": {
+            "$ref": "#/components/responses/Error401"
+          },
+          "403": {
+            "$ref": "#/components/responses/Error403"
+          },
+          "503": {
+            "$ref": "#/components/responses/TestError503"
+          }
+        }
+      },
+      "post": {
+        "operationId": "createTestSuite",
+        "responses": {
+          "201": {
+            "description": "Successful operation.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "required": [
+                    "data"
+                  ],
+                  "properties": {
+                    "data": {
+                      "$ref": "#/components/schemas/SuiteRecord"
+                    }
+                  }
+                }
+              }
+            },
+            "headers": {
+              "ETag": {
+                "$ref": "#/components/headers/SuiteETag"
+              },
+              "Location": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/Error400"
+          },
+          "401": {
+            "$ref": "#/components/responses/Error401"
+          },
+          "403": {
+            "$ref": "#/components/responses/Error403"
+          },
+          "409": {
+            "$ref": "#/components/responses/TestError409"
+          },
+          "413": {
+            "$ref": "#/components/responses/TestError413"
+          },
+          "415": {
+            "$ref": "#/components/responses/Error415"
+          },
+          "422": {
+            "$ref": "#/components/responses/TestError422"
+          },
+          "503": {
+            "$ref": "#/components/responses/TestError503"
+          }
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/TestSuite"
+              }
+            }
+          }
+        }
+      }
+    },
+    "/test-definitions/validate": {
+      "post": {
+        "operationId": "validateTestDefinition",
+        "responses": {
+          "200": {
+            "description": "Successful operation.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "required": [
+                    "data"
+                  ],
+                  "properties": {
+                    "data": {
+                      "type": "object",
+                      "additionalProperties": false,
+                      "required": [
+                        "valid"
+                      ],
+                      "properties": {
+                        "valid": {
+                          "const": true
+                        }
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/Error400"
+          },
+          "401": {
+            "$ref": "#/components/responses/Error401"
+          },
+          "403": {
+            "$ref": "#/components/responses/Error403"
+          },
+          "413": {
+            "$ref": "#/components/responses/TestError413"
+          },
+          "415": {
+            "$ref": "#/components/responses/Error415"
+          },
+          "422": {
+            "$ref": "#/components/responses/TestError422"
+          },
+          "503": {
+            "$ref": "#/components/responses/TestError503"
+          }
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/yaml": {
+              "schema": {
+                "type": "string",
+                "description": "Version 1 resilience test suite document, at most 32 KiB."
+              }
+            }
+          }
+        }
+      }
+    },
+    "/test-definitions/import": {
+      "post": {
+        "operationId": "importTestDefinition",
+        "responses": {
+          "201": {
+            "description": "Successful operation.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "required": [
+                    "data"
+                  ],
+                  "properties": {
+                    "data": {
+                      "$ref": "#/components/schemas/SuiteRecord"
+                    }
+                  }
+                }
+              }
+            },
+            "headers": {
+              "ETag": {
+                "$ref": "#/components/headers/SuiteETag"
+              },
+              "Location": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/Error400"
+          },
+          "401": {
+            "$ref": "#/components/responses/Error401"
+          },
+          "403": {
+            "$ref": "#/components/responses/Error403"
+          },
+          "404": {
+            "$ref": "#/components/responses/Error404"
+          },
+          "409": {
+            "$ref": "#/components/responses/TestError409"
+          },
+          "412": {
+            "$ref": "#/components/responses/TestError412"
+          },
+          "413": {
+            "$ref": "#/components/responses/TestError413"
+          },
+          "415": {
+            "$ref": "#/components/responses/Error415"
+          },
+          "422": {
+            "$ref": "#/components/responses/TestError422"
+          },
+          "428": {
+            "$ref": "#/components/responses/TestError428"
+          },
+          "503": {
+            "$ref": "#/components/responses/TestError503"
+          },
+          "200": {
+            "description": "Successful operation.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "required": [
+                    "data"
+                  ],
+                  "properties": {
+                    "data": {
+                      "$ref": "#/components/schemas/SuiteRecord"
+                    }
+                  }
+                }
+              }
+            },
+            "headers": {
+              "ETag": {
+                "$ref": "#/components/headers/SuiteETag"
+              }
+            }
+          }
+        },
+        "parameters": [
+          {
+            "name": "If-Match",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "pattern": "^\"suite-[1-9][0-9]*\"$"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/yaml": {
+              "schema": {
+                "type": "string",
+                "description": "Version 1 resilience test suite document, at most 32 KiB."
+              }
+            }
+          }
+        }
+      }
+    },
+    "/test-suites/{id}": {
+      "get": {
+        "operationId": "getTestSuite",
+        "responses": {
+          "200": {
+            "description": "Successful operation.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "required": [
+                    "data"
+                  ],
+                  "properties": {
+                    "data": {
+                      "$ref": "#/components/schemas/SuiteRecord"
+                    }
+                  }
+                }
+              }
+            },
+            "headers": {
+              "ETag": {
+                "$ref": "#/components/headers/SuiteETag"
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/Error400"
+          },
+          "401": {
+            "$ref": "#/components/responses/Error401"
+          },
+          "403": {
+            "$ref": "#/components/responses/Error403"
+          },
+          "404": {
+            "$ref": "#/components/responses/Error404"
+          },
+          "503": {
+            "$ref": "#/components/responses/TestError503"
+          }
+        },
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "pattern": "^[a-z][a-z0-9_-]{0,62}$"
+            }
+          }
+        ]
+      },
+      "put": {
+        "operationId": "replaceTestSuite",
+        "responses": {
+          "200": {
+            "description": "Successful operation.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "required": [
+                    "data"
+                  ],
+                  "properties": {
+                    "data": {
+                      "$ref": "#/components/schemas/SuiteRecord"
+                    }
+                  }
+                }
+              }
+            },
+            "headers": {
+              "ETag": {
+                "$ref": "#/components/headers/SuiteETag"
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/Error400"
+          },
+          "401": {
+            "$ref": "#/components/responses/Error401"
+          },
+          "403": {
+            "$ref": "#/components/responses/Error403"
+          },
+          "404": {
+            "$ref": "#/components/responses/Error404"
+          },
+          "409": {
+            "$ref": "#/components/responses/TestError409"
+          },
+          "412": {
+            "$ref": "#/components/responses/TestError412"
+          },
+          "413": {
+            "$ref": "#/components/responses/TestError413"
+          },
+          "415": {
+            "$ref": "#/components/responses/Error415"
+          },
+          "422": {
+            "$ref": "#/components/responses/TestError422"
+          },
+          "428": {
+            "$ref": "#/components/responses/TestError428"
+          },
+          "503": {
+            "$ref": "#/components/responses/TestError503"
+          }
+        },
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "pattern": "^[a-z][a-z0-9_-]{0,62}$"
+            }
+          },
+          {
+            "name": "If-Match",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "pattern": "^\"suite-[1-9][0-9]*\"$"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/TestSuite"
+              }
+            }
+          }
+        }
+      },
+      "delete": {
+        "operationId": "deleteTestSuite",
+        "responses": {
+          "204": {
+            "description": "Successful operation."
+          },
+          "400": {
+            "$ref": "#/components/responses/Error400"
+          },
+          "401": {
+            "$ref": "#/components/responses/Error401"
+          },
+          "403": {
+            "$ref": "#/components/responses/Error403"
+          },
+          "404": {
+            "$ref": "#/components/responses/Error404"
+          },
+          "412": {
+            "$ref": "#/components/responses/TestError412"
+          },
+          "428": {
+            "$ref": "#/components/responses/TestError428"
+          },
+          "503": {
+            "$ref": "#/components/responses/TestError503"
+          }
+        },
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "pattern": "^[a-z][a-z0-9_-]{0,62}$"
+            }
+          },
+          {
+            "name": "If-Match",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "pattern": "^\"suite-[1-9][0-9]*\"$"
+            }
+          }
+        ]
+      }
+    },
+    "/test-suites/{id}/export": {
+      "get": {
+        "operationId": "exportTestDefinition",
+        "responses": {
+          "200": {
+            "description": "Successful operation.",
+            "content": {
+              "application/yaml": {
+                "schema": {
+                  "type": "string",
+                  "description": "Version 1 resilience test suite document, at most 32 KiB."
+                }
+              }
+            },
+            "headers": {
+              "ETag": {
+                "$ref": "#/components/headers/SuiteETag"
+              },
+              "Content-Disposition": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/Error400"
+          },
+          "401": {
+            "$ref": "#/components/responses/Error401"
+          },
+          "403": {
+            "$ref": "#/components/responses/Error403"
+          },
+          "404": {
+            "$ref": "#/components/responses/Error404"
+          },
+          "503": {
+            "$ref": "#/components/responses/TestError503"
+          }
+        },
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "pattern": "^[a-z][a-z0-9_-]{0,62}$"
+            }
+          }
+        ]
+      }
+    },
+    "/test-suites/{id}/tests": {
+      "get": {
+        "operationId": "listResilienceTests",
+        "responses": {
+          "200": {
+            "description": "Successful operation.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "required": [
+                    "data"
+                  ],
+                  "properties": {
+                    "data": {
+                      "type": "array",
+                      "items": {
+                        "$ref": "#/components/schemas/ResilienceTest"
+                      },
+                      "minItems": 0,
+                      "maxItems": 8
+                    }
+                  }
+                }
+              }
+            },
+            "headers": {
+              "ETag": {
+                "$ref": "#/components/headers/SuiteETag"
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/Error400"
+          },
+          "401": {
+            "$ref": "#/components/responses/Error401"
+          },
+          "403": {
+            "$ref": "#/components/responses/Error403"
+          },
+          "404": {
+            "$ref": "#/components/responses/Error404"
+          },
+          "503": {
+            "$ref": "#/components/responses/TestError503"
+          }
+        },
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "pattern": "^[a-z][a-z0-9_-]{0,62}$"
+            }
+          }
+        ]
+      },
+      "post": {
+        "operationId": "createResilienceTest",
+        "responses": {
+          "200": {
+            "description": "Successful operation.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "required": [
+                    "data"
+                  ],
+                  "properties": {
+                    "data": {
+                      "$ref": "#/components/schemas/SuiteRecord"
+                    }
+                  }
+                }
+              }
+            },
+            "headers": {
+              "ETag": {
+                "$ref": "#/components/headers/SuiteETag"
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/Error400"
+          },
+          "401": {
+            "$ref": "#/components/responses/Error401"
+          },
+          "403": {
+            "$ref": "#/components/responses/Error403"
+          },
+          "404": {
+            "$ref": "#/components/responses/Error404"
+          },
+          "409": {
+            "$ref": "#/components/responses/TestError409"
+          },
+          "412": {
+            "$ref": "#/components/responses/TestError412"
+          },
+          "413": {
+            "$ref": "#/components/responses/TestError413"
+          },
+          "415": {
+            "$ref": "#/components/responses/Error415"
+          },
+          "422": {
+            "$ref": "#/components/responses/TestError422"
+          },
+          "428": {
+            "$ref": "#/components/responses/TestError428"
+          },
+          "503": {
+            "$ref": "#/components/responses/TestError503"
+          }
+        },
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "pattern": "^[a-z][a-z0-9_-]{0,62}$"
+            }
+          },
+          {
+            "name": "If-Match",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "pattern": "^\"suite-[1-9][0-9]*\"$"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ResilienceTest"
+              }
+            }
+          }
+        }
+      }
+    },
+    "/test-suites/{id}/tests/{test}": {
+      "get": {
+        "operationId": "getResilienceTest",
+        "responses": {
+          "200": {
+            "description": "Successful operation.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "required": [
+                    "data"
+                  ],
+                  "properties": {
+                    "data": {
+                      "$ref": "#/components/schemas/ResilienceTest"
+                    }
+                  }
+                }
+              }
+            },
+            "headers": {
+              "ETag": {
+                "$ref": "#/components/headers/SuiteETag"
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/Error400"
+          },
+          "401": {
+            "$ref": "#/components/responses/Error401"
+          },
+          "403": {
+            "$ref": "#/components/responses/Error403"
+          },
+          "404": {
+            "$ref": "#/components/responses/Error404"
+          },
+          "503": {
+            "$ref": "#/components/responses/TestError503"
+          }
+        },
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "pattern": "^[a-z][a-z0-9_-]{0,62}$"
+            }
+          },
+          {
+            "name": "test",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "pattern": "^[a-z][a-z0-9_-]{0,62}$"
+            }
+          }
+        ]
+      },
+      "put": {
+        "operationId": "replaceResilienceTest",
+        "responses": {
+          "200": {
+            "description": "Successful operation.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "required": [
+                    "data"
+                  ],
+                  "properties": {
+                    "data": {
+                      "$ref": "#/components/schemas/SuiteRecord"
+                    }
+                  }
+                }
+              }
+            },
+            "headers": {
+              "ETag": {
+                "$ref": "#/components/headers/SuiteETag"
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/Error400"
+          },
+          "401": {
+            "$ref": "#/components/responses/Error401"
+          },
+          "403": {
+            "$ref": "#/components/responses/Error403"
+          },
+          "404": {
+            "$ref": "#/components/responses/Error404"
+          },
+          "409": {
+            "$ref": "#/components/responses/TestError409"
+          },
+          "412": {
+            "$ref": "#/components/responses/TestError412"
+          },
+          "413": {
+            "$ref": "#/components/responses/TestError413"
+          },
+          "415": {
+            "$ref": "#/components/responses/Error415"
+          },
+          "422": {
+            "$ref": "#/components/responses/TestError422"
+          },
+          "428": {
+            "$ref": "#/components/responses/TestError428"
+          },
+          "503": {
+            "$ref": "#/components/responses/TestError503"
+          }
+        },
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "pattern": "^[a-z][a-z0-9_-]{0,62}$"
+            }
+          },
+          {
+            "name": "test",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "pattern": "^[a-z][a-z0-9_-]{0,62}$"
+            }
+          },
+          {
+            "name": "If-Match",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "pattern": "^\"suite-[1-9][0-9]*\"$"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ResilienceTest"
+              }
+            }
+          }
+        }
+      },
+      "delete": {
+        "operationId": "deleteResilienceTest",
+        "responses": {
+          "200": {
+            "description": "Successful operation.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "required": [
+                    "data"
+                  ],
+                  "properties": {
+                    "data": {
+                      "$ref": "#/components/schemas/SuiteRecord"
+                    }
+                  }
+                }
+              }
+            },
+            "headers": {
+              "ETag": {
+                "$ref": "#/components/headers/SuiteETag"
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/Error400"
+          },
+          "401": {
+            "$ref": "#/components/responses/Error401"
+          },
+          "403": {
+            "$ref": "#/components/responses/Error403"
+          },
+          "404": {
+            "$ref": "#/components/responses/Error404"
+          },
+          "412": {
+            "$ref": "#/components/responses/TestError412"
+          },
+          "422": {
+            "$ref": "#/components/responses/TestError422"
+          },
+          "428": {
+            "$ref": "#/components/responses/TestError428"
+          },
+          "503": {
+            "$ref": "#/components/responses/TestError503"
+          }
+        },
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "pattern": "^[a-z][a-z0-9_-]{0,62}$"
+            }
+          },
+          {
+            "name": "test",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "pattern": "^[a-z][a-z0-9_-]{0,62}$"
+            }
+          },
+          {
+            "name": "If-Match",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "pattern": "^\"suite-[1-9][0-9]*\"$"
+            }
+          }
+        ]
+      }
+    },
+    "/test-suites/{id}/run": {
+      "post": {
+        "operationId": "startTestSuite",
+        "responses": {
+          "202": {
+            "description": "Successful operation.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "required": [
+                    "data"
+                  ],
+                  "properties": {
+                    "data": {
+                      "$ref": "#/components/schemas/TestRunReference"
+                    }
+                  }
+                }
+              }
+            },
+            "headers": {
+              "Location": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/Error400"
+          },
+          "401": {
+            "$ref": "#/components/responses/Error401"
+          },
+          "403": {
+            "$ref": "#/components/responses/Error403"
+          },
+          "404": {
+            "$ref": "#/components/responses/Error404"
+          },
+          "409": {
+            "$ref": "#/components/responses/TestError409"
+          },
+          "412": {
+            "$ref": "#/components/responses/TestError412"
+          },
+          "422": {
+            "$ref": "#/components/responses/TestError422"
+          },
+          "428": {
+            "$ref": "#/components/responses/TestError428"
+          },
+          "503": {
+            "$ref": "#/components/responses/TestError503"
+          }
+        },
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "pattern": "^[a-z][a-z0-9_-]{0,62}$"
+            }
+          },
+          {
+            "name": "If-Match",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "pattern": "^\"suite-[1-9][0-9]*\"$"
+            }
+          }
+        ]
+      }
+    },
+    "/test-suites/{id}/tests/{test}/run": {
+      "post": {
+        "operationId": "startResilienceTest",
+        "responses": {
+          "202": {
+            "description": "Successful operation.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "required": [
+                    "data"
+                  ],
+                  "properties": {
+                    "data": {
+                      "$ref": "#/components/schemas/TestRunReference"
+                    }
+                  }
+                }
+              }
+            },
+            "headers": {
+              "Location": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/Error400"
+          },
+          "401": {
+            "$ref": "#/components/responses/Error401"
+          },
+          "403": {
+            "$ref": "#/components/responses/Error403"
+          },
+          "404": {
+            "$ref": "#/components/responses/Error404"
+          },
+          "409": {
+            "$ref": "#/components/responses/TestError409"
+          },
+          "412": {
+            "$ref": "#/components/responses/TestError412"
+          },
+          "422": {
+            "$ref": "#/components/responses/TestError422"
+          },
+          "428": {
+            "$ref": "#/components/responses/TestError428"
+          },
+          "503": {
+            "$ref": "#/components/responses/TestError503"
+          }
+        },
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "pattern": "^[a-z][a-z0-9_-]{0,62}$"
+            }
+          },
+          {
+            "name": "test",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "pattern": "^[a-z][a-z0-9_-]{0,62}$"
+            }
+          },
+          {
+            "name": "If-Match",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "pattern": "^\"suite-[1-9][0-9]*\"$"
+            }
+          }
+        ]
+      }
+    },
+    "/test-runs": {
+      "get": {
+        "operationId": "listTestRuns",
+        "responses": {
+          "200": {
+            "description": "Successful operation.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "required": [
+                    "data"
+                  ],
+                  "properties": {
+                    "data": {
+                      "type": "object",
+                      "additionalProperties": false,
+                      "required": [
+                        "items"
+                      ],
+                      "properties": {
+                        "items": {
+                          "type": "array",
+                          "items": {
+                            "$ref": "#/components/schemas/TestRunSummary"
+                          }
+                        },
+                        "next_before": {
+                          "type": "integer",
+                          "minimum": 1,
+                          "maximum": 9007199254740991
+                        }
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/Error400"
+          },
+          "401": {
+            "$ref": "#/components/responses/Error401"
+          },
+          "403": {
+            "$ref": "#/components/responses/Error403"
+          },
+          "503": {
+            "$ref": "#/components/responses/TestError503"
+          }
+        },
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/Limit"
+          },
+          {
+            "$ref": "#/components/parameters/Before"
+          }
+        ]
+      }
+    },
+    "/test-runs/{run}": {
+      "get": {
+        "operationId": "getTestRun",
+        "responses": {
+          "200": {
+            "description": "Successful operation.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "required": [
+                    "data"
+                  ],
+                  "properties": {
+                    "data": {
+                      "$ref": "#/components/schemas/TestRun"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/Error400"
+          },
+          "401": {
+            "$ref": "#/components/responses/Error401"
+          },
+          "403": {
+            "$ref": "#/components/responses/Error403"
+          },
+          "404": {
+            "$ref": "#/components/responses/Error404"
+          },
+          "503": {
+            "$ref": "#/components/responses/TestError503"
+          }
+        },
+        "parameters": [
+          {
+            "name": "run",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 9007199254740991
+            }
+          }
+        ]
+      }
+    },
+    "/test-runs/{run}/cancel": {
+      "post": {
+        "operationId": "cancelTestRun",
+        "responses": {
+          "202": {
+            "description": "Successful operation.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "required": [
+                    "data"
+                  ],
+                  "properties": {
+                    "data": {
+                      "$ref": "#/components/schemas/TestRunReference"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/Error400"
+          },
+          "401": {
+            "$ref": "#/components/responses/Error401"
+          },
+          "403": {
+            "$ref": "#/components/responses/Error403"
+          },
+          "404": {
+            "$ref": "#/components/responses/Error404"
+          },
+          "409": {
+            "$ref": "#/components/responses/TestError409"
+          },
+          "503": {
+            "$ref": "#/components/responses/TestError503"
+          }
+        },
+        "parameters": [
+          {
+            "name": "run",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 9007199254740991
+            }
+          }
+        ]
+      }
+    },
+    "/test-runs/{run}/report": {
+      "get": {
+        "operationId": "exportTestRunReport",
+        "responses": {
+          "200": {
+            "description": "Successful operation.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TestRun"
+                }
+              }
+            },
+            "headers": {
+              "Content-Disposition": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/Error400"
+          },
+          "401": {
+            "$ref": "#/components/responses/Error401"
+          },
+          "403": {
+            "$ref": "#/components/responses/Error403"
+          },
+          "404": {
+            "$ref": "#/components/responses/Error404"
+          },
+          "409": {
+            "$ref": "#/components/responses/TestError409"
+          },
+          "503": {
+            "$ref": "#/components/responses/TestError503"
+          }
+        },
+        "parameters": [
+          {
+            "name": "run",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 9007199254740991
+            }
+          }
+        ]
       }
     }
   },
@@ -2122,6 +3510,33 @@
                 "$ref": "#/components/schemas/ChangeEvent"
               }
             }
+          },
+          {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "sequence",
+              "at",
+              "kind",
+              "run"
+            ],
+            "properties": {
+              "sequence": {
+                "type": "integer",
+                "minimum": 1,
+                "maximum": 9007199254740991
+              },
+              "at": {
+                "type": "string",
+                "format": "date-time"
+              },
+              "kind": {
+                "const": "test_run_changed"
+              },
+              "run": {
+                "$ref": "#/components/schemas/TestRunChange"
+              }
+            }
           }
         ]
       },
@@ -2288,6 +3703,940 @@
             "minimum": 1
           }
         }
+      },
+      "TestAssertion": {
+        "oneOf": [
+          {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "type",
+              "status"
+            ],
+            "properties": {
+              "type": {
+                "const": "status_equals"
+              },
+              "status": {
+                "type": "integer",
+                "minimum": 200,
+                "maximum": 599
+              }
+            }
+          },
+          {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "type",
+              "statuses"
+            ],
+            "properties": {
+              "type": {
+                "const": "status_in"
+              },
+              "statuses": {
+                "type": "array",
+                "items": {
+                  "type": "integer",
+                  "minimum": 200,
+                  "maximum": 599
+                },
+                "minItems": 1,
+                "maxItems": 16
+              }
+            }
+          },
+          {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "type",
+              "threshold"
+            ],
+            "properties": {
+              "type": {
+                "const": "duration_below"
+              },
+              "threshold": {
+                "type": "string",
+                "description": "Go duration string."
+              }
+            }
+          },
+          {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "type",
+              "header",
+              "value"
+            ],
+            "properties": {
+              "type": {
+                "const": "header_equals"
+              },
+              "header": {
+                "type": "string",
+                "maxLength": 64
+              },
+              "value": {
+                "type": "string",
+                "maxLength": 256
+              }
+            }
+          },
+          {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "type",
+              "pointer"
+            ],
+            "properties": {
+              "type": {
+                "const": "json_exists"
+              },
+              "pointer": {
+                "type": "string",
+                "maxLength": 256
+              }
+            }
+          },
+          {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "type",
+              "pointer",
+              "value_json"
+            ],
+            "properties": {
+              "type": {
+                "const": "json_equals"
+              },
+              "pointer": {
+                "type": "string",
+                "maxLength": 256
+              },
+              "value_json": {
+                "type": "string",
+                "maxLength": 256,
+                "description": "One literal JSON scalar encoded as text."
+              }
+            }
+          },
+          {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "type",
+              "statuses"
+            ],
+            "properties": {
+              "type": {
+                "const": "recovered"
+              },
+              "statuses": {
+                "type": "array",
+                "items": {
+                  "type": "integer",
+                  "minimum": 200,
+                  "maximum": 599
+                },
+                "minItems": 1,
+                "maxItems": 16
+              }
+            }
+          },
+          {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "type",
+              "service",
+              "fault"
+            ],
+            "properties": {
+              "type": {
+                "const": "fault_injected"
+              },
+              "service": {
+                "type": "string",
+                "pattern": "^[a-z][a-z0-9_-]{0,62}$"
+              },
+              "fault": {
+                "type": "string",
+                "enum": [
+                  "http_error",
+                  "latency",
+                  "rate_limit",
+                  "response_replacement",
+                  "malformed_json"
+                ]
+              }
+            }
+          },
+          {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "type",
+              "service",
+              "fault",
+              "threshold"
+            ],
+            "properties": {
+              "type": {
+                "const": "fault_within"
+              },
+              "service": {
+                "type": "string",
+                "pattern": "^[a-z][a-z0-9_-]{0,62}$"
+              },
+              "fault": {
+                "type": "string",
+                "enum": [
+                  "http_error",
+                  "latency",
+                  "rate_limit",
+                  "response_replacement",
+                  "malformed_json"
+                ]
+              },
+              "threshold": {
+                "type": "string",
+                "description": "Go duration string."
+              }
+            }
+          },
+          {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "type",
+              "service"
+            ],
+            "properties": {
+              "type": {
+                "const": "dependency_received"
+              },
+              "service": {
+                "type": "string",
+                "pattern": "^[a-z][a-z0-9_-]{0,62}$"
+              }
+            }
+          },
+          {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "type",
+              "service"
+            ],
+            "properties": {
+              "type": {
+                "const": "upstream_error"
+              },
+              "service": {
+                "type": "string",
+                "pattern": "^[a-z][a-z0-9_-]{0,62}$"
+              }
+            }
+          },
+          {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "type",
+              "service",
+              "count"
+            ],
+            "properties": {
+              "type": {
+                "const": "requests_min"
+              },
+              "service": {
+                "type": "string",
+                "pattern": "^[a-z][a-z0-9_-]{0,62}$"
+              },
+              "count": {
+                "type": "integer",
+                "minimum": 0,
+                "maximum": 128
+              }
+            }
+          },
+          {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "type",
+              "service",
+              "count"
+            ],
+            "properties": {
+              "type": {
+                "const": "requests_max"
+              },
+              "service": {
+                "type": "string",
+                "pattern": "^[a-z][a-z0-9_-]{0,62}$"
+              },
+              "count": {
+                "type": "integer",
+                "minimum": 0,
+                "maximum": 128
+              }
+            }
+          }
+        ]
+      },
+      "TestStep": {
+        "oneOf": [
+          {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "kind",
+              "method",
+              "path",
+              "timeout",
+              "assertions"
+            ],
+            "properties": {
+              "kind": {
+                "type": "string",
+                "enum": [
+                  "baseline",
+                  "request",
+                  "verify"
+                ]
+              },
+              "method": {
+                "type": "string",
+                "enum": [
+                  "GET",
+                  "HEAD",
+                  "POST"
+                ]
+              },
+              "path": {
+                "type": "string",
+                "maxLength": 256,
+                "pattern": "^/[a-zA-Z0-9/._~-]*$"
+              },
+              "timeout": {
+                "type": "string",
+                "description": "Go duration string."
+              },
+              "observe_for": {
+                "type": "string",
+                "description": "Go duration string."
+              },
+              "assertions": {
+                "type": "array",
+                "items": {
+                  "$ref": "#/components/schemas/TestAssertion"
+                },
+                "minItems": 1,
+                "maxItems": 8
+              }
+            }
+          },
+          {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "kind"
+            ],
+            "properties": {
+              "kind": {
+                "type": "string",
+                "enum": [
+                  "activate",
+                  "deactivate"
+                ]
+              }
+            }
+          },
+          {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "kind",
+              "duration"
+            ],
+            "properties": {
+              "kind": {
+                "const": "wait"
+              },
+              "duration": {
+                "type": "string",
+                "description": "Go duration string."
+              }
+            }
+          }
+        ]
+      },
+      "ResilienceTest": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "id",
+          "target",
+          "scenario",
+          "timeout",
+          "steps"
+        ],
+        "properties": {
+          "id": {
+            "type": "string",
+            "pattern": "^[a-z][a-z0-9_-]{0,62}$"
+          },
+          "target": {
+            "type": "string",
+            "pattern": "^[a-z][a-z0-9_-]{0,62}$"
+          },
+          "scenario": {
+            "type": "string",
+            "pattern": "^[a-z][a-z0-9_-]{0,62}$"
+          },
+          "timeout": {
+            "type": "string",
+            "description": "Go duration string."
+          },
+          "steps": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/TestStep"
+            },
+            "minItems": 5,
+            "maxItems": 16
+          }
+        }
+      },
+      "TestSuite": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "version",
+          "id",
+          "tests"
+        ],
+        "properties": {
+          "version": {
+            "const": 1
+          },
+          "id": {
+            "type": "string",
+            "pattern": "^[a-z][a-z0-9_-]{0,62}$"
+          },
+          "tests": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ResilienceTest"
+            },
+            "minItems": 0,
+            "maxItems": 8
+          }
+        }
+      },
+      "SuiteRecord": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "revision",
+          "suite"
+        ],
+        "properties": {
+          "revision": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 9007199254740991
+          },
+          "suite": {
+            "$ref": "#/components/schemas/TestSuite"
+          }
+        }
+      },
+      "TestRunState": {
+        "type": "string",
+        "enum": [
+          "queued",
+          "running",
+          "passed",
+          "failed",
+          "cancelled",
+          "timed_out",
+          "execution_error",
+          "inconclusive"
+        ]
+      },
+      "TestRunReference": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "id"
+        ],
+        "properties": {
+          "id": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 9007199254740991
+          }
+        }
+      },
+      "TestRunChange": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "run_id",
+          "suite",
+          "state"
+        ],
+        "properties": {
+          "run_id": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 9007199254740991
+          },
+          "suite": {
+            "type": "string",
+            "pattern": "^[a-z][a-z0-9_-]{0,62}$"
+          },
+          "state": {
+            "type": "string",
+            "enum": [
+              "queued",
+              "running",
+              "passed",
+              "failed",
+              "cancelled",
+              "timed_out",
+              "execution_error",
+              "inconclusive"
+            ]
+          }
+        }
+      },
+      "TestProxyEvidence": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "request_id",
+          "service",
+          "outcome",
+          "forwarded",
+          "upstream_responded",
+          "upstream_error"
+        ],
+        "properties": {
+          "request_id": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 9007199254740991
+          },
+          "service": {
+            "type": "string"
+          },
+          "fault": {
+            "type": "string",
+            "enum": [
+              "http_error",
+              "latency",
+              "rate_limit",
+              "response_replacement",
+              "malformed_json"
+            ]
+          },
+          "fault_after": {
+            "type": "string",
+            "description": "Go duration string."
+          },
+          "outcome": {
+            "enum": [
+              "forwarded",
+              "injected",
+              "upstream_error",
+              "deadline_exceeded",
+              "cancelled",
+              "rejected",
+              "unrouted",
+              "overloaded",
+              "response_interrupted"
+            ]
+          },
+          "forwarded": {
+            "type": "boolean"
+          },
+          "upstream_responded": {
+            "type": "boolean"
+          },
+          "upstream_error": {
+            "type": "boolean"
+          }
+        }
+      },
+      "TestEvidence": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "correlated",
+          "limitations",
+          "observations"
+        ],
+        "properties": {
+          "status": {
+            "type": "integer",
+            "minimum": 200,
+            "maximum": 599
+          },
+          "duration": {
+            "type": "string",
+            "description": "Go duration string."
+          },
+          "correlated": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 128
+          },
+          "limitations": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "observations": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/TestProxyEvidence"
+            },
+            "minItems": 0,
+            "maxItems": 8
+          }
+        }
+      },
+      "TestAssertionResult": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "index",
+          "type",
+          "state"
+        ],
+        "properties": {
+          "index": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 7
+          },
+          "type": {
+            "type": "string",
+            "enum": [
+              "status_equals",
+              "status_in",
+              "duration_below",
+              "header_equals",
+              "json_exists",
+              "json_equals",
+              "recovered",
+              "fault_injected",
+              "fault_within",
+              "dependency_received",
+              "upstream_error",
+              "requests_min",
+              "requests_max"
+            ]
+          },
+          "state": {
+            "type": "string",
+            "enum": [
+              "passed",
+              "failed",
+              "inconclusive"
+            ]
+          },
+          "reason": {
+            "type": "string"
+          },
+          "observed_status": {
+            "type": "integer",
+            "minimum": 200,
+            "maximum": 599
+          },
+          "observed_count": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 128
+          },
+          "observed_duration": {
+            "type": "string",
+            "description": "Go duration string."
+          }
+        }
+      },
+      "TestStepResult": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "index",
+          "kind",
+          "state",
+          "duration",
+          "assertions"
+        ],
+        "properties": {
+          "index": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 15
+          },
+          "kind": {
+            "type": "string",
+            "enum": [
+              "baseline",
+              "activate",
+              "request",
+              "deactivate",
+              "wait",
+              "verify"
+            ]
+          },
+          "state": {
+            "type": "string",
+            "enum": [
+              "queued",
+              "running",
+              "passed",
+              "failed",
+              "cancelled",
+              "timed_out",
+              "execution_error",
+              "inconclusive"
+            ]
+          },
+          "duration": {
+            "type": "string",
+            "description": "Go duration string."
+          },
+          "reason": {
+            "type": "string"
+          },
+          "evidence": {
+            "$ref": "#/components/schemas/TestEvidence"
+          },
+          "assertions": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/TestAssertionResult"
+            },
+            "minItems": 0,
+            "maxItems": 8
+          }
+        }
+      },
+      "TestCaseResult": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "definition",
+          "scenario_service",
+          "scenario_digest",
+          "state",
+          "steps"
+        ],
+        "properties": {
+          "definition": {
+            "$ref": "#/components/schemas/ResilienceTest"
+          },
+          "scenario_service": {
+            "type": "string",
+            "pattern": "^[a-z][a-z0-9_-]{0,62}$"
+          },
+          "scenario_digest": {
+            "type": "string",
+            "pattern": "^[a-f0-9]{64}$"
+          },
+          "state": {
+            "type": "string",
+            "enum": [
+              "queued",
+              "running",
+              "passed",
+              "failed",
+              "cancelled",
+              "timed_out",
+              "execution_error",
+              "inconclusive"
+            ]
+          },
+          "started_at": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "completed_at": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "duration": {
+            "type": "string",
+            "description": "Go duration string."
+          },
+          "steps": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/TestStepResult"
+            },
+            "minItems": 0,
+            "maxItems": 16
+          }
+        }
+      },
+      "TestRunSummary": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "id",
+          "suite",
+          "definition_revision",
+          "state",
+          "queued_at",
+          "cleanup"
+        ],
+        "properties": {
+          "id": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 9007199254740991
+          },
+          "suite": {
+            "type": "string",
+            "pattern": "^[a-z][a-z0-9_-]{0,62}$"
+          },
+          "definition_revision": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 9007199254740991
+          },
+          "state": {
+            "type": "string",
+            "enum": [
+              "queued",
+              "running",
+              "passed",
+              "failed",
+              "cancelled",
+              "timed_out",
+              "execution_error",
+              "inconclusive"
+            ]
+          },
+          "queued_at": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "completed_at": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "duration": {
+            "type": "string",
+            "description": "Go duration string."
+          },
+          "cleanup": {
+            "type": "string",
+            "enum": [
+              "pending",
+              "released",
+              "released_on_restart"
+            ]
+          }
+        }
+      },
+      "TestRun": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "id",
+          "suite",
+          "definition_revision",
+          "state",
+          "queued_at",
+          "cleanup",
+          "catalog_revision",
+          "tests"
+        ],
+        "properties": {
+          "id": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 9007199254740991
+          },
+          "suite": {
+            "type": "string",
+            "pattern": "^[a-z][a-z0-9_-]{0,62}$"
+          },
+          "definition_revision": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 9007199254740991
+          },
+          "state": {
+            "type": "string",
+            "enum": [
+              "queued",
+              "running",
+              "passed",
+              "failed",
+              "cancelled",
+              "timed_out",
+              "execution_error",
+              "inconclusive"
+            ]
+          },
+          "queued_at": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "completed_at": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "duration": {
+            "type": "string",
+            "description": "Go duration string."
+          },
+          "cleanup": {
+            "type": "string",
+            "enum": [
+              "pending",
+              "released",
+              "released_on_restart",
+              "recovery_required"
+            ]
+          },
+          "catalog_revision": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 9007199254740991
+          },
+          "started_at": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "reason": {
+            "type": "string"
+          },
+          "tests": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/TestCaseResult"
+            },
+            "minItems": 1,
+            "maxItems": 8
+          }
+        }
       }
     },
     "parameters": {
@@ -2424,6 +4773,13 @@
         "schema": {
           "type": "string"
         }
+      },
+      "SuiteETag": {
+        "description": "Strong revision tag for this suite and its tests.",
+        "schema": {
+          "type": "string",
+          "pattern": "^\"suite-[1-9][0-9]*\"$"
+        }
       }
     },
     "responses": {
@@ -2545,6 +4901,71 @@
       },
       "Error503": {
         "description": "Management capacity, deadline or configuration storage failure.",
+        "content": {
+          "application/json": {
+            "schema": {
+              "$ref": "#/components/schemas/Error"
+            }
+          }
+        }
+      },
+      "TestError409": {
+        "description": "Test suite or execution state conflicts, or the admission or storage allocation is full.",
+        "content": {
+          "application/json": {
+            "schema": {
+              "$ref": "#/components/schemas/Error"
+            }
+          }
+        }
+      },
+      "TestError412": {
+        "description": "The suite revision in If-Match is stale.",
+        "content": {
+          "application/json": {
+            "schema": {
+              "$ref": "#/components/schemas/Error"
+            }
+          }
+        },
+        "headers": {
+          "ETag": {
+            "$ref": "#/components/headers/SuiteETag"
+          }
+        }
+      },
+      "TestError413": {
+        "description": "The test document exceeds the 32 KiB request body limit.",
+        "content": {
+          "application/json": {
+            "schema": {
+              "$ref": "#/components/schemas/Error"
+            }
+          }
+        }
+      },
+      "TestError422": {
+        "description": "The portable definition, target or scenario reference is invalid.",
+        "content": {
+          "application/json": {
+            "schema": {
+              "$ref": "#/components/schemas/Error"
+            }
+          }
+        }
+      },
+      "TestError428": {
+        "description": "A strong suite If-Match header is required.",
+        "content": {
+          "application/json": {
+            "schema": {
+              "$ref": "#/components/schemas/Error"
+            }
+          }
+        }
+      },
+      "TestError503": {
+        "description": "Management service or resilience storage is unavailable or execution is disabled.",
         "content": {
           "application/json": {
             "schema": {

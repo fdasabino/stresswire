@@ -1,0 +1,72 @@
+version: 1
+id: account-resilience
+tests:
+  - id: fallback-and-recovery
+    target: account-application
+    scenario: banking-outage
+    timeout: 5s
+    steps:
+      - kind: baseline
+        method: GET
+        path: /balance
+        timeout: 1s
+        observe_for: 30ms
+        assertions:
+          - {type: status_equals, status: 200}
+          - {type: dependency_received, service: bank}
+          - {type: json_equals, pointer: /mode, value_json: '"live"'}
+      - kind: activate
+      - kind: request
+        method: GET
+        path: /balance
+        timeout: 1s
+        observe_for: 30ms
+        assertions:
+          - {type: status_in, statuses: [200]}
+          - {type: duration_below, threshold: 1s}
+          - {type: header_equals, header: X-Test-Mode, value: fallback}
+          - {type: json_equals, pointer: /balance, value_json: '40'}
+          - {type: fault_injected, service: bank, fault: http_error}
+          - {type: fault_within, service: bank, fault: http_error, threshold: 1s}
+          - {type: requests_min, service: bank, count: 2}
+          - {type: requests_max, service: bank, count: 2}
+      - kind: deactivate
+      - kind: wait
+        duration: 10ms
+      - kind: verify
+        method: GET
+        path: /balance
+        timeout: 1s
+        observe_for: 30ms
+        assertions:
+          - {type: recovered, statuses: [200]}
+          - {type: json_exists, pointer: /balance}
+          - {type: json_equals, pointer: /mode, value_json: '"live"'}
+  - id: deliberately-wrong-contract
+    target: account-application
+    scenario: banking-outage
+    timeout: 5s
+    steps:
+      - kind: baseline
+        method: GET
+        path: /balance
+        timeout: 1s
+        assertions:
+          - {type: status_equals, status: 200}
+      - kind: activate
+      - kind: request
+        method: GET
+        path: /balance
+        timeout: 1s
+        observe_for: 30ms
+        assertions:
+          - {type: fault_injected, service: bank, fault: http_error}
+          - {type: status_equals, status: 503}
+      - kind: deactivate
+      - kind: verify
+        method: GET
+        path: /balance
+        timeout: 1s
+        observe_for: 30ms
+        assertions:
+          - {type: recovered, statuses: [200]}

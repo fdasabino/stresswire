@@ -7,6 +7,7 @@ import (
 	"log/slog"
 	"net"
 	"net/http"
+	"net/url"
 	"path/filepath"
 	"time"
 
@@ -15,6 +16,7 @@ import (
 	"github.com/stresswire/stresswire/internal/httpserver"
 	"github.com/stresswire/stresswire/internal/management"
 	"github.com/stresswire/stresswire/internal/proxy"
+	"github.com/stresswire/stresswire/internal/resilience"
 	"github.com/stresswire/stresswire/internal/storage"
 	"github.com/stresswire/stresswire/internal/telemetry"
 )
@@ -24,11 +26,25 @@ type managedOptions struct {
 	listen      string
 	tokenFile   string
 	requestLogs bool
+	testTargets string
 }
 
 func serveManaged(ctx context.Context, opts managedOptions, doc config.Document, cfg config.Server, logger *slog.Logger) (result error) {
 	if !management.LoopbackAddress(opts.listen) {
 		return errors.New("management listener must be a numeric loopback address and a nonzero port")
+	}
+	var targets map[string]url.URL
+	if opts.testTargets != "" {
+		var err error
+		targets, err = resilience.LoadTargets(opts.testTargets)
+		if err != nil {
+			return err
+		}
+		for _, address := range targets {
+			if address.Host == opts.listen || address.Host == cfg.Listen {
+				return errors.New("test targets must be application listeners separate from Stresswire")
+			}
+		}
 	}
 	proxyListener, err := net.Listen("tcp", cfg.Listen)
 	if err != nil {
@@ -67,17 +83,25 @@ func serveManaged(ctx context.Context, opts managedOptions, doc config.Document,
 	if err != nil {
 		return err
 	}
+	if err := store.RecoverRuns(startup); err != nil {
+		return fmt.Errorf("recover resilience runs: %w", err)
+	}
 	cancelStartup()
 
+	serving, stop := context.WithCancel(ctx)
+	defer stop()
+	runner := resilience.NewRunner(serving, store, handler, func() (config.Document, uint64) {
+		view := controller.View()
+		return view.Document, view.Revision.ID
+	}, targets, recent, logger)
 	api := management.New(managementListener.Addr().String(), token, controller, recorder, recent, logger)
+	api.MountResilience(store, runner)
 	httpManagement := &http.Server{
 		Handler: api, DisableGeneralOptionsHandler: true,
 		ReadHeaderTimeout: 2 * time.Second, ReadTimeout: 5 * time.Second,
 		WriteTimeout: 10 * time.Second, IdleTimeout: 15 * time.Second, MaxHeaderBytes: 16 << 10,
 		ErrorLog: httpserver.ErrorLog(logger),
 	}
-	serving, stop := context.WithCancel(ctx)
-	defer stop()
 	stopStreaming := context.AfterFunc(serving, api.StopStreams)
 	defer stopStreaming()
 	done := make(chan error, 2)
@@ -97,6 +121,9 @@ func serveManaged(ctx context.Context, opts managedOptions, doc config.Document,
 		stop()
 		result = errors.Join(result, <-done)
 	}
+	drain, cancelDrain := context.WithTimeout(context.Background(), 5*time.Second)
+	defer cancelDrain()
+	result = errors.Join(result, runner.Shutdown(drain))
 	logCounts(logger, recorder.Counts())
 	return result
 }

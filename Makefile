@@ -11,7 +11,7 @@ BENCH_COUNT ?= 3
 BENCH_TIME ?= 1s
 WORKLOAD_COUNT ?= 1
 
-.PHONY: build run run-managed smoke-managed smoke-browser web-build web-verify fmt-check lint test test-unit test-integration test-race fuzz workload benchmark vuln verify
+.PHONY: build run run-managed smoke-managed smoke-browser smoke-resilience web-build web-verify fmt-check lint test test-unit test-integration test-race fuzz workload benchmark vuln verify
 
 build:
 	mkdir -p bin
@@ -29,6 +29,9 @@ smoke-managed: build
 
 smoke-browser: build
 	$(NODE) tests/browser/smoke.mjs
+
+smoke-resilience: build
+	GO="$(GO)" sh examples/resilience/smoke.sh
 
 web-build:
 	cd web && $(NPM) run build
@@ -60,6 +63,8 @@ fuzz:
 	$(GO) test ./internal/management -run '^$$' -fuzz '^FuzzDecodeManagementJSON$$' -fuzztime=$(FUZZ_TIME) -parallel=$(FUZZ_PARALLEL)
 	$(GO) test ./internal/management -run '^$$' -fuzz '^FuzzBrowserCredential$$' -fuzztime=$(FUZZ_TIME) -parallel=$(FUZZ_PARALLEL)
 	$(GO) test ./internal/management -run '^$$' -fuzz '^FuzzEventCursor$$' -fuzztime=$(FUZZ_TIME) -parallel=$(FUZZ_PARALLEL)
+
+	$(GO) test ./internal/resilience -run '^$$' -fuzz '^FuzzParseSuite$$' -fuzztime=$(FUZZ_TIME) -parallel=$(FUZZ_PARALLEL)
 
 workload:
 	$(GO) test -v -count=$(WORKLOAD_COUNT) -timeout 60s -run '^Test(Managed)?SyntheticWorkload$$' ./tests/integration

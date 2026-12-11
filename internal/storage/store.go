@@ -20,13 +20,16 @@ import (
 //go:embed schema.sql
 var schemaV1 string
 
+//go:embed schema_v2.sql
+var schemaV2 string
+
 const (
-	schemaVersion     = 1
+	schemaVersion     = 2
 	applicationID     = 0x53575245
 	RevisionRetention = 256
 	MaxRevision       = (1 << 53) - 1
 	pageSizeBytes     = 4096
-	maxDatabaseBytes  = 16 << 20
+	maxDatabaseBytes  = 48 << 20
 )
 
 var (
@@ -62,7 +65,7 @@ func Open(ctx context.Context, path string) (*Store, error) {
 		dsn.Path = "/" + dsn.Path
 	}
 	query := url.Values{
-		"_pragma": {"busy_timeout(1000)", "foreign_keys(1)", "locking_mode(EXCLUSIVE)", "synchronous(FULL)", "wal_autocheckpoint(256)", "journal_size_limit(1048576)", "max_page_count(4096)", "trusted_schema(0)"},
+		"_pragma": {"busy_timeout(1000)", "foreign_keys(1)", "locking_mode(EXCLUSIVE)", "synchronous(FULL)", "wal_autocheckpoint(256)", "journal_size_limit(1048576)", "max_page_count(12288)", "trusted_schema(0)"},
 		"_txlock": {"immediate"},
 	}
 	dsn.RawQuery = query.Encode()
@@ -142,24 +145,25 @@ func (s *Store) initialise(ctx context.Context) error {
 	if err != nil {
 		return err
 	}
-	switch version {
-	case 0:
-		if _, err := tx.ExecContext(ctx, schemaV1); err != nil {
-			return fmt.Errorf("apply migration 1: %w", err)
+	if version > 0 {
+		for marker := 1; marker <= version; marker++ {
+			var applied int
+			if err := tx.QueryRowContext(ctx, "SELECT version FROM schema_migrations WHERE version = ?", marker).Scan(&applied); err != nil {
+				return fmt.Errorf("verify migration record %d: %w", marker, err)
+			}
 		}
-		if _, err := tx.ExecContext(ctx, "INSERT INTO schema_migrations VALUES (1, ?)", time.Now().UTC().Format(time.RFC3339Nano)); err != nil {
-			return fmt.Errorf("record migration 1: %w", err)
+	}
+	migrations := [...]string{schemaV1, schemaV2}
+	for next := version + 1; next <= schemaVersion; next++ {
+		if _, err := tx.ExecContext(ctx, migrations[next-1]); err != nil {
+			return fmt.Errorf("apply migration %d: %w", next, err)
 		}
-		if _, err := tx.ExecContext(ctx, fmt.Sprintf("PRAGMA user_version = %d; PRAGMA application_id = %d", schemaVersion, applicationID)); err != nil {
+		if _, err := tx.ExecContext(ctx, "INSERT INTO schema_migrations VALUES (?, ?)", next, time.Now().UTC().Format(time.RFC3339Nano)); err != nil {
+			return fmt.Errorf("record migration %d: %w", next, err)
+		}
+		if _, err := tx.ExecContext(ctx, fmt.Sprintf("PRAGMA user_version = %d; PRAGMA application_id = %d", next, applicationID)); err != nil {
 			return fmt.Errorf("set schema version and application identifier: %w", err)
 		}
-	case schemaVersion:
-		var marker int
-		if err := tx.QueryRowContext(ctx, "SELECT version FROM schema_migrations WHERE version = ?", version).Scan(&marker); err != nil {
-			return fmt.Errorf("verify migration record: %w", err)
-		}
-	default:
-		return fmt.Errorf("unsupported SQLite schema version %d", version)
 	}
 	if err := tx.Commit(); err != nil {
 		return fmt.Errorf("commit migrations: %w", err)

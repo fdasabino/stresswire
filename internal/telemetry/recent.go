@@ -16,12 +16,19 @@ type Change struct {
 	Resource string `json:"resource,omitempty"`
 }
 
+type RunChange struct {
+	ID    uint64 `json:"run_id"`
+	Suite string `json:"suite"`
+	State string `json:"state"`
+}
+
 type Entry struct {
-	Sequence uint64    `json:"sequence"`
-	At       time.Time `json:"at"`
-	Kind     string    `json:"kind"`
-	Request  *Event    `json:"request,omitempty"`
-	Change   *Change   `json:"change,omitempty"`
+	Sequence uint64     `json:"sequence"`
+	At       time.Time  `json:"at"`
+	Kind     string     `json:"kind"`
+	Request  *Event     `json:"request,omitempty"`
+	Change   *Change    `json:"change,omitempty"`
+	Run      *RunChange `json:"run,omitempty"`
 }
 
 type Window struct {
@@ -45,6 +52,7 @@ type retainedEntry struct {
 	kind     string
 	request  Event
 	change   Change
+	run      RunChange
 }
 
 // Recent stores a fixed number of redacted observations in insertion order.
@@ -60,6 +68,10 @@ func (r *Recent) recordRequest(event Event) {
 
 func (r *Recent) RecordChange(change Change) {
 	r.append(retainedEntry{kind: "configuration_changed", change: change})
+}
+
+func (r *Recent) RecordRun(run RunChange) {
+	r.append(retainedEntry{kind: "test_run_changed", run: run})
 }
 
 func (r *Recent) append(e retainedEntry) {
@@ -101,10 +113,13 @@ func (r *Recent) Read(after uint64, limit int) Page {
 	for seq := max(after+1, page.Earliest); seq <= page.Latest && len(page.Items) < limit; seq++ {
 		retained := &r.slots[(seq-1)%EventCapacity]
 		entry := Entry{Sequence: retained.sequence, At: retained.at, Kind: retained.kind}
-		if retained.kind == "request_completed" {
+		switch retained.kind {
+		case "request_completed":
 			entry.Request = new(retained.request)
-		} else {
+		case "configuration_changed":
 			entry.Change = new(retained.change)
+		case "test_run_changed":
+			entry.Run = new(retained.run)
 		}
 		page.Items = append(page.Items, entry)
 		page.Next = seq

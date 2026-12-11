@@ -20,3 +20,6 @@ A page supplies `earliest`, `latest`, `next`, `dropped` and `capacity`. A cursor
 The same ring supports bounded polling and [live SSE](event-stream.md). SSE requests have independent slots and read copied pages without a subscriber queue. Shutdown closes live readers and discards the in-memory ring when the process exits.
 
 Counters are independent of event retention. A latency fault can increment both injected and forwarded counts, and its later upstream failure can also increment upstream errors. File mode retains the Checkpoint A synchronous request logging behavior. Managed mode records events with synchronous request logs disabled by default. When explicitly enabled, synchronous output can still delay a request handler if its sink blocks. No external exporter or traffic history is enabled.
+
+
+A `test_run_changed` entry carries the run ID, suite ID and new state. Queued and running transitions and durably recorded terminal results use the same bounded sequence as configuration and traffic. Use the run endpoint as the authoritative source for progress and evidence. Private assertion capture does not depend on retention in the public ring.

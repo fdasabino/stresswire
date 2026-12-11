@@ -11,6 +11,7 @@ Each data frame contains one `id`, `event` and JSON `data` line followed by a bl
 | `ready` | Connection accepted. Payload includes process identity and current retention window. The ID is the resume point. | Confirm identity and save the resume point. |
 | `request_completed` | The same redacted request entry returned by `GET /events`. | Append once by ID. Use the independent fault and upstream-error fields. |
 | `configuration_changed` | The same change entry returned by `GET /events`. | Refresh affected catalog data and ETags. |
+| `test_run_changed` | A resilience run changed state. | Refresh persisted run details. |
 | `gap` | The requested sequence range was overwritten. It reports inclusive `first_missing` and `last_missing`, plus `earliest`. Its ID is immediately before `earliest`. | Mark missing events and continue with retained entries. Do not treat the gap as a process restart. |
 | `reset` | The cursor belongs to a different process or is past the current tail. It precedes `ready` and carries the current tail ID. | Clear incompatible cursors and event-derived charts. Refresh status, counters and config. Reasons are `process_changed` and `cursor_ahead`. |
 

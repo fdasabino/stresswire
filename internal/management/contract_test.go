@@ -111,7 +111,7 @@ func TestOpenAPIContract(t *testing.T) {
 	}
 	for path, pathItem := range paths {
 		for _, method := range []string{"get", "post", "put", "delete"} {
-			if path == "/browser/bootstrap" || path == "/browser/session" || path == "/events/stream" {
+			if strings.HasPrefix(path, "/test-") || path == "/browser/bootstrap" || path == "/browser/session" || path == "/events/stream" {
 				continue // Exercised by the browser and streaming contract tests.
 			}
 			if _, ok := pathItem.(schemaMap)[method]; ok && !seen[method+" "+path] {

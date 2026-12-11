@@ -11,8 +11,9 @@ Run commands from the repository root with Go 1.27.5 or later, Make, and a C com
 | `make test-unit` | Package tests and the normal seed corpus for fuzz targets. |
 | `make test-integration` | Synthetic loopback proxy and managed lifecycle assertions, including both 10,000-request workloads. |
 | `make test-race` | Unit and network tests with the race detector. |
+| `make smoke-resilience` | End-to-end synthetic application, private fault activation, an attributable passing test and an intentionally failed application assertion. |
 | `make web-verify` | Frontend tests, type checking, OpenAPI type generation and a clean comparison of the embedded build. Run `npm ci --ignore-scripts --no-audit --no-fund` from `web/` first. |
-| `make fuzz` | Bounded independent fuzz runs for YAML, HTTP targets, management JSON, browser credentials and event cursors. Defaults to 5s per target with two workers. Override with `FUZZ_TIME=30s FUZZ_PARALLEL=2`. |
+| `make fuzz` | Bounded independent fuzz runs for YAML, HTTP targets, management JSON, browser credentials, event cursors and YAML test definitions. Defaults to 5s per target with two workers. Override with `FUZZ_TIME=30s FUZZ_PARALLEL=2`. |
 | `make workload` | Fresh file-mode and managed workload runs, including concurrent configuration commits and event overflow. Use `WORKLOAD_COUNT=3` for repeated samples. |
 | `make benchmark` | Three samples for proxy forwarding, rules, event recording, snapshot publication and managed commits. Override `BENCH_COUNT` or `BENCH_TIME` for repeated comparisons. |
 | `make vuln` | Pinned govulncheck source analysis. Uses `go run` without installing a binary on PATH. |

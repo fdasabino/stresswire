@@ -150,7 +150,7 @@ func (a *API) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	}
 	if r.URL.RawQuery != "" {
 		paged := pattern == prefix+"/services" || pattern == prefix+"/scenarios" ||
-			pattern == prefix+"/config/revisions" || pattern == prefix+"/events"
+			pattern == prefix+"/config/revisions" || pattern == prefix+"/events" || pattern == prefix+"/test-runs"
 		if !paged || (r.Method != http.MethodGet && r.Method != http.MethodHead) {
 			fail(w, http.StatusBadRequest, "invalid_query", "this operation does not accept query parameters")
 			return
@@ -167,10 +167,13 @@ func (a *API) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 
 func usesBody(method, path string) bool {
 	if method == http.MethodPut {
-		return path == prefix+"/services/{id}" || path == prefix+"/scenarios/{id}"
+		return path == prefix+"/services/{id}" || path == prefix+"/scenarios/{id}" ||
+			path == prefix+"/test-suites/{id}" || path == prefix+"/test-suites/{id}/tests/{test}"
 	}
 	if method == http.MethodPost {
-		return path == prefix+"/services" || path == prefix+"/scenarios" || path == prefix+"/config/validate" || path == prefix+"/config/import" || path == browserSessionPath
+		return path == prefix+"/services" || path == prefix+"/scenarios" || path == prefix+"/config/validate" || path == prefix+"/config/import" || path == browserSessionPath ||
+			path == prefix+"/test-suites" || path == prefix+"/test-suites/{id}/tests" ||
+			path == prefix+"/test-definitions/validate" || path == prefix+"/test-definitions/import"
 	}
 	return false
 }

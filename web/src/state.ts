@@ -85,7 +85,7 @@ export function useTraffic(client: Client, reload: (signal?: AbortSignal) => Pro
       if (pending.length) {
         const batch = pending;
         pending = [];
-        setEntries(previous => [...previous, ...batch].slice(-capacity));
+        setEntries(previous => [...previous, ...batch.filter(entry => entry.kind !== "test_run_changed")].slice(-capacity));
         const latest = batch[batch.length - 1].sequence;
         setRetention(previous => advanceWindow(previous, latest));
       }
@@ -112,7 +112,7 @@ export function useTraffic(client: Client, reload: (signal?: AbortSignal) => Pro
       }
       if (signal.aborted) return;
       setRetention({ earliest: page.earliest, latest: page.latest, dropped: page.dropped, capacity: page.capacity });
-      setEntries(buffered);
+      setEntries(buffered.filter(entry => entry.kind !== "test_run_changed"));
       const first = buffered[0]?.sequence;
       if (first && first > start + 1) setGap({ earliest: first, first_missing: start + 1, last_missing: first - 1 });
       seen = after;

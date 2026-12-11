@@ -310,8 +310,232 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** @description Bounded SSE stream. See event-stream.md for framing and reconnection. */
+        /** @description Bounded SSE stream. See event-stream.md for framing and reconnection. Test run state changes are delivered as test_run_changed event frames. */
         get: operations["streamEvents"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/test-targets": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["listTestTargets"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/test-suites": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["listTestSuites"];
+        put?: never;
+        post: operations["createTestSuite"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/test-definitions/validate": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["validateTestDefinition"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/test-definitions/import": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["importTestDefinition"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/test-suites/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["getTestSuite"];
+        put: operations["replaceTestSuite"];
+        post?: never;
+        delete: operations["deleteTestSuite"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/test-suites/{id}/export": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["exportTestDefinition"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/test-suites/{id}/tests": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["listResilienceTests"];
+        put?: never;
+        post: operations["createResilienceTest"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/test-suites/{id}/tests/{test}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["getResilienceTest"];
+        put: operations["replaceResilienceTest"];
+        post?: never;
+        delete: operations["deleteResilienceTest"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/test-suites/{id}/run": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["startTestSuite"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/test-suites/{id}/tests/{test}/run": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["startResilienceTest"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/test-runs": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["listTestRuns"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/test-runs/{run}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["getTestRun"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/test-runs/{run}/cancel": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["cancelTestRun"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/test-runs/{run}/report": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["exportTestRunReport"];
         put?: never;
         post?: never;
         delete?: never;
@@ -467,6 +691,13 @@ export interface components {
             /** @constant */
             kind: "configuration_changed";
             change: components["schemas"]["ChangeEvent"];
+        } | {
+            sequence: number;
+            /** Format: date-time */
+            at: string;
+            /** @constant */
+            kind: "test_run_changed";
+            run: components["schemas"]["TestRunChange"];
         };
         EventPage: {
             items: components["schemas"]["Event"][];
@@ -507,6 +738,214 @@ export interface components {
             first_missing: number;
             last_missing: number;
             earliest: number;
+        };
+        TestAssertion: {
+            /** @constant */
+            type: "status_equals";
+            status: number;
+        } | {
+            /** @constant */
+            type: "status_in";
+            statuses: number[];
+        } | {
+            /** @constant */
+            type: "duration_below";
+            /** @description Go duration string. */
+            threshold: string;
+        } | {
+            /** @constant */
+            type: "header_equals";
+            header: string;
+            value: string;
+        } | {
+            /** @constant */
+            type: "json_exists";
+            pointer: string;
+        } | {
+            /** @constant */
+            type: "json_equals";
+            pointer: string;
+            /** @description One literal JSON scalar encoded as text. */
+            value_json: string;
+        } | {
+            /** @constant */
+            type: "recovered";
+            statuses: number[];
+        } | {
+            /** @constant */
+            type: "fault_injected";
+            service: string;
+            /** @enum {string} */
+            fault: "http_error" | "latency" | "rate_limit" | "response_replacement" | "malformed_json";
+        } | {
+            /** @constant */
+            type: "fault_within";
+            service: string;
+            /** @enum {string} */
+            fault: "http_error" | "latency" | "rate_limit" | "response_replacement" | "malformed_json";
+            /** @description Go duration string. */
+            threshold: string;
+        } | {
+            /** @constant */
+            type: "dependency_received";
+            service: string;
+        } | {
+            /** @constant */
+            type: "upstream_error";
+            service: string;
+        } | {
+            /** @constant */
+            type: "requests_min";
+            service: string;
+            count: number;
+        } | {
+            /** @constant */
+            type: "requests_max";
+            service: string;
+            count: number;
+        };
+        TestStep: {
+            /** @enum {string} */
+            kind: "baseline" | "request" | "verify";
+            /** @enum {string} */
+            method: "GET" | "HEAD" | "POST";
+            path: string;
+            /** @description Go duration string. */
+            timeout: string;
+            /** @description Go duration string. */
+            observe_for?: string;
+            assertions: components["schemas"]["TestAssertion"][];
+        } | {
+            /** @enum {string} */
+            kind: "activate" | "deactivate";
+        } | {
+            /** @constant */
+            kind: "wait";
+            /** @description Go duration string. */
+            duration: string;
+        };
+        ResilienceTest: {
+            id: string;
+            target: string;
+            scenario: string;
+            /** @description Go duration string. */
+            timeout: string;
+            steps: components["schemas"]["TestStep"][];
+        };
+        TestSuite: {
+            /** @constant */
+            version: 1;
+            id: string;
+            tests: components["schemas"]["ResilienceTest"][];
+        };
+        SuiteRecord: {
+            revision: number;
+            suite: components["schemas"]["TestSuite"];
+        };
+        /** @enum {string} */
+        TestRunState: "queued" | "running" | "passed" | "failed" | "cancelled" | "timed_out" | "execution_error" | "inconclusive";
+        TestRunReference: {
+            id: number;
+        };
+        TestRunChange: {
+            run_id: number;
+            suite: string;
+            /** @enum {string} */
+            state: "queued" | "running" | "passed" | "failed" | "cancelled" | "timed_out" | "execution_error" | "inconclusive";
+        };
+        TestProxyEvidence: {
+            request_id: number;
+            service: string;
+            /** @enum {string} */
+            fault?: "http_error" | "latency" | "rate_limit" | "response_replacement" | "malformed_json";
+            /** @description Go duration string. */
+            fault_after?: string;
+            /** @enum {unknown} */
+            outcome: "forwarded" | "injected" | "upstream_error" | "deadline_exceeded" | "cancelled" | "rejected" | "unrouted" | "overloaded" | "response_interrupted";
+            forwarded: boolean;
+            upstream_responded: boolean;
+            upstream_error: boolean;
+        };
+        TestEvidence: {
+            status?: number;
+            /** @description Go duration string. */
+            duration?: string;
+            correlated: number;
+            limitations: string[];
+            observations: components["schemas"]["TestProxyEvidence"][];
+        };
+        TestAssertionResult: {
+            index: number;
+            /** @enum {string} */
+            type: "status_equals" | "status_in" | "duration_below" | "header_equals" | "json_exists" | "json_equals" | "recovered" | "fault_injected" | "fault_within" | "dependency_received" | "upstream_error" | "requests_min" | "requests_max";
+            /** @enum {string} */
+            state: "passed" | "failed" | "inconclusive";
+            reason?: string;
+            observed_status?: number;
+            observed_count?: number;
+            /** @description Go duration string. */
+            observed_duration?: string;
+        };
+        TestStepResult: {
+            index: number;
+            /** @enum {string} */
+            kind: "baseline" | "activate" | "request" | "deactivate" | "wait" | "verify";
+            /** @enum {string} */
+            state: "queued" | "running" | "passed" | "failed" | "cancelled" | "timed_out" | "execution_error" | "inconclusive";
+            /** @description Go duration string. */
+            duration: string;
+            reason?: string;
+            evidence?: components["schemas"]["TestEvidence"];
+            assertions: components["schemas"]["TestAssertionResult"][];
+        };
+        TestCaseResult: {
+            definition: components["schemas"]["ResilienceTest"];
+            scenario_service: string;
+            scenario_digest: string;
+            /** @enum {string} */
+            state: "queued" | "running" | "passed" | "failed" | "cancelled" | "timed_out" | "execution_error" | "inconclusive";
+            /** Format: date-time */
+            started_at?: string;
+            /** Format: date-time */
+            completed_at?: string;
+            /** @description Go duration string. */
+            duration?: string;
+            steps: components["schemas"]["TestStepResult"][];
+        };
+        TestRunSummary: {
+            id: number;
+            suite: string;
+            definition_revision: number;
+            /** @enum {string} */
+            state: "queued" | "running" | "passed" | "failed" | "cancelled" | "timed_out" | "execution_error" | "inconclusive";
+            /** Format: date-time */
+            queued_at: string;
+            /** Format: date-time */
+            completed_at?: string;
+            /** @description Go duration string. */
+            duration?: string;
+            /** @enum {string} */
+            cleanup: "pending" | "released" | "released_on_restart";
+        };
+        TestRun: {
+            id: number;
+            suite: string;
+            definition_revision: number;
+            /** @enum {string} */
+            state: "queued" | "running" | "passed" | "failed" | "cancelled" | "timed_out" | "execution_error" | "inconclusive";
+            /** Format: date-time */
+            queued_at: string;
+            /** Format: date-time */
+            completed_at?: string;
+            /** @description Go duration string. */
+            duration?: string;
+            /** @enum {string} */
+            cleanup: "pending" | "released" | "released_on_restart" | "recovery_required";
+            catalog_revision: number;
+            /** Format: date-time */
+            started_at?: string;
+            reason?: string;
+            tests: components["schemas"]["TestCaseResult"][];
         };
     };
     responses: {
@@ -619,6 +1058,61 @@ export interface components {
                 "application/json": components["schemas"]["Error"];
             };
         };
+        /** @description Test suite or execution state conflicts, or the admission or storage allocation is full. */
+        TestError409: {
+            headers: {
+                [name: string]: unknown;
+            };
+            content: {
+                "application/json": components["schemas"]["Error"];
+            };
+        };
+        /** @description The suite revision in If-Match is stale. */
+        TestError412: {
+            headers: {
+                ETag: components["headers"]["SuiteETag"];
+                [name: string]: unknown;
+            };
+            content: {
+                "application/json": components["schemas"]["Error"];
+            };
+        };
+        /** @description The test document exceeds the 32 KiB request body limit. */
+        TestError413: {
+            headers: {
+                [name: string]: unknown;
+            };
+            content: {
+                "application/json": components["schemas"]["Error"];
+            };
+        };
+        /** @description The portable definition, target or scenario reference is invalid. */
+        TestError422: {
+            headers: {
+                [name: string]: unknown;
+            };
+            content: {
+                "application/json": components["schemas"]["Error"];
+            };
+        };
+        /** @description A strong suite If-Match header is required. */
+        TestError428: {
+            headers: {
+                [name: string]: unknown;
+            };
+            content: {
+                "application/json": components["schemas"]["Error"];
+            };
+        };
+        /** @description Management service or resilience storage is unavailable or execution is disabled. */
+        TestError503: {
+            headers: {
+                [name: string]: unknown;
+            };
+            content: {
+                "application/json": components["schemas"]["Error"];
+            };
+        };
     };
     parameters: {
         Id: string;
@@ -648,6 +1142,8 @@ export interface components {
         "WWW-Authenticate": string;
         /** @description Attachment filename for portable YAML. */
         "Content-Disposition": string;
+        /** @description Strong revision tag for this suite and its tests. */
+        SuiteETag: string;
     };
     pathItems: never;
 }
@@ -1512,6 +2008,688 @@ export interface operations {
             401: components["responses"]["Error401"];
             403: components["responses"]["Error403"];
             503: components["responses"]["Error503"];
+        };
+    };
+    listTestTargets: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful operation. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        data: string[];
+                    };
+                };
+            };
+            400: components["responses"]["Error400"];
+            401: components["responses"]["Error401"];
+            403: components["responses"]["Error403"];
+            503: components["responses"]["TestError503"];
+        };
+    };
+    listTestSuites: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful operation. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        data: components["schemas"]["SuiteRecord"][];
+                    };
+                };
+            };
+            400: components["responses"]["Error400"];
+            401: components["responses"]["Error401"];
+            403: components["responses"]["Error403"];
+            503: components["responses"]["TestError503"];
+        };
+    };
+    createTestSuite: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["TestSuite"];
+            };
+        };
+        responses: {
+            /** @description Successful operation. */
+            201: {
+                headers: {
+                    ETag: components["headers"]["SuiteETag"];
+                    Location?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        data: components["schemas"]["SuiteRecord"];
+                    };
+                };
+            };
+            400: components["responses"]["Error400"];
+            401: components["responses"]["Error401"];
+            403: components["responses"]["Error403"];
+            409: components["responses"]["TestError409"];
+            413: components["responses"]["TestError413"];
+            415: components["responses"]["Error415"];
+            422: components["responses"]["TestError422"];
+            503: components["responses"]["TestError503"];
+        };
+    };
+    validateTestDefinition: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/yaml": string;
+            };
+        };
+        responses: {
+            /** @description Successful operation. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        data: {
+                            /** @constant */
+                            valid: true;
+                        };
+                    };
+                };
+            };
+            400: components["responses"]["Error400"];
+            401: components["responses"]["Error401"];
+            403: components["responses"]["Error403"];
+            413: components["responses"]["TestError413"];
+            415: components["responses"]["Error415"];
+            422: components["responses"]["TestError422"];
+            503: components["responses"]["TestError503"];
+        };
+    };
+    importTestDefinition: {
+        parameters: {
+            query?: never;
+            header?: {
+                "If-Match"?: string;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/yaml": string;
+            };
+        };
+        responses: {
+            /** @description Successful operation. */
+            200: {
+                headers: {
+                    ETag: components["headers"]["SuiteETag"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        data: components["schemas"]["SuiteRecord"];
+                    };
+                };
+            };
+            /** @description Successful operation. */
+            201: {
+                headers: {
+                    ETag: components["headers"]["SuiteETag"];
+                    Location?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        data: components["schemas"]["SuiteRecord"];
+                    };
+                };
+            };
+            400: components["responses"]["Error400"];
+            401: components["responses"]["Error401"];
+            403: components["responses"]["Error403"];
+            404: components["responses"]["Error404"];
+            409: components["responses"]["TestError409"];
+            412: components["responses"]["TestError412"];
+            413: components["responses"]["TestError413"];
+            415: components["responses"]["Error415"];
+            422: components["responses"]["TestError422"];
+            428: components["responses"]["TestError428"];
+            503: components["responses"]["TestError503"];
+        };
+    };
+    getTestSuite: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful operation. */
+            200: {
+                headers: {
+                    ETag: components["headers"]["SuiteETag"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        data: components["schemas"]["SuiteRecord"];
+                    };
+                };
+            };
+            400: components["responses"]["Error400"];
+            401: components["responses"]["Error401"];
+            403: components["responses"]["Error403"];
+            404: components["responses"]["Error404"];
+            503: components["responses"]["TestError503"];
+        };
+    };
+    replaceTestSuite: {
+        parameters: {
+            query?: never;
+            header: {
+                "If-Match": string;
+            };
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["TestSuite"];
+            };
+        };
+        responses: {
+            /** @description Successful operation. */
+            200: {
+                headers: {
+                    ETag: components["headers"]["SuiteETag"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        data: components["schemas"]["SuiteRecord"];
+                    };
+                };
+            };
+            400: components["responses"]["Error400"];
+            401: components["responses"]["Error401"];
+            403: components["responses"]["Error403"];
+            404: components["responses"]["Error404"];
+            409: components["responses"]["TestError409"];
+            412: components["responses"]["TestError412"];
+            413: components["responses"]["TestError413"];
+            415: components["responses"]["Error415"];
+            422: components["responses"]["TestError422"];
+            428: components["responses"]["TestError428"];
+            503: components["responses"]["TestError503"];
+        };
+    };
+    deleteTestSuite: {
+        parameters: {
+            query?: never;
+            header: {
+                "If-Match": string;
+            };
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful operation. */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            400: components["responses"]["Error400"];
+            401: components["responses"]["Error401"];
+            403: components["responses"]["Error403"];
+            404: components["responses"]["Error404"];
+            412: components["responses"]["TestError412"];
+            428: components["responses"]["TestError428"];
+            503: components["responses"]["TestError503"];
+        };
+    };
+    exportTestDefinition: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful operation. */
+            200: {
+                headers: {
+                    ETag: components["headers"]["SuiteETag"];
+                    "Content-Disposition"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/yaml": string;
+                };
+            };
+            400: components["responses"]["Error400"];
+            401: components["responses"]["Error401"];
+            403: components["responses"]["Error403"];
+            404: components["responses"]["Error404"];
+            503: components["responses"]["TestError503"];
+        };
+    };
+    listResilienceTests: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful operation. */
+            200: {
+                headers: {
+                    ETag: components["headers"]["SuiteETag"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        data: components["schemas"]["ResilienceTest"][];
+                    };
+                };
+            };
+            400: components["responses"]["Error400"];
+            401: components["responses"]["Error401"];
+            403: components["responses"]["Error403"];
+            404: components["responses"]["Error404"];
+            503: components["responses"]["TestError503"];
+        };
+    };
+    createResilienceTest: {
+        parameters: {
+            query?: never;
+            header: {
+                "If-Match": string;
+            };
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ResilienceTest"];
+            };
+        };
+        responses: {
+            /** @description Successful operation. */
+            200: {
+                headers: {
+                    ETag: components["headers"]["SuiteETag"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        data: components["schemas"]["SuiteRecord"];
+                    };
+                };
+            };
+            400: components["responses"]["Error400"];
+            401: components["responses"]["Error401"];
+            403: components["responses"]["Error403"];
+            404: components["responses"]["Error404"];
+            409: components["responses"]["TestError409"];
+            412: components["responses"]["TestError412"];
+            413: components["responses"]["TestError413"];
+            415: components["responses"]["Error415"];
+            422: components["responses"]["TestError422"];
+            428: components["responses"]["TestError428"];
+            503: components["responses"]["TestError503"];
+        };
+    };
+    getResilienceTest: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+                test: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful operation. */
+            200: {
+                headers: {
+                    ETag: components["headers"]["SuiteETag"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        data: components["schemas"]["ResilienceTest"];
+                    };
+                };
+            };
+            400: components["responses"]["Error400"];
+            401: components["responses"]["Error401"];
+            403: components["responses"]["Error403"];
+            404: components["responses"]["Error404"];
+            503: components["responses"]["TestError503"];
+        };
+    };
+    replaceResilienceTest: {
+        parameters: {
+            query?: never;
+            header: {
+                "If-Match": string;
+            };
+            path: {
+                id: string;
+                test: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ResilienceTest"];
+            };
+        };
+        responses: {
+            /** @description Successful operation. */
+            200: {
+                headers: {
+                    ETag: components["headers"]["SuiteETag"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        data: components["schemas"]["SuiteRecord"];
+                    };
+                };
+            };
+            400: components["responses"]["Error400"];
+            401: components["responses"]["Error401"];
+            403: components["responses"]["Error403"];
+            404: components["responses"]["Error404"];
+            409: components["responses"]["TestError409"];
+            412: components["responses"]["TestError412"];
+            413: components["responses"]["TestError413"];
+            415: components["responses"]["Error415"];
+            422: components["responses"]["TestError422"];
+            428: components["responses"]["TestError428"];
+            503: components["responses"]["TestError503"];
+        };
+    };
+    deleteResilienceTest: {
+        parameters: {
+            query?: never;
+            header: {
+                "If-Match": string;
+            };
+            path: {
+                id: string;
+                test: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful operation. */
+            200: {
+                headers: {
+                    ETag: components["headers"]["SuiteETag"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        data: components["schemas"]["SuiteRecord"];
+                    };
+                };
+            };
+            400: components["responses"]["Error400"];
+            401: components["responses"]["Error401"];
+            403: components["responses"]["Error403"];
+            404: components["responses"]["Error404"];
+            412: components["responses"]["TestError412"];
+            422: components["responses"]["TestError422"];
+            428: components["responses"]["TestError428"];
+            503: components["responses"]["TestError503"];
+        };
+    };
+    startTestSuite: {
+        parameters: {
+            query?: never;
+            header: {
+                "If-Match": string;
+            };
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful operation. */
+            202: {
+                headers: {
+                    Location?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        data: components["schemas"]["TestRunReference"];
+                    };
+                };
+            };
+            400: components["responses"]["Error400"];
+            401: components["responses"]["Error401"];
+            403: components["responses"]["Error403"];
+            404: components["responses"]["Error404"];
+            409: components["responses"]["TestError409"];
+            412: components["responses"]["TestError412"];
+            422: components["responses"]["TestError422"];
+            428: components["responses"]["TestError428"];
+            503: components["responses"]["TestError503"];
+        };
+    };
+    startResilienceTest: {
+        parameters: {
+            query?: never;
+            header: {
+                "If-Match": string;
+            };
+            path: {
+                id: string;
+                test: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful operation. */
+            202: {
+                headers: {
+                    Location?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        data: components["schemas"]["TestRunReference"];
+                    };
+                };
+            };
+            400: components["responses"]["Error400"];
+            401: components["responses"]["Error401"];
+            403: components["responses"]["Error403"];
+            404: components["responses"]["Error404"];
+            409: components["responses"]["TestError409"];
+            412: components["responses"]["TestError412"];
+            422: components["responses"]["TestError422"];
+            428: components["responses"]["TestError428"];
+            503: components["responses"]["TestError503"];
+        };
+    };
+    listTestRuns: {
+        parameters: {
+            query?: {
+                limit?: components["parameters"]["Limit"];
+                before?: components["parameters"]["Before"];
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful operation. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        data: {
+                            items: components["schemas"]["TestRunSummary"][];
+                            next_before?: number;
+                        };
+                    };
+                };
+            };
+            400: components["responses"]["Error400"];
+            401: components["responses"]["Error401"];
+            403: components["responses"]["Error403"];
+            503: components["responses"]["TestError503"];
+        };
+    };
+    getTestRun: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                run: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful operation. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        data: components["schemas"]["TestRun"];
+                    };
+                };
+            };
+            400: components["responses"]["Error400"];
+            401: components["responses"]["Error401"];
+            403: components["responses"]["Error403"];
+            404: components["responses"]["Error404"];
+            503: components["responses"]["TestError503"];
+        };
+    };
+    cancelTestRun: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                run: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful operation. */
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        data: components["schemas"]["TestRunReference"];
+                    };
+                };
+            };
+            400: components["responses"]["Error400"];
+            401: components["responses"]["Error401"];
+            403: components["responses"]["Error403"];
+            404: components["responses"]["Error404"];
+            409: components["responses"]["TestError409"];
+            503: components["responses"]["TestError503"];
+        };
+    };
+    exportTestRunReport: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                run: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful operation. */
+            200: {
+                headers: {
+                    "Content-Disposition"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TestRun"];
+                };
+            };
+            400: components["responses"]["Error400"];
+            401: components["responses"]["Error401"];
+            403: components["responses"]["Error403"];
+            404: components["responses"]["Error404"];
+            409: components["responses"]["TestError409"];
+            503: components["responses"]["TestError503"];
         };
     };
 }

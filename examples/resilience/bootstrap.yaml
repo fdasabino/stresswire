@@ -1,0 +1,15 @@
+server:
+  listen: "127.0.0.1:8080"
+services:
+  - name: bank
+    route: /bank
+    upstream: http://127.0.0.1:8092
+    timeout: 500ms
+scenarios:
+  - name: banking-outage
+    service: bank
+    enabled: false
+    seed: 42
+    rules:
+      - match: {method: GET, path: /balance}
+        fault: {type: http_error, status: 503, probability: 1}

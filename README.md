@@ -19,6 +19,8 @@ make build
 
 Open [the local console](http://127.0.0.1:8082/app/) in managed mode. Follow the [browser walkthrough](docs/browser-integration.md) to issue a one-time operator code. The console manages services and scenarios, shows live request details, and supports revision review and YAML transfer. Node is only needed to change or verify the frontend.
 
+In managed mode, the [resilience runner](docs/resilience-testing.md) can execute portable test suites against allowlisted applications. It evaluates explicitly declared application and dependency assertions, then persists a bounded run report. Follow the [synthetic example](examples/resilience/README.md) to compare a successful fallback and recovery test with a deliberately failing expectation.
+
 Use `make verify` for local checks, `make smoke-managed` for the managed example, and `make workload` for the asserted 10,000-request exercises. See the [verification guide](docs/verification.md) and [Checkpoint C2 report](docs/checkpoint-c2-report.md).
 
 - [Configuration](docs/configuration.md) and [ownership](docs/configuration-lifecycle.md)

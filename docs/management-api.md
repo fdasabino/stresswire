@@ -27,6 +27,8 @@ The normative route inventory and representative field schemas are in [OpenAPI 3
 
 JSON successes use `{"data": ...}`. Errors use `{"error":{"code":"...","message":"..."}}`. Standard HTTP parsing can reject malformed requests before the API can encode an error. Successful catalog creates send a relative `Location` and the new ETag. Configuration and resource reads send the catalog ETag. Management responses use `Cache-Control: no-store`. HEAD is supported for ordinary GET operations. The event stream requires GET.
 
+The [resilience API](resilience-testing.md#api) adds startup target discovery, portable suites, test cases and reportable runs. Its suite ETags are independent of configuration revisions.
+
 ## Identifiers and writes
 
 Service and scenario names are stable identifiers within their resource type. They match `[a-z][a-z0-9_-]{0,62}`. PUT is a full replacement and its body name must match the path. Explicitly omit optional properties to use their defaults. Creation and replacement accept the scenario's `enabled` flag. The activation endpoints change only that flag. A service can have one enabled scenario at a time. Delete scenario references before deleting their service. A catalog import can remove both in one revision.

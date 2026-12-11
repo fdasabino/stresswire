@@ -26,7 +26,7 @@ export async function readStream(response: Response, receive: (frame: Frame) => 
           case "ready": case "reset": case "gap":
             receive({ kind: event, data: payload, id });
             break;
-          case "request_completed": case "configuration_changed":
+          case "request_completed": case "configuration_changed": case "test_run_changed":
             if (payload.kind === event) receive({ kind: "entry", data: payload, id });
             break;
         }

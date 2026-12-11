@@ -30,6 +30,9 @@ test("decodes split frames, heartbeats, and bounded replay markers in order", as
     frame("request_completed", 5, {
       kind: "request_completed", sequence: 5, request: { fault: "latency", upstream_error: true },
     }),
+    frame("test_run_changed", 6, {
+      kind: "test_run_changed", sequence: 6, run: { run_id: 17, suite: "example", state: "inconclusive" },
+    }),
   ].join("");
   const raw = new TextEncoder().encode(stream);
   const chunks = new ReadableStream({
@@ -41,10 +44,11 @@ test("decodes split frames, heartbeats, and bounded replay markers in order", as
   const received = [];
   await readStream(new Response(chunks, { headers: { "Content-Type": "text/event-stream" } }), value => received.push(value));
   assert.deepEqual(received.map(value => [value.kind, value.id]), [
-    ["reset", cursor(1)], ["ready", cursor(1)], ["gap", cursor(3)], ["entry", cursor(4)], ["entry", cursor(5)],
+    ["reset", cursor(1)], ["ready", cursor(1)], ["gap", cursor(3)], ["entry", cursor(4)], ["entry", cursor(5)], ["entry", cursor(6)],
   ]);
   assert.equal(received[3].data.change.resource, "démo");
   assert.deepEqual(received[4].data.request, { fault: "latency", upstream_error: true });
+  assert.equal(received[5].data.run.state, "inconclusive");
 });
 
 test("rejects oversized frames and never dispatches an incomplete last frame", async () => {

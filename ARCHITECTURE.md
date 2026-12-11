@@ -76,3 +76,22 @@ The same event ring supports HTTP polling and authenticated SSE. Each stream has
 ## Proposed architecture
 
 The React application uses TypeScript definitions generated from OpenAPI and is built with Vite and Tailwind CSS. Its browser tab loads a configuration catalog, polls process counters, and keeps up to 1,024 redacted SSE entries in memory. The app shell uses no-store caching, and hashed assets use immutable caching. Ordinary Go builds embed the reviewed build output already in the repository. See the [design handoff](docs/design-handoff/screen-inventory.md) and [asset delivery ADR](docs/adr/0005-embedded-console.md). Telemetry fields can map to OpenTelemetry HTTP attributes and counters when instrumentation is needed. Export will require explicit configuration.
+
+
+## Checkpoint D
+
+The resilience runner owns execution and typed assertion evaluation. Managed startup supplies a fixed application target allowlist. The management package accepts authorized suite edits and run admissions. Storage persists revisioned definitions and bounded redacted run reports. The console retains its Checkpoint C screens pending a separate design review.
+
+```mermaid
+flowchart LR
+    API[Management API] --> RUN[Resilience runner]
+    API --> DB[(SQLite)]
+    RUN --> DB
+    RUN --> AUT[Application under test]
+    AUT --> PROXY[Proxy]
+    PROXY --> DEP[Configured dependency]
+    PROXY --> OBS[Bounded step observations]
+    OBS --> RUN
+```
+
+The runner captures a catalog revision and compiles private test snapshots. A short-lived context credential establishes attribution and selects a private snapshot on proxy calls. The proxy consumes the credential and captures allowlisted completion facts. The main catalog remains owned by the control plane. The runner evaluates application and dependency evidence independently and publishes redacted lifecycle hints to the public event ring. [ADR 0006](docs/adr/0006-isolated-resilience-runs.md)

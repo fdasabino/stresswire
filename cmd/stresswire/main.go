@@ -34,6 +34,7 @@ func run(ctx context.Context, args []string, output io.Writer) error {
 	flags.StringVar(&managed.database, "db", "", "SQLite path, enabling managed mode")
 	flags.StringVar(&managed.listen, "management-listen", "127.0.0.1:8082", "numeric loopback management address")
 	flags.StringVar(&managed.tokenFile, "token-file", "", "management token path (default: management.token beside the database)")
+	flags.StringVar(&managed.testTargets, "test-targets", "", "startup YAML allowlist of applications under test")
 	flags.BoolVar(&managed.requestLogs, "managed-request-logs", false, "log each managed-mode proxy request")
 	if err := flags.Parse(args); err != nil {
 		if errors.Is(err, flag.ErrHelp) {
@@ -46,7 +47,7 @@ func run(ctx context.Context, args []string, output io.Writer) error {
 	}
 	var managementFlags bool
 	flags.Visit(func(f *flag.Flag) {
-		if f.Name == "management-listen" || f.Name == "token-file" || f.Name == "managed-request-logs" {
+		if f.Name == "management-listen" || f.Name == "token-file" || f.Name == "managed-request-logs" || f.Name == "test-targets" {
 			managementFlags = true
 		}
 	})

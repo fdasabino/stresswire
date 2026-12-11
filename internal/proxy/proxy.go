@@ -32,6 +32,7 @@ type Snapshot struct {
 
 type Handler struct {
 	snapshot  atomic.Pointer[Snapshot]
+	scope     atomic.Pointer[Scope]
 	transport *http.Transport
 	slots     chan struct{}
 	recorder  *telemetry.Recorder
@@ -101,6 +102,15 @@ func (s *Snapshot) resolve(path string) (*route, string) {
 
 func (h *Handler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	snapshot := h.snapshot.Load()
+	var observation *Scope
+	var faultAt time.Time
+	values := r.Header.Values(ContextHeader)
+	if len(values) != 0 {
+		if scope := h.scope.Load(); scope != nil && scope.begin(values) {
+			observation = scope
+			snapshot = scope.snapshot
+		}
+	}
 	state := requestState{event: telemetry.Event{
 		Revision: snapshot.revision,
 		ID:       h.recorder.Start(),
@@ -111,8 +121,16 @@ func (h *Handler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	response := &statusWriter{ResponseWriter: w}
 	defer func() {
 		state.finish(response, r.Context())
+		if observation != nil {
+			observation.complete(Observation{Request: state.event, FaultAt: faultAt, UpstreamResponded: state.upstreamStatus != 0})
+		}
 		h.recorder.Record(state.event)
 	}()
+	if len(values) != 0 && observation == nil {
+		state.event.Outcome = telemetry.Rejected
+		http.Error(response, "Invalid test context", http.StatusForbidden)
+		return
+	}
 
 	if !security.ValidRequestTarget(r) {
 		state.event.Outcome = telemetry.Rejected
@@ -139,6 +157,10 @@ func (h *Handler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 
 	ctx, cancel := context.WithTimeout(r.Context(), current.service.Timeout)
 	defer cancel()
+	if observation != nil {
+		stop := context.AfterFunc(observation.ctx, cancel)
+		defer stop()
+	}
 	state.ctx = ctx
 	if ctx.Err() != nil {
 		return
@@ -147,6 +169,9 @@ func (h *Handler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		state.event.Scenario = scenario.Name
 		if fault, inject := scenario.Select(r.Method, path); inject {
 			state.event.Fault = fault.Type
+			if observation != nil {
+				faultAt = time.Now()
+			}
 			if fault.Type != faults.Latency {
 				state.event.Outcome = telemetry.Injected
 				if err := fault.WriteResponse(response, r.Method); err != nil {
@@ -211,6 +236,7 @@ func reverseProxy(service config.Service, transport *http.Transport) *httputil.R
 		Rewrite: func(r *httputil.ProxyRequest) {
 			r.SetURL(&service.Upstream)
 			r.Out.URL.RawQuery = r.In.URL.RawQuery
+			r.Out.Header.Del(ContextHeader)
 			for header := range r.Out.Header {
 				if strings.HasPrefix(strings.ToLower(header), "x-forwarded-") || strings.EqualFold(header, "X-Real-IP") {
 					delete(r.Out.Header, header)

@@ -24,7 +24,7 @@ jobs:
       - run: go mod verify
       - run: go mod tidy -diff
       - run: make verify
-      - run: CGO_ENABLED=0 make smoke-managed
+      - run: CGO_ENABLED=0 make smoke-managed smoke-resilience
       - run: make vuln
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:

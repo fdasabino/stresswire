@@ -43,8 +43,8 @@ func TestMigrateCommitAndRecover(t *testing.T) {
 		"PRAGMA locking_mode":                    "exclusive",
 		"PRAGMA busy_timeout":                    "1000",
 		"PRAGMA synchronous":                     "2",
-		"PRAGMA max_page_count":                  "4096",
-		"SELECT count(*) FROM schema_migrations": "1",
+		"PRAGMA max_page_count":                  "12288",
+		"SELECT count(*) FROM schema_migrations": "2",
 	} {
 		var got string
 		if err := store.db.QueryRowContext(t.Context(), sql).Scan(&got); err != nil || got != want {
@@ -161,7 +161,7 @@ func TestRejectForeignDatabaseAndFutureSchema(t *testing.T) {
 	}
 	path = filepath.Join(privateDir(t), "future.db")
 	store := openTestStore(t, path)
-	if _, err := store.db.Exec("PRAGMA user_version=2"); err != nil {
+	if _, err := store.db.Exec("PRAGMA user_version=3"); err != nil {
 		t.Fatal(err)
 	}
 	if err := store.Close(); err != nil {
