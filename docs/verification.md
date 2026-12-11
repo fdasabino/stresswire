@@ -1,0 +1,58 @@
+# Engineering verification
+
+## Required checks
+
+Run commands from the repository root with Go 1.27.5 or later, Make, and a C compiler for `-race`. Integration tests and network benchmarks need loopback sockets. The Go module cache must be populated before running offline. Vulnerability scanning uses the public Go vulnerability database.
+
+| Command | Evidence |
+| --- | --- |
+| `make fmt-check` | Fails if a Go file needs formatting. |
+| `make lint` | Formatting and `go vet` across the workspace. |
+| `make test-unit` | Package tests and the normal seed corpus for fuzz targets. |
+| `make test-integration` | Synthetic loopback proxy and lifecycle assertions, including the 10,000-request workload. |
+| `make test-race` | Unit and network tests with the race detector. |
+| `make fuzz` | Bounded independent fuzz runs for YAML input and HTTP targets. Defaults to 5s per target with two workers. Override with `FUZZ_TIME=30s FUZZ_PARALLEL=2`. |
+| `make workload` | Fresh run of the asserted workload, with response and counter totals, throughput, and latency percentiles. |
+| `make benchmark` | Three samples per baseline with allocation metrics. Override `BENCH_COUNT` or `BENCH_TIME` for repeated comparisons. |
+| `make vuln` | Pinned govulncheck source analysis. Uses `go run` without installing a binary on PATH. |
+| `make verify` | Formatting, vet, tests, race detector, fuzz smoke tests, and an executable build. |
+
+Run `make vuln` and `make benchmark` separately for checkpoint reviews. Keep their unfiltered output and record the Go version, OS, CPU, fixture, concurrency and operator-selected benchmark flags. Report blocked commands separately from failures and hosted CI runs.
+
+## Go guidance and third-party review
+
+No Go-specific installed Agent Skill was found in the inspected Codex and user skill directories. The installed Finton API and bug reproduction skills apply to that project’s entry points. Stresswire uses official Go guidance for [idiomatic Go and errors](https://go.dev/doc/effective_go), [context propagation](https://pkg.go.dev/context), [race detection](https://go.dev/doc/articles/race_detector), [defensive coding](https://go.dev/doc/security/best-practices), [testing and benchmarking](https://pkg.go.dev/testing), [fuzzing](https://go.dev/doc/security/fuzz/), and [structured logging](https://pkg.go.dev/log/slog).
+
+The project skills use the [Agent Skills specification](https://agentskills.io/specification). Review the invoked third-party instructions and script paths for external data transfer, package installs, credentials, hooks, and Git mutations. The skill-creator validator only reads and parses frontmatter and scans for placeholders. Mainline’s installed skill suggests a shell-piped installer and supports hooks, note rewrites and publication. The local preflight completed with `NOT_IN_GIT_REPO`. Graphify’s bundled Codex skill can install packages, use semantic providers, and configure hooks or watchers. RTK can rewrite commands through hooks or run pipelines that invoke models. Use the local workflows described below.
+
+## Tool inventory and installation
+
+| Tool | Status at Checkpoint A setup | Use |
+| --- | --- | --- |
+| Go | Present, 1.27.5 on darwin/arm64 | Required compiler and verification tooling. |
+| gopls | Missing from PATH | Optional editor diagnostics. |
+| golangci-lint | Missing from PATH | Optional additional local linting. |
+| govulncheck | Missing from PATH | `make vuln` uses the pinned Go module entry point. |
+| Staticcheck | Missing from PATH | Optional standalone static analysis. |
+| Delve (`dlv`) | Missing from PATH | Optional debugger. |
+| Graphify (`graphify`) | Present, 0.9.64 | Optional local code graph. |
+| Mainline (`mainline`) | Present, v0.5.1 | Read-only preflight requires a Git checkout. |
+| RTK (`rtk`) | Present, 1.3.0 | Optional exploratory output filtering. |
+
+Install only the missing tools you need. Go-installed binaries land in `go env GOBIN` or, by default, the `bin` directory under `go env GOPATH`.
+
+```sh
+go install golang.org/x/tools/gopls@v0.24.0
+brew install golangci-lint
+go install golang.org/x/vuln/cmd/govulncheck@v1.10.0
+go install honnef.co/go/tools/cmd/staticcheck@v0.8.2
+go install github.com/go-delve/delve/cmd/dlv@v1.27.2
+```
+
+See the maintainers’ installation and compatibility notes for [gopls](https://go.dev/gopls/), [golangci-lint](https://golangci-lint.run/docs/welcome/install/local/), [govulncheck](https://go.dev/doc/security/vuln/), [Staticcheck](https://github.com/dominikh/go-tools/releases/tag/2026.2.2), and [Delve](https://github.com/go-delve/delve/releases/tag/v1.27.2).
+
+### Optional developer workflows
+
+- **Graphify** can map dependencies and call paths. The local AST-only extraction completed successfully in a temporary directory. From the repository root, use `graphify extract . --code-only --out "$(mktemp -d)"` and inspect results against source. Keep graph output local and out of Git. Avoid semantic extraction, global merge, and network integrations for this project. [Graphify documentation](https://github.com/Graphify-Labs/graphify)
+- **Mainline** can check for overlapping work in a configured Git checkout. Start with `mainline preflight --json` and inspect only the reported overlap. This workspace has no Git metadata. Establish repository and Mainline setup with the project owner before initialising hooks or recording and publishing intents. [Mainline documentation](https://github.com/mainline-org/mainline)
+- **RTK** can compact exploratory reads such as `rtk rg -n 'ReverseProxy' internal`. Run verification directly through Make and retain its output. Hook and pipeline installation is outside the verification workflow. [RTK documentation](https://github.com/rtk-ai/rtk)

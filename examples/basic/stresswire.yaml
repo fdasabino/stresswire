@@ -1,0 +1,26 @@
+server:
+  listen: "127.0.0.1:8080"
+
+logging:
+  level: info
+
+services:
+  - name: banking-api
+    route: /banking
+    upstream: "http://127.0.0.1:8081"
+    timeout: 2s
+
+scenarios:
+  - name: banking-provider-outage
+    enabled: true
+    service: banking-api
+    seed: 42
+    rules:
+      - match: {method: GET, path: /injected-outage}
+        fault: {type: http_error, status: 503}
+      - match: {method: GET, path: /injected-limit}
+        fault: {type: rate_limit, retry_after: 7}
+      - match: {method: GET, path: /injected-json}
+        fault: {type: malformed_json}
+      - match: {method: GET, path: /injected-replacement}
+        fault: {type: response_replacement, status: 202, content_type: application/json, body: '{"accepted":true}'}

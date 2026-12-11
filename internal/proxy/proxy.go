@@ -1,0 +1,225 @@
+package proxy
+
+import (
+	"context"
+	"errors"
+	"io"
+	"log"
+	"net"
+	"net/http"
+	"net/http/httputil"
+	"sort"
+	"strings"
+	"time"
+
+	"github.com/stresswire/stresswire/internal/config"
+	"github.com/stresswire/stresswire/internal/faults"
+	"github.com/stresswire/stresswire/internal/security"
+	"github.com/stresswire/stresswire/internal/telemetry"
+)
+
+type route struct {
+	service config.Service
+	proxy   *httputil.ReverseProxy
+}
+
+type Handler struct {
+	routes    []route
+	transport *http.Transport
+	slots     chan struct{}
+	recorder  *telemetry.Recorder
+}
+
+func New(cfg config.Config, recorder *telemetry.Recorder) *Handler {
+	transport := &http.Transport{
+		DialContext: (&net.Dialer{
+			Timeout:   10 * time.Second,
+			KeepAlive: 30 * time.Second,
+		}).DialContext,
+		ForceAttemptHTTP2:      true,
+		DisableCompression:     true,
+		MaxIdleConns:           128,
+		MaxIdleConnsPerHost:    16,
+		MaxConnsPerHost:        64,
+		IdleConnTimeout:        90 * time.Second,
+		TLSHandshakeTimeout:    10 * time.Second,
+		ExpectContinueTimeout:  time.Second,
+		MaxResponseHeaderBytes: 64 << 10,
+	}
+	h := &Handler{
+		transport: transport,
+		slots:     make(chan struct{}, cfg.Server.MaxConcurrentRequests),
+		recorder:  recorder,
+	}
+	for _, service := range cfg.Services {
+		h.routes = append(h.routes, route{service, reverseProxy(service, transport)})
+	}
+	sort.Slice(h.routes, func(i, j int) bool {
+		return len(h.routes[i].service.Route) > len(h.routes[j].service.Route)
+	})
+	return h
+}
+
+func (h *Handler) CloseIdleConnections() {
+	h.transport.CloseIdleConnections()
+}
+
+func (h *Handler) resolve(path string) (*route, string) {
+	for i := range h.routes {
+		current := &h.routes[i]
+		prefix := current.service.Route
+		if prefix == "/" {
+			return current, path
+		}
+		if path == prefix {
+			return current, "/"
+		}
+		if strings.HasPrefix(path, prefix) && path[len(prefix)] == '/' {
+			return current, path[len(prefix):]
+		}
+	}
+	return nil, ""
+}
+
+func (h *Handler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
+	state := requestState{event: telemetry.Event{
+		ID:      h.recorder.Start(),
+		Started: time.Now(),
+		Method:  telemetry.SafeMethod(r.Method),
+		Path:    telemetry.SafePath(""),
+	}}
+	response := &statusWriter{ResponseWriter: w}
+	defer func() {
+		state.finish(response, r.Context())
+		h.recorder.Record(state.event)
+	}()
+
+	if !security.ValidRequestTarget(r) {
+		state.event.Outcome = telemetry.Rejected
+		http.Error(response, "Unsupported request target", http.StatusBadRequest)
+		return
+	}
+	current, path := h.resolve(r.URL.Path)
+	if current == nil {
+		state.event.Outcome = telemetry.Unrouted
+		http.NotFound(response, r)
+		return
+	}
+	state.event.Service = current.service.Name
+	state.event.Path = telemetry.SafePath(current.service.Route)
+
+	select {
+	case h.slots <- struct{}{}:
+		defer func() { <-h.slots }()
+	default:
+		state.event.Outcome = telemetry.Overloaded
+		http.Error(response, "Proxy concurrency limit reached", http.StatusServiceUnavailable)
+		return
+	}
+
+	ctx, cancel := context.WithTimeout(r.Context(), current.service.Timeout)
+	defer cancel()
+	state.ctx = ctx
+	if ctx.Err() != nil {
+		return
+	}
+	if scenario := current.service.Scenario; scenario != nil {
+		state.event.Scenario = scenario.Name
+		if fault, inject := scenario.Select(r.Method, path); inject {
+			state.event.Fault = fault.Type
+			if fault.Type != faults.Latency {
+				state.event.Outcome = telemetry.Injected
+				if err := fault.WriteResponse(response, r.Method); err != nil {
+					state.event.Outcome = telemetry.Interrupted
+				}
+				return
+			}
+			if err := fault.Wait(ctx); err != nil {
+				writeContextError(response, err)
+				return
+			}
+		}
+	}
+
+	stop := interruptUpload(ctx, response, r)
+	defer stop()
+	scoped := r.WithContext(context.WithValue(ctx, requestStateKey{}, &state))
+	target := *r.URL
+	target.Path = path
+	target.RawPath = ""
+	if r.URL.RawPath != "" && path != "/" {
+		target.RawPath = escapedSuffix(r.URL.EscapedPath(), len(r.URL.Path)-len(path))
+	}
+	scoped.URL = &target
+	current.proxy.ServeHTTP(response, scoped)
+}
+
+// escapedSuffix removes a prefix counted in decoded bytes.
+func escapedSuffix(escaped string, decodedPrefix int) string {
+	for i := 0; i < decodedPrefix; i++ {
+		step := 1
+		if escaped[0] == '%' {
+			step = 3
+		}
+		escaped = escaped[step:]
+	}
+	return escaped
+}
+
+// A blocked incoming upload may be sitting in the server's socket read while
+// the transport is cancelling. Interrupt that read without extending server timeouts.
+func interruptUpload(ctx context.Context, w http.ResponseWriter, r *http.Request) func() {
+	if r.Body == nil || r.Body == http.NoBody {
+		return func() {}
+	}
+	done := make(chan struct{})
+	stop := context.AfterFunc(ctx, func() {
+		defer close(done)
+		// In-memory ResponseWriters can omit socket deadlines. Server read
+		// timeouts still bound this operation on real HTTP connections.
+		_ = http.NewResponseController(w).SetReadDeadline(time.Now())
+	})
+	return func() {
+		if !stop() {
+			<-done
+		}
+	}
+}
+
+func reverseProxy(service config.Service, transport *http.Transport) *httputil.ReverseProxy {
+	return &httputil.ReverseProxy{
+		Rewrite: func(r *httputil.ProxyRequest) {
+			r.SetURL(&service.Upstream)
+			r.Out.URL.RawQuery = r.In.URL.RawQuery
+			for header := range r.Out.Header {
+				if strings.HasPrefix(strings.ToLower(header), "x-forwarded-") || strings.EqualFold(header, "X-Real-IP") {
+					delete(r.Out.Header, header)
+				}
+			}
+		},
+		Transport: observedTransport{transport},
+		// The package logs raw copy errors. The request outcome below reports
+		// their classification without including untrusted transport text.
+		ErrorLog: log.New(io.Discard, "", 0),
+		ErrorHandler: func(w http.ResponseWriter, r *http.Request, err error) {
+			state := r.Context().Value(requestStateKey{}).(*requestState)
+			state.transportError = err
+			if r.Context().Err() != nil {
+				writeContextError(w, r.Context().Err())
+				return
+			}
+			var netErr net.Error
+			if errors.As(err, &netErr) && netErr.Timeout() {
+				http.Error(w, "Upstream timed out", http.StatusGatewayTimeout)
+				return
+			}
+			http.Error(w, "Upstream unavailable", http.StatusBadGateway)
+		},
+	}
+}
+
+func writeContextError(w http.ResponseWriter, err error) {
+	if errors.Is(err, context.DeadlineExceeded) {
+		http.Error(w, "Service deadline exceeded", http.StatusGatewayTimeout)
+	}
+}
