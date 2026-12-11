@@ -1,6 +1,6 @@
 # Checkpoint C2 · Embedded Stresswire console
 
-The approved Figma design now runs in the Go executable at `/app/` in managed mode. The console uses the existing versioned management API, SQLite-backed catalog, same-origin browser sessions and bounded event stream. A standard Go build starts and serves the console without a Node process or network access for browser assets. [Approved design](https://www.figma.com/design/OWPOpAhiDuIf6KR0ds1oRt?node-id=3-53), [browser walkthrough](browser-integration.md), [asset delivery ADR](adr/0005-embedded-console.md)
+The approved design now runs in the Go executable at `/app/` in managed mode. The console uses the existing versioned management API, SQLite-backed catalog, same-origin browser sessions and bounded event stream. A standard Go build starts and serves the console without a Node process or network access for browser assets. [Console design](design-handoff/screen-inventory.md), [browser walkthrough](browser-integration.md), [asset delivery ADR](adr/0005-embedded-console.md)
 
 ## Delivered
 

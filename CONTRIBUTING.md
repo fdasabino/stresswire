@@ -1,9 +1,7 @@
 # Contributing to Stresswire
 
-Read [the architecture](ARCHITECTURE.md), [the roadmap](ROADMAP.md), and [the engineering instructions](AGENTS.md). Keep changes scoped to an independently verifiable outcome and include synthetic coverage for new observable behaviour.
+Open an issue for a reproducible bug or a proposed change that needs discussion. Include the Stresswire version or commit, OS and architecture, and a minimal example with synthetic data. Use the private channel in the [security policy](SECURITY.md#reporting-vulnerabilities) for vulnerabilities.
 
-Run `make verify` and the relevant smoke targets before submitting changes. Use `make web-verify` to check the embedded build after frontend changes. Use `make workload` for the asserted integration workload and `make benchmark` for performance measurements. Describe the affected configuration or API behaviour and record any validation you could not run.
-
-See the [verification guide](docs/verification.md) for runtime, browser, and packaging checks. Review the [security model](SECURITY.md) before changing an exposure or credential boundary.
+Use the Go version in `go.mod` and run `make verify` on macOS or Linux. Run the relevant smoke checks for observable changes. For console changes, install the locked frontend dependencies and run `make web-verify` and `make smoke-browser`. Keep the pull request focused. Describe observable changes, tests executed and any verification gaps. [Engineering instructions](AGENTS.md), [architecture](ARCHITECTURE.md), [verification guide](docs/verification.md)
 
 Changes are contributed under the [Apache License 2.0](LICENSE).

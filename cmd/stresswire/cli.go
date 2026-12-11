@@ -13,7 +13,8 @@ import (
 
 type exitCode int
 
-// Release archives embed the reviewed source identity independently of buildvcs.
+// Release archives embed the reviewed version and source identity independently of buildvcs.
+var buildVersion string
 var buildRevision string
 var buildModified string
 
@@ -135,6 +136,16 @@ func parseFlags(flags *flag.FlagSet, args []string) (bool, error) {
 	return true, nil
 }
 
+func executableVersion(info *debug.BuildInfo) string {
+	if buildVersion != "" {
+		return buildVersion
+	}
+	if info != nil && info.Main.Version != "(devel)" {
+		return info.Main.Version
+	}
+	return ""
+}
+
 func printVersion(out io.Writer, asJSON bool) error {
 	type version struct {
 		Version  string `json:"version,omitempty"`
@@ -143,11 +154,9 @@ func printVersion(out io.Writer, asJSON bool) error {
 		Revision string `json:"revision,omitempty"`
 		Dirty    *bool  `json:"modified,omitempty"`
 	}
-	value := version{Go: runtime.Version(), Platform: runtime.GOOS + "/" + runtime.GOARCH}
-	if info, present := debug.ReadBuildInfo(); present {
-		if info.Main.Version != "(devel)" {
-			value.Version = info.Main.Version
-		}
+	info, _ := debug.ReadBuildInfo()
+	value := version{Version: executableVersion(info), Go: runtime.Version(), Platform: runtime.GOOS + "/" + runtime.GOARCH}
+	if info != nil {
 		for _, setting := range info.Settings {
 			switch setting.Key {
 			case "vcs.revision":

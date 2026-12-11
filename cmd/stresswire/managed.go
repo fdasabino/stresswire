@@ -9,6 +9,7 @@ import (
 	"net/http"
 	"net/url"
 	"path/filepath"
+	"runtime/debug"
 	"time"
 
 	"github.com/fdasabino/stresswire/internal/config"
@@ -94,7 +95,8 @@ func serveManaged(ctx context.Context, opts managedOptions, doc config.Document,
 		view := controller.View()
 		return view.Document, view.Revision.ID
 	}, targets, recent, logger)
-	api := management.New(managementListener.Addr().String(), token, controller, recorder, recent, logger)
+	buildInfo, _ := debug.ReadBuildInfo()
+	api := management.New(managementListener.Addr().String(), token, executableVersion(buildInfo), controller, recorder, recent, logger)
 	api.MountResilience(store, runner)
 	httpManagement := &http.Server{
 		Handler: api, DisableGeneralOptionsHandler: true,

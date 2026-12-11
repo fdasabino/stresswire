@@ -1,0 +1,8 @@
+Stresswire
+
+See LICENSE for the Apache License, Version 2.0, applicable to Stresswire.
+
+Go runtime and linked dependency notices are included in release archives under
+notices/. Notices for React, React DOM, Scheduler and IBM Plex are included as
+BROWSER-NOTICES.md and served by the embedded console at /app/licenses.md.
+The source checkout includes the browser notices in internal/management/ui/licenses.md.

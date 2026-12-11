@@ -8,7 +8,7 @@ The reviewed Checkpoint D baseline is preserved at `96a5493` under the local `ch
 
 ## Design and workflows
 
-The operator approved the separate D2 visual review before implementation. The review page has 13 editable desktop and compact frames. The console retains the existing shell, IBM Plex fonts, colors, buttons, forms, tables and status treatments. Resilience appears once in the main navigation. Its suite and history views link to case and run details. Wide tables use labelled records at compact widths. [Approved D2 review](https://www.figma.com/design/OWPOpAhiDuIf6KR0ds1oRt?node-id=12-98), [screen and interaction handoff](design-handoff/resilience-testing.md)
+The operator approved the separate D2 visual review before implementation. The console retains the existing shell, IBM Plex fonts, colors, buttons, forms, tables and status treatments. Resilience appears once in the main navigation. Its suite and history views link to case and run details. Wide tables use labelled records at compact widths. [Screen and interaction handoff](design-handoff/resilience-testing.md)
 
 | Screen | Implemented behavior |
 | --- | --- |

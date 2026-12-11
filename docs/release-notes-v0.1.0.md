@@ -1,17 +1,26 @@
-# Stresswire v0.1.0 developer preview · draft
+# Stresswire v0.1.0 · First developer preview
 
-Stresswire is a local HTTP reverse proxy for testing how your application handles dependency failures. It routes requests to configured HTTP and HTTPS upstreams and can inject latency, HTTP errors, rate limits, replacement responses and malformed JSON. Request outcomes distinguish an injected fault from a genuine upstream failure.
+Stresswire is a local HTTP reverse proxy and test runner for checking how applications handle dependency failures. Point a dependency at the proxy, inject a fault, and check how the application retries, falls back or recovers.
 
-- Start from versioned YAML or use managed mode to edit routes and scenarios through the embedded console and authenticated local API. Managed configuration and run history persist in SQLite.
-- Run isolated resilience suites from the CLI or console. Check application responses and evidence from dependency calls that propagate the test context. Use the CLI exit status to gate CI and retain JSON and JUnit reports.
-- Verified synthetic examples cover banking fallback and recovery, checkout retries, malformed data in a fintech application, and provider fallback after rate limiting. The propagation recipes cover Go, Node.js/TypeScript and Python. [Integration recipes](integration-recipes.md), [CI guide](ci-resilience.md)
+- Inject latency, HTTP errors, rate limits, replacement responses and malformed JSON for configured HTTP and HTTPS dependencies.
+- Run repeatable resilience scenarios from YAML. The runner isolates scenario activation and uses a short-lived test context to attribute proxy evidence to the current step.
+- Use managed mode for a local SQLite catalog and embedded browser console, or run standalone tests in CI. Exit status drives the CI gate. JSON contains execution evidence, and JUnit integrates with test tooling.
 
-## Install and try the banking suite
+## Install and verify
 
-From a reviewed checkout, install with `go install -trimpath ./cmd/stresswire` using Go 1.27.5. Local candidate archives include a standalone executable, embedded console, SHA-256 checksums, SPDX inventory and dependency notices. Verify the archive checksum before extracting. A Linux arm64 Docker candidate was also verified locally. [Distribution](distribution.md)
+Download the archive for your platform and `SHA256SUMS` from this release. Compare the archive's SHA-256 with its row in the manifest, then extract it and run `stresswire version --json` from the extracted directory. For example, on macOS arm64 use the following commands.
 
-1. From the checkout, run `go run ./examples/resilience` and leave the banking fixture running.
-2. In another terminal, run the command below. The passing case exits `0` and writes both reports. Run `deliberately-wrong-contract` with new report paths to see an assertion failure exit `1`.
+```sh
+grep '  stresswire-v0.1.0-darwin-arm64.tar.gz$' SHA256SUMS | shasum -a 256 -c -
+tar -xzf stresswire-v0.1.0-darwin-arm64.tar.gz
+./darwin-arm64/stresswire version --json
+```
+
+On Linux use `sha256sum`; on Windows use `Get-FileHash -Algorithm SHA256`. Archives include the executable, licence and third-party notices, `BUILDINFO.json` and an SPDX inventory. To install from source, check out `v0.1.0` and run `go install -mod=readonly -trimpath ./cmd/stresswire` with Go 1.27.5. [Archive verification](https://github.com/fdasabino/stresswire/blob/v0.1.0/docs/distribution.md)
+
+## Try the banking example
+
+From a source checkout of `v0.1.0`, run `go run ./examples/resilience` and leave it running. In another terminal at the checkout root, run the following command using the installed or extracted executable on your `PATH`.
 
 ```sh
 stresswire test --config examples/resilience/bootstrap.yaml \
@@ -19,10 +28,12 @@ stresswire test --config examples/resilience/bootstrap.yaml \
   --case fallback-and-recovery --json banking-run.json --junit banking-run.xml
 ```
 
-## Environments and limitations
+The case injects HTTP 503 at the banking dependency and checks for an application fallback and recovery. Expect exit `0`. Run `deliberately-wrong-contract` with fresh report paths to see an assertion failure exit `1`. [First-test tutorial](https://github.com/fdasabino/stresswire/blob/v0.1.0/docs/first-resilience-test.md), [CI example](https://github.com/fdasabino/stresswire/blob/v0.1.0/docs/ci-resilience.md)
 
-Hosted Go tests and first-use CLI checks passed on macOS arm64 and Intel, Linux amd64 and arm64, and Windows amd64. The Intel Mac archive also ran the banking suite under Rosetta. The Linux arm64 candidate passed Docker runtime checks in an arm64 Linux VM. See the matrix for browser and OS-specific coverage and limits. [Platform compatibility](platform-compatibility.md)
+## Platforms and limits
 
-Use the preview in trusted development and test environments. The proxy data listener has no client authentication. The management listener requires numeric loopback and credentials, with exact Host and browser-origin checks. Keep configuration, state and tokens private. TLS verification stays enabled for configured HTTPS upstreams. [Threat model](../SECURITY.md)
+Native hosted Go and CLI checks passed on macOS arm64 and Intel, Linux amd64 and arm64, and Windows amd64 during G1. On Windows, use an operator-provisioned private local NTFS directory. ACL enforcement, console-control delivery and automatic browser launch are outside the verified Windows scope. See the platform matrix for container and browser evidence. [Platform verification](https://github.com/fdasabino/stresswire/blob/v0.1.0/docs/platform-compatibility.md)
 
-A passing run establishes the behaviour covered by the configured assertions and available evidence. Required dependency evidence depends on correct test-context propagation. Capture and report retention are bounded, and timed browser-session expiry during a run, native Safari and assistive-technology coverage remain open. The intended project licence is Apache 2.0. Publication requires separate operator approval. [Checkpoint G1 report](checkpoint-g1-report.md)
+Use this developer preview in trusted development and test environments. The proxy data listener has no client authentication. The separate management listener requires numeric loopback, credentials and exact Host validation, with additional same-origin checks for browser requests. Keep configuration, state and tokens private. TLS verification remains enabled for configured HTTPS upstreams. [Threat model](https://github.com/fdasabino/stresswire/blob/v0.1.0/SECURITY.md)
+
+A passing run establishes the behaviour covered by the configured assertions and available evidence. Results depend on correct test-context propagation. Capture and report retention are bounded, and tests can have real application side effects. Stresswire is licensed under Apache 2.0.

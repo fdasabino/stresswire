@@ -1,26 +1,31 @@
 # Stresswire
 
-**Break things before they break you.**
+Stresswire is a local HTTP reverse proxy and test runner for checking how an application handles dependency failures. Route an HTTP or HTTPS dependency through Stresswire, inject a fault, and assert what the application returns and what happens after recovery. Use it to test fallbacks, retry limits, timeouts, rate limiting and responses an application cannot parse.
 
-Stresswire is a local HTTP reverse proxy for testing how your application handles dependency failures. It routes traffic to explicitly configured HTTP or HTTPS services and applies synthetic HTTP errors, latency, HTTP 429 responses, replacement responses, or malformed JSON. Request outcomes distinguish injected faults from genuine upstream errors.
+Load testing measures how a system behaves as traffic or concurrency increases. Stresswire exercises specific failure cases at ordinary request volumes. Its resilience runner calls the application under test, and the application forwards a short-lived test context on calls to the proxied dependency. This lets Stresswire apply faults only to the test and attribute dependency observations to the right step.
 
-Use file mode for versioned YAML fixtures and CI, or managed mode to update routes, scenarios and activation state through an authenticated loopback API without restarting. Managed mode stores the configuration in local SQLite and keeps only bounded, redacted recent events in memory. Both modes run in one executable.
+## Install
+
+The v0.1.0 developer preview targets macOS arm64 and Intel, Linux amd64 and arm64, and Windows amd64. Download the archive for your system, verify its SHA-256 checksum, and extract the executable. The console is embedded and runs without Node.js. [Releases](https://github.com/fdasabino/stresswire/releases), [platform verification](docs/platform-compatibility.md), [archive verification](docs/distribution.md)
+
+To install from a source checkout, use Go 1.27.5. From the repository root in a POSIX shell, install the executable into `bin/`.
+
+```sh
+GOBIN="$PWD/bin" go install -mod=readonly -trimpath ./cmd/stresswire
+./bin/stresswire version --json
+```
+
+On Windows PowerShell, set `$env:GOBIN = Join-Path (Get-Location) 'bin'`, run the same `go install` command and invoke `./bin/stresswire.exe`. For a downloaded archive, use the path to the extracted executable in the examples below.
 
 ## Quickstart
 
-Requires Go 1.27.5. A first source build downloads the pinned Go modules. The compiled executable includes the console and runs the example entirely on loopback.
-
-```sh
-make build
-```
-
-In one terminal, start the synthetic account application and banking dependency.
+From the source checkout, start the synthetic application and its banking dependency. The example uses loopback ports 8080, 8091 and 8092.
 
 ```sh
 go run ./examples/resilience
 ```
 
-In another terminal, run the passing resilience case and write both reports.
+Wait for the `application=… dependency=…` line. In a second terminal at the repository root, run the passing case with two fresh report paths.
 
 ```sh
 ./bin/stresswire test --config examples/resilience/bootstrap.yaml \
@@ -28,27 +33,18 @@ In another terminal, run the passing resilience case and write both reports.
   --case fallback-and-recovery --json banking-run.json --junit banking-run.xml
 ```
 
-The test checks the application's baseline, fallback during an injected banking outage, and recovery. The standalone command starts and stops an isolated loopback proxy. The [first test tutorial](docs/first-resilience-test.md) also shows a deliberately failing expectation.
+The `banking-outage` scenario returns an injected HTTP 503 for dependency requests to `/balance`. The suite checks that the application sets `X-Test-Mode: fallback` during the outage, that the dependency call saw the injected fault, and that the application returns to its live balance after the fault is removed. The command exits `0` and releases its standalone proxy. The tutorial also covers `init`, offline validation, an assertion that exits `1`, and the embedded console. [First-test tutorial](docs/first-resilience-test.md), [suite YAML](examples/resilience/suite.yaml)
 
-## Workflows
+## Operation and CI
 
-- Use `stresswire start --config FILE` for the file-based proxy. Use `--db FILE` to enable the managed mode and embedded console. The [file example](examples/basic/README.md) and [managed example](examples/managed/README.md) cover both.
-- Use `stresswire ui` with the management address and private token file to issue a one-time console code. [CLI reference](docs/cli.md)
-- Run [checkout](examples/ecommerce/README.md), [account balance](examples/fintech/README.md), and [provider fallback](examples/ai-fallback/README.md) examples. [Capability propagation recipes](docs/integration-recipes.md)
-- Gate automation on the test exit code and retain JSON and JUnit evidence. [CI guide](docs/ci-resilience.md), [report formats](docs/reports.md)
-- Run `make verify` for Go checks, `make web-verify` for the embedded client, and `make smoke-cli` for the CLI and synthetic projects. [Verification guide](docs/verification.md)
+- **File mode.** Use `stresswire start --config FILE` for a proxy with versioned services and scenarios. Supported faults include latency, HTTP errors, rate limits, replacement responses and malformed JSON. [Configuration](docs/configuration.md)
+- **Standalone tests.** Use `stresswire test` with a config, target allowlist and suite file. Each run owns a temporary proxy and an isolated scenario activation. Gate CI on the exit status and keep JSON for detailed evidence and JUnit for test tooling. [CI guide](docs/ci-resilience.md), [report formats](docs/reports.md)
+- **Managed mode.** Use `stresswire start --db FILE` with a private state directory for a local SQLite catalog, revisioned configuration and bounded run history. The embedded console serves on the separate loopback management listener. Use `stresswire ui` to mint a one-time browser code and open the console. [Managed example](examples/managed/README.md), [browser authentication](docs/browser-integration.md), [CLI reference](docs/cli.md)
 
-- [Configuration](docs/configuration.md) and [ownership](docs/configuration-lifecycle.md)
-- [Management API](docs/management-api.md) and [OpenAPI contract](docs/openapi.json)
-- [Architecture](ARCHITECTURE.md), [persistence](docs/persistence.md), and [event model](docs/event-model.md)
-- [Threat model](SECURITY.md) and [roadmap](ROADMAP.md)
+## Security and maturity
 
-## Platform and release status
+Use this developer preview in trusted development and test environments. The proxy data listener has no client authentication. The separate management listener requires numeric loopback, an operator or browser credential, and exact Host validation. Browser writes also require same-origin checks. Keep configuration, SQLite state and credentials private, and use trusted upstreams and DNS. Stresswire verifies HTTPS upstream certificates. [Security policy and threat model](SECURITY.md)
 
-Local candidate archives include the executable, embedded console, SHA-256 checksums, SPDX inventory and dependency notices. The platform matrix records native, Rosetta and Docker verification for the proposed v0.1.0 developer preview. [Platform compatibility](docs/platform-compatibility.md), [local distribution](docs/distribution.md), [draft release notes](docs/release-notes-v0.1.0.md)
+A passing suite establishes the behaviour covered by its configured assertions and available evidence. Results depend on correct test-context propagation. Evidence and persisted history are bounded, and tests can trigger real application side effects. Keep test data isolated. [Execution model and limits](docs/resilience-testing.md), [architecture](ARCHITECTURE.md)
 
-## Known limitations
-
-Keep both listeners in an authorised development or testing environment. Application targets and upstream routes are operator-configured and use trusted DNS. Test evidence is bounded in memory and retained run reports are limited on disk. A passing run establishes evidence for the requests, fault scope and recovery assertions that it exercised. Production conditions extend beyond that evidence.
-
-The project is licensed under [Apache 2.0](LICENSE).
+Stresswire is licensed under [Apache 2.0](LICENSE). See [third-party notices](NOTICE), [contribution guidance](CONTRIBUTING.md) and the [changelog](CHANGELOG.md).

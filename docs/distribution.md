@@ -1,20 +1,31 @@
-# Local distribution
+# Distribution and archive verification
 
-Build all five candidate targets with Python 3 and the Go version declared in `go.mod`. Generate candidates from a reviewed commit in a clean checkout.
+Build all five targets with Python 3.9 or later and the Go version declared in `go.mod`. Use a reviewed commit in a clean checkout. On the release workstation, provision frontend dependencies before checking reproducibility.
 
 ```sh
 go mod download
 go mod verify
+(cd web && npm ci --ignore-scripts --no-audit --no-fund)
 make web-verify
 test -z "$(git status --porcelain --untracked-files=all)" && \
-  python3 scripts/release.py --out dist/checkpoint-g1
+  python3 scripts/release.py --version v0.1.0 --out dist/v0.1.0
 ```
 
 The builder uses `CGO_ENABLED=0`, `-mod=readonly` and `-trimpath`. It includes the checked-in reproducible web bundle. Run the frontend verification before packaging. The bootstrap process can obtain Go modules and frontend dev tooling from the pinned manifests. Node is unnecessary for running the released executable.
 
-Archives are named `stresswire-<commit>-<platform>-<architecture>` with `.tar.gz` for macOS/Linux and `.zip` for Windows. The builder marks modified-tree output `-local`. `BUILDINFO.json` and `stresswire version --json` both record the base revision and whether the working tree is modified. G1 archives use commit identities and report as development builds. The operator confirmed `v0.1.0` as the proposed first developer preview and Apache 2.0 as the intended public project licence. Store the archive checksum when comparing candidates.
+Versioned archives are named `stresswire-<version>-<os>-<architecture>`, with `.tar.gz` for macOS/Linux and `.zip` for Windows. `--version` requires a clean checkout and takes a version such as `v0.1.0` independently of a Git tag. Omit it for commit-named development archives. Unversioned output built from a modified tree gets a `-local` marker. `BUILDINFO.json` and `stresswire version --json` record the full revision and modified status and include the product version on a versioned build.
 
-Each archive has the executable, project licence, embedded-browser notices, Go standard library and linked-module notices, build information and an SPDX 2.3 JSON SBOM. `SHA256SUMS` covers the five archives. Verify the checksum before extracting, then run `stresswire version --json` and the [first test](first-resilience-test.md). Archive contents use sorted names and fixed archive metadata. Binary reproducibility requires identical source inputs, Go toolchain and build configuration. [SPDX 2.3 package fields](https://spdx.github.io/spdx-spec/v2.3.1/package-information/)
+Each archive contains the executable, project licence and notice, embedded-browser notices, Go runtime and linked-module notices, `BUILDINFO.json` and an SPDX 2.3 JSON SBOM. Download `SHA256SUMS` alongside the archive. For example, on macOS verify the arm64 archive and then extract it.
+
+```sh
+grep '  stresswire-v0.1.0-darwin-arm64.tar.gz$' SHA256SUMS | shasum -a 256 -c -
+tar -xzf stresswire-v0.1.0-darwin-arm64.tar.gz
+./darwin-arm64/stresswire version --json
+```
+
+On Linux, use the matching filename and `sha256sum -c -`. On Windows, compare `Get-FileHash -Algorithm SHA256 .\stresswire-v0.1.0-windows-amd64.zip` with its row in `SHA256SUMS` before using `Expand-Archive`. The version output should identify `v0.1.0`, the expected platform and the full source revision. To verify all five archives in one directory use `shasum -a 256 -c SHA256SUMS` or `sha256sum -c SHA256SUMS`.
+
+Archives use sorted names and fixed archive metadata. Reproduction requires identical source, Go toolchain, build configuration and compression tooling. [First-test tutorial](first-resilience-test.md), [SPDX 2.3 package fields](https://spdx.github.io/spdx-spec/v2.3.1/package-information/)
 
 ## Docker
 
@@ -26,8 +37,8 @@ digest=$(docker buildx imagetools inspect "$base" --format '{{json .Manifest}}' 
   python3 -c 'import json, sys; print(json.load(sys.stdin)["digest"])')
 test -n "$digest" && docker buildx build --platform linux/arm64 --load \
   --build-arg "BASE_IMAGE=$base@$digest" -f Dockerfile \
-  -t stresswire-checkpoint-g1:local dist/checkpoint-g1
-sh scripts/smoke-container.sh stresswire-checkpoint-g1:local linux/arm64 dist/checkpoint-g1
+  -t stresswire-v0.1.0:local dist/v0.1.0
+sh scripts/smoke-container.sh stresswire-v0.1.0:local linux/arm64 dist/v0.1.0
 ```
 
 The image runs as UID/GID 65532, has no shell, and publishes no ports by default. Launch it with `--read-only --cap-drop=ALL --security-opt no-new-privileges` where practical. Managed mode requires a directory writable only by UID 65532 for SQLite and its token, such as a private bind mount or Docker volume provisioned by the operator. Use a private writable `/tmp` for standalone tests. The smoke uses temporary mounts, streams reports to the host and checks signal shutdown. G1 also verified managed state across container replacement with a private named volume. [Checkpoint G1 report](checkpoint-g1-report.md)

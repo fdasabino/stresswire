@@ -86,28 +86,33 @@ def package(identifier, name, version, declared="NOASSERTION"):
             "copyrightText": "NOASSERTION"}
 
 
-def assemble(target, root, module_cache, go_root, revision, modified, timestamp):
+def assemble(target, root, module_cache, go_root, version, revision, modified, timestamp):
     system, arch = target.split("-")
     stage = root / target
     stage.mkdir()
     binary = stage / ("stresswire.exe" if system == "windows" else "stresswire")
     env = {**os.environ, "CGO_ENABLED": "0", "GOOS": system, "GOARCH": arch,
            "GOTOOLCHAIN": "local", "GOFLAGS": "", "GOAMD64": "v1", "GOARM64": "v8.0"}
-    command("go", "build", "-mod=readonly", "-trimpath", "-buildvcs=false",
-            f"-ldflags=-buildid= -X main.buildRevision={revision} -X main.buildModified={str(modified).lower()}",
+    flags = f"-buildid= -X main.buildRevision={revision} -X main.buildModified={str(modified).lower()}"
+    if version:
+        flags += f" -X main.buildVersion={version}"
+    command("go", "build", "-mod=readonly", "-trimpath", "-buildvcs=false", f"-ldflags={flags}",
             "-o", str(binary), "./cmd/stresswire", env=env)
     build_info = command("go", "version", "-m", str(binary))
     toolchain = build_info.splitlines()[0].split()[-1]
-    (stage / "BUILDINFO.json").write_text(json.dumps({
+    metadata = {
         "revision": revision, "working_tree_modified": modified,
         "go": toolchain, "target": target, "binary_sha256": sha(binary)
-    }, indent=2) + "\n", encoding="utf-8")
+    }
+    if version:
+        metadata["version"] = version
+    (stage / "BUILDINFO.json").write_text(json.dumps(metadata, indent=2) + "\n", encoding="utf-8")
     shutil.copyfile(ROOT / "LICENSE", stage / "LICENSE")
     shutil.copyfile(ROOT / "internal/management/ui/licenses.md", stage / "BROWSER-NOTICES.md")
     if (ROOT / "NOTICE").is_file():
         shutil.copyfile(ROOT / "NOTICE", stage / "NOTICE")
     copy_go_notices(go_root, stage / "notices" / "go")
-    app = package("SPDXRef-Application", "Stresswire", revision, "Apache-2.0")
+    app = package("SPDXRef-Application", "Stresswire", version or revision, "Apache-2.0")
     app["checksums"] = [{"algorithm": "SHA256", "checksumValue": sha(binary)}]
     packages = [app, package("SPDXRef-Go-stdlib", "Go standard library", toolchain, "BSD-3-Clause")]
     for line in build_info.splitlines()[1:]:
@@ -141,12 +146,19 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--out", type=Path, required=True, help="new output directory")
     parser.add_argument("--target", choices=TARGETS, action="append", help="repeat to select specific targets")
+    parser.add_argument("--version", help="version such as v0.1.0, requires a clean checkout")
     args = parser.parse_args()
     targets = args.target or TARGETS
     if len(set(targets)) != len(targets):
         parser.error("each target may be requested once")
     revision = command("git", "rev-parse", "HEAD")
-    modified = bool(command("git", "status", "--porcelain"))
+    modified = bool(command("git", "status", "--porcelain", "--untracked-files=all"))
+    if args.version is not None:
+        if not re.fullmatch(r"v(?:0|[1-9][0-9]*)(?:\.(?:0|[1-9][0-9]*)){2}", args.version):
+            parser.error("--version must use the form vMAJOR.MINOR.PATCH")
+        if modified:
+            parser.error("--version requires a clean checkout")
+    archive_version = args.version or (revision[:12] + ("-local" if modified else ""))
     timestamp = command("git", "show", "-s", "--format=%cI", revision)
     timestamp = datetime.fromisoformat(timestamp).astimezone(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
     root = args.out.resolve()
@@ -155,9 +167,9 @@ def main():
     go_root = Path(command("go", "env", "GOROOT"))
     archives = []
     for target in targets:
-        stage = assemble(target, root, module_cache, go_root, revision, modified, timestamp)
+        stage = assemble(target, root, module_cache, go_root, args.version, revision, modified, timestamp)
         windows = target.startswith("windows")
-        artifact = root / f"stresswire-{revision[:12]}{'-local' if modified else ''}-{target}{'.zip' if windows else '.tar.gz'}"
+        artifact = root / f"stresswire-{archive_version}-{target}{'.zip' if windows else '.tar.gz'}"
         archive(stage, artifact, windows)
         archives.append(artifact)
         print(artifact.name, flush=True)

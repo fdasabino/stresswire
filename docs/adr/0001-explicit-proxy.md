@@ -10,4 +10,4 @@ Execute faults before contacting the upstream. A delay can be followed by a genu
 
 Use Go’s standard transport with direct dialling and certificate verification. Configuration authorises the destination authority. Address reachability and DNS trust remain operator responsibilities so synthetic loopback upstreams work without special exceptions.
 
-Use [Go 1.27.5](https://go.dev/doc/devel/release#go1.27.5) and [YAML v3](https://pkg.go.dev/go.yaml.in/yaml/v3@v3.0.6) as the runtime baseline. YAML v3 supplies strict structured decoding and is the sole external runtime dependency. CI vulnerability checking uses [govulncheck](https://pkg.go.dev/golang.org/x/vuln/cmd/govulncheck@v1.10.0).
+Use [Go 1.27.5](https://go.dev/doc/devel/release#go1.27.5) and [YAML v3](https://pkg.go.dev/go.yaml.in/yaml/v3@v3.0.6) as the proxy baseline. YAML v3 supplies strict structured decoding. Managed mode adds the SQLite driver described in [ADR 0003](0003-sqlite-driver.md). CI vulnerability checking uses [govulncheck](https://pkg.go.dev/golang.org/x/vuln/cmd/govulncheck@v1.10.0).

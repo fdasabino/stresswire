@@ -1,10 +1,10 @@
 # Resilience testing design handoff
 
-The D2 resilience console extends the approved C2 console. The D2 layouts received separate visual approval before implementation. This handoff records the approved layouts and the API behavior they represent. [Approved console](https://www.figma.com/design/OWPOpAhiDuIf6KR0ds1oRt?node-id=3-53), [resilience API](../resilience-testing.md#api)
+The D2 resilience console extends the approved C2 console. The D2 layouts received separate visual approval before implementation. This handoff records the approved layouts and the API behavior they represent. [Console screen inventory](screen-inventory.md), [resilience API](../resilience-testing.md#api)
 
 ## Review material
 
-The dedicated [D2 Figma review page](https://www.figma.com/design/OWPOpAhiDuIf6KR0ds1oRt?node-id=12-98) contains 13 editable frames. It reuses the approved local button and status components and the existing colour variables. Sample counts and timings illustrate the layouts using synthetic examples.
+The layouts reuse the approved local button and status components and the existing colour variables. Sample counts and timings illustrate the layouts using synthetic examples.
 
 | Desktop at 1,440 px | Compact at 390 px |
 | --- | --- |

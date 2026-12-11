@@ -51,7 +51,7 @@ func newAPIFixture(t *testing.T) apiFixture {
 	}
 	t.Cleanup(proxyHandler.CloseIdleConnections)
 	var logs bytes.Buffer
-	return apiFixture{New(apiTestHost, apiTestToken, controller, recorder, recent, slog.New(slog.NewJSONHandler(&logs, nil))), store, &logs}
+	return apiFixture{New(apiTestHost, apiTestToken, "", controller, recorder, recent, slog.New(slog.NewJSONHandler(&logs, nil))), store, &logs}
 }
 
 func createRequest(method, path, body, media, tag string) *http.Request {

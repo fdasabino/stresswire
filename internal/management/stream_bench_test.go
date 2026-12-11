@@ -65,7 +65,7 @@ scenarios:
 
 func drainPipeStreams(b *testing.B, recent *telemetry.Recent, subscribers int) {
 	b.Helper()
-	api := New(apiTestHost, apiTestToken, nil, nil, recent, nil)
+	api := New(apiTestHost, apiTestToken, "", nil, nil, recent, nil)
 	listener := &streamPipeListener{conn: make(chan net.Conn, subscribers), closed: make(chan struct{})}
 	server := &http.Server{Handler: api}
 	serveDone := make(chan struct{})

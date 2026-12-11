@@ -8,7 +8,6 @@ import (
 	"errors"
 	"log/slog"
 	"net/http"
-	"runtime/debug"
 	"strconv"
 	"strings"
 	"sync"
@@ -46,10 +45,9 @@ type API struct {
 	slots       chan struct{}
 }
 
-func New(host, token string, controller *control.Control, recorder *telemetry.Recorder, recent *telemetry.Recent, logger *slog.Logger) *API {
-	version := "devel"
-	if info, ok := debug.ReadBuildInfo(); ok && info.Main.Version != "" && info.Main.Version != "(devel)" {
-		version = info.Main.Version
+func New(host, token, version string, controller *control.Control, recorder *telemetry.Recorder, recent *telemetry.Recent, logger *slog.Logger) *API {
+	if version == "" {
+		version = "devel"
 	}
 	var process [16]byte
 	rand.Read(process[:])

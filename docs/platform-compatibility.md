@@ -26,4 +26,4 @@ The [console smoke driver](../tests/browser/smoke.mjs) supports installed Chrome
 
 The smoke journeys cover bootstrap and session invalidation, service and scenario CRUD, stale revisions, live traffic, resilience definition editing, YAML replacement, progress, evidence, retained JSON downloads, stream reconnect, and completed history after a process restart. The browser tests target representative acceptance flows. Browser-level report expiry and timed session expiry during a running test remain distinct from storage and session unit coverage. [Playwright browser differences](https://playwright.dev/docs/browsers)
 
-Local screenshots and raw smoke logs are available in the ignored `dist/checkpoint-f-evidence/` directory on this workstation. The local Go, browser and resource observations were made on macOS 27.2.1. Hosted run details and the G1 compatibility status are recorded in the [Checkpoint G1 report](checkpoint-g1-report.md).
+The local Go, browser and resource observations were made on macOS 27.2.1. Hosted run details and the G1 compatibility status are recorded in the [Checkpoint G1 report](checkpoint-g1-report.md).

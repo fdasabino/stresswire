@@ -1,5 +1,7 @@
 # Stresswire architecture
 
+Stresswire runs as one Go executable. File mode loads routes and scenarios from YAML at startup. Managed mode adds a separate loopback API, SQLite catalog and embedded browser console. The resilience runner invokes the application under test and uses scoped proxy observations to evaluate the suite. The sections below document how those parts fit together.
+
 ## Checkpoint A
 
 Stresswire is a Go modular monolith with an inbound HTTP listener and an outbound HTTP/HTTPS transport. The local process boundary includes startup YAML and structured JSON logs. The caller opts in by changing its dependency base URL.

@@ -118,7 +118,7 @@ func liveBenchmarkReaders(b *testing.B, recent *telemetry.Recent, subscribers in
 	b.Helper()
 	server := httptest.NewUnstartedServer(nil)
 	const token = "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef"
-	api := management.New(server.Listener.Addr().String(), token, nil, nil, recent, nil)
+	api := management.New(server.Listener.Addr().String(), token, "", nil, nil, recent, nil)
 	server.Config.Handler = api
 	server.Start()
 	ctx, cancel := context.WithCancel(b.Context())

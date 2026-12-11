@@ -61,7 +61,7 @@ func startManaged(t *testing.T, path, yaml string, logger *slog.Logger) managedF
 	}
 	proxy := httptest.NewServer(handler)
 	api := httptest.NewUnstartedServer(nil)
-	api.Config.Handler = management.New(api.Listener.Addr().String(), managementTestToken, controller, recorder, recent, logger)
+	api.Config.Handler = management.New(api.Listener.Addr().String(), managementTestToken, "", controller, recorder, recent, logger)
 	api.Start()
 	stop := sync.OnceFunc(func() {
 		api.Close()

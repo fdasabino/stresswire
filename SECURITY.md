@@ -28,7 +28,7 @@ Management bodies, headers, nesting depth, processing deadlines and concurrent r
 
 ## Reporting vulnerabilities
 
-Avoid publishing exploit details or credentials in an issue. Use the repository’s private vulnerability reporting channel if available. A dedicated disclosure channel is a public release requirement.
+Use **Report a vulnerability** on the repository’s Security Advisories page once private vulnerability reporting is enabled. Include the affected build or commit, the impact and steps using synthetic data. Keep credentials, private configuration and vulnerability details out of public issues. The preview has no published response-time commitment. [GitHub private reporting guidance](https://docs.github.com/en/code-security/security-advisories/guidance-on-reporting-and-writing-information-about-vulnerabilities/privately-reporting-a-security-vulnerability)
 
 
 ## Resilience execution
