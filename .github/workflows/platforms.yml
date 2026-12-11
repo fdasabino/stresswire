@@ -1,6 +1,8 @@
 name: Release platform verification
 
 "on":
+  push:
+    branches: [feature/checkpoint-g]
   workflow_dispatch:
 
 permissions:
@@ -11,13 +13,17 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        runner: [ubuntu-24.04, ubuntu-24.04-arm, macos-15, macos-15-intel, windows-2025]
+        include:
+          - {runner: ubuntu-24.04, platform: linux/amd64}
+          - {runner: ubuntu-24.04-arm, platform: linux/arm64}
+          - {runner: macos-15, platform: darwin/arm64}
+          - {runner: macos-15-intel, platform: darwin/amd64}
+          - {runner: windows-2025, platform: windows/amd64}
     runs-on: ${{ matrix.runner }}
     timeout-minutes: 15
     env:
       GOTOOLCHAIN: local
       CGO_ENABLED: '0'
-      GOBIN: ${{ runner.temp }}/stresswire-bin
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -27,14 +33,28 @@ jobs:
           go-version-file: go.mod
       - run: go mod download
       - run: go mod verify
-      - run: go test -timeout 90s ./...
-      - run: go install -mod=readonly -trimpath ./cmd/stresswire
-      - name: Verify the installed executable
-        shell: pwsh
+      - name: Confirm the Go toolchain is native to the intended platform
+        shell: bash
+        env:
+          EXPECTED_PLATFORM: ${{ matrix.platform }}
         run: |
-          $name = if ($IsWindows) { 'stresswire.exe' } else { 'stresswire' }
-          $program = Join-Path $env:GOBIN $name
-          & $program version --json
-          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
-          & $program validate --config examples/resilience/bootstrap.yaml --targets examples/resilience/targets.yaml --suite-file examples/resilience/suite.yaml
-          exit $LASTEXITCODE
+          platform="$(go env GOHOSTOS)/$(go env GOHOSTARCH)"
+          printf 'Go host platform is %s\n' "$platform"
+          test "$platform" = "$EXPECTED_PLATFORM"
+      - run: go test -timeout 90s ./...
+      - name: Verify source installation, exit codes and reports
+        shell: bash
+        run: |
+          if [ "$RUNNER_OS" = Windows ]; then
+            python scripts/smoke-onboarding.py
+          else
+            python3 scripts/smoke-onboarding.py
+          fi
+      - name: Build and verify all five CGO-free release archives
+        if: matrix.platform == 'linux/amd64'
+        shell: bash
+        run: |
+          test -z "$(git status --porcelain --untracked-files=all)"
+          python3 scripts/release.py --out "$RUNNER_TEMP/stresswire-release"
+          cd "$RUNNER_TEMP/stresswire-release"
+          sha256sum --check SHA256SUMS

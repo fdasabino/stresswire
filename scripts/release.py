@@ -35,6 +35,19 @@ def license_files(source, dest):
     return [path.name for path in files]
 
 
+def copy_go_notices(go_root, dest):
+    license_path = go_root / "LICENSE"
+    homebrew = go_root.name == "libexec" and (go_root.parent / "INSTALL_RECEIPT.json").is_file()
+    if not license_path.is_file() and homebrew:
+        # Homebrew moves LICENSE to the formula prefix and leaves PATENTS in GOROOT.
+        license_path = go_root.parent / "LICENSE"
+    if not license_path.is_file():
+        raise SystemExit(f"missing Go licence: {license_path}")
+    license_files(go_root, dest)
+    if license_path.parent != go_root:
+        shutil.copyfile(license_path, dest / "LICENSE")
+
+
 def sha(path):
     digest = hashlib.sha256()
     with path.open("rb") as stream:
@@ -93,7 +106,7 @@ def assemble(target, root, module_cache, go_root, revision, modified, timestamp)
     shutil.copyfile(ROOT / "internal/management/ui/licenses.md", stage / "BROWSER-NOTICES.md")
     if (ROOT / "NOTICE").is_file():
         shutil.copyfile(ROOT / "NOTICE", stage / "NOTICE")
-    license_files(go_root, stage / "notices" / "go")
+    copy_go_notices(go_root, stage / "notices" / "go")
     app = package("SPDXRef-Application", "Stresswire", revision, "Apache-2.0")
     app["checksums"] = [{"algorithm": "SHA256", "checksumValue": sha(binary)}]
     packages = [app, package("SPDXRef-Go-stdlib", "Go standard library", toolchain, "BSD-3-Clause")]
