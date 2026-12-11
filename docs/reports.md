@@ -1,0 +1,24 @@
+# Resilience reports
+
+Use `stresswire test --json report.json --junit report.xml` or the retained export command `stresswire report --run ID --format json|junit` with management credentials. Output files are create-only. A failed assertion still produces reports. Startup or admission failures before a run is acknowledged have no durable report. When the CLI loses connectivity, the managed process may retain a report that can be exported later.
+
+## JSON
+
+JSON is the existing Checkpoint D persisted record. It contains the run and suite IDs, captured definition and catalog revisions, timestamps, state, duration, and scoped cleanup. Cases retain their original definitions, ordered steps, assertion results, redacted observations, and evidence limitations. Duration strings use Go’s duration notation. See the [run schema](openapi.json) and [resilience evidence contract](resilience-testing.md).
+
+## JUnit XML
+
+The XML is a projection for CI consumers. A test suite represents one run. Each recorded assertion is a test case under the suite and test identifier, with phase and ordinal in the case name. The execution case supplies available test duration. Suite properties carry the run ID, definition and catalog revisions, outcome and cleanup. Recovery and injected-fault assertions retain their type and outcome in their test cases.
+
+| Result | XML representation |
+| --- | --- |
+| Passed | Test case without a failure or error. |
+| Failed assertion | `failure`. |
+| Required evidence inconclusive | `error` with type `inconclusive`. |
+| Execution error | `error` with type `execution_error`. |
+| Cancelled or timed out | `error` with type `cancelled` or `timed_out`. Pending cases are represented as incomplete execution. |
+| Cleanup unconfirmed | Separate `cleanup` case with type `cleanup_failure`. |
+
+A CLI deadline can cancel a durable engine run. Its XML and JSON retain the recorded cancellation and the CLI returns 124. An external standalone teardown failure appears in the XML cleanup case and the CLI returns 5. JSON remains the authoritative engine record. Always gate CI on the CLI exit code rather than report presence or an XML parser’s interpretation of incomplete work.
+
+The reports omit raw request and response data, observed header values, secret URL parameters and capability tokens. XML uses fixed redacted explanations for errors and failures. JSON contains the authored definition, including expected scalar and header values. Keep secrets out of definitions and protect stored reports as project artifacts.

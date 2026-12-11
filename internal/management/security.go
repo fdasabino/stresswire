@@ -46,6 +46,11 @@ func LoadOrCreateToken(path string) (string, error) {
 	if !errors.Is(err, os.ErrExist) {
 		return "", fmt.Errorf("create management token file: %w", err)
 	}
+	return ReadToken(path)
+}
+
+// ReadToken reads an existing operator token without creating credentials.
+func ReadToken(path string) (string, error) {
 	info, err := os.Lstat(path)
 	if err != nil {
 		return "", fmt.Errorf("inspect management token file: %w", err)
@@ -53,7 +58,7 @@ func LoadOrCreateToken(path string) (string, error) {
 	if !info.Mode().IsRegular() || (runtime.GOOS != "windows" && info.Mode().Perm()&0o077 != 0) {
 		return "", errors.New("management token must be a private regular file (mode 0600)")
 	}
-	file, err = os.Open(path)
+	file, err := os.Open(path)
 	if err != nil {
 		return "", fmt.Errorf("open management token file: %w", err)
 	}

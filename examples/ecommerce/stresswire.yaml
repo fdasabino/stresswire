@@ -1,0 +1,9 @@
+server: {listen: "127.0.0.1:8080"}
+services:
+  - {name: payments, route: /payments, upstream: "http://127.0.0.1:8092", timeout: 500ms}
+scenarios:
+  - name: provider-unavailable
+    service: payments
+    rules:
+      - match: {method: GET, path: /authorize}
+        fault: {type: http_error, status: 503}

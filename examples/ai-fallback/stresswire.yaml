@@ -1,0 +1,9 @@
+server: {listen: "127.0.0.1:8080"}
+services:
+  - {name: provider, route: /provider, upstream: "http://127.0.0.1:8092", timeout: 500ms}
+scenarios:
+  - name: provider-rate-limited
+    service: provider
+    rules:
+      - match: {method: GET, path: /generate}
+        fault: {type: rate_limit, retry_after: 2}

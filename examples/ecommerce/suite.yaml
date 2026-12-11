@@ -1,0 +1,37 @@
+version: 1
+id: ecommerce-resilience
+tests:
+  - id: fallback-and-recovery
+    target: checkout-app
+    scenario: provider-unavailable
+    timeout: 5s
+    steps:
+      - kind: baseline
+        method: GET
+        path: /checkout
+        timeout: 1s
+        observe_for: 30ms
+        assertions:
+          - {type: status_equals, status: 200}
+          - {type: json_equals, pointer: /state, value_json: '"ready"'}
+          - {type: dependency_received, service: payments}
+      - kind: activate
+      - kind: request
+        method: GET
+        path: /checkout
+        timeout: 1s
+        observe_for: 30ms
+        assertions:
+          - {type: status_equals, status: 503}
+          - {type: duration_below, threshold: 750ms}
+          - {type: json_equals, pointer: /state, value_json: '"payment_unavailable"'}
+          - {type: fault_injected, service: payments, fault: http_error}
+      - kind: deactivate
+      - kind: verify
+        method: GET
+        path: /checkout
+        timeout: 1s
+        observe_for: 30ms
+        assertions:
+          - {type: recovered, statuses: [200]}
+          - {type: json_equals, pointer: /state, value_json: '"ready"'}

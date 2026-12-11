@@ -1,0 +1,58 @@
+name: Resilience example
+
+"on":
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  resilience:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    env:
+      GOTOOLCHAIN: local
+      CGO_ENABLED: '0'
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version-file: go.mod
+      - name: Build Stresswire from the checked-out revision
+        run: |
+          go mod download
+          go mod verify
+          make build
+          ./bin/stresswire version
+      - name: Run the checkout suite
+        id: resilience
+        shell: bash
+        run: |
+          code=0
+          sh examples/ci/run.sh ecommerce resilience-reports || code=$?
+          printf 'exit_code=%s\n' "$code" >> "$GITHUB_OUTPUT"
+      - name: Upload JSON and JUnit reports
+        if: always() && steps.resilience.outcome != 'skipped'
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: checkout-resilience-reports
+          path: |
+            resilience-reports/ecommerce.json
+            resilience-reports/ecommerce.xml
+          if-no-files-found: warn
+          retention-days: 7
+      - name: Gate further jobs on the resilience outcome
+        if: always()
+        shell: bash
+        env:
+          RESILIENCE_EXIT: ${{ steps.resilience.outputs.exit_code }}
+        run: |
+          if [ -z "$RESILIENCE_EXIT" ]; then
+            echo "Resilience execution did not start or did not record an exit code" >&2
+            exit 1
+          fi
+          exit "$RESILIENCE_EXIT"

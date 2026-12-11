@@ -98,3 +98,10 @@ The browser smoke driver creates isolated temporary state, starts the management
 | Desktop and compact | Capture real browser screenshots at the review widths. Walk the skip link, tabs, editing controls, timeline, dialogs, cancellation and report download by keyboard. Verify labels, focus entry and return, status announcements and horizontal overflow. |
 
 Keep credentials out of fixtures and browser logs. Compare only documented application and proxy fields. A fault badge, a returned HTTP status and the overall run result are three independent signals. Use `make web-verify` to run the frontend tests and compare regenerated API types and bundles with the checked-in assets. The browser smoke driver serves the console from the compiled Go executable.
+
+## Checkpoint E CLI and recipes
+
+- `go test ./cmd/stresswire -run TestCLI -count=1 -v` checks parsing, exit status, project scaffolding, report serialization, authenticated managed execution, and standalone execution, cancellation, timeout, state isolation and cleanup. The signal test uses a subprocess where the platform supports delivering an interrupt through Go.
+- `CGO_ENABLED=0 make smoke-cli` uses the real executable with the banking, checkout, account balance and provider fallback fixtures. It requires local loopback sockets, Node, Python 3 and a Go toolchain. It parses the JSON and XML reports and checks request-scoped capability propagation under concurrent traffic.
+- `make verify`, `make web-verify`, `make smoke-managed smoke-resilience smoke-browser`, `make vuln`, and `make workload benchmark` cover compatibility with the earlier checkpoints.
+- Validate a workflow run locally with `sh examples/ci/run.sh ecommerce REPORT_DIR`. The GitHub Actions example builds from the checked-out SHA and uploads only the generated reports, then gates on the captured test exit status. [CI guide](ci-resilience.md)

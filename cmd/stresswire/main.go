@@ -19,11 +19,9 @@ import (
 
 func main() {
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
-	defer stop()
-	if err := run(ctx, os.Args[1:], os.Stderr); err != nil {
-		slog.New(slog.NewJSONHandler(os.Stderr, nil)).Error("stresswire stopped", "error", err.Error())
-		os.Exit(1)
-	}
+	code := cli(ctx, os.Args[1:], os.Stdout, os.Stderr)
+	stop()
+	os.Exit(int(code))
 }
 
 func run(ctx context.Context, args []string, output io.Writer) error {
@@ -35,24 +33,25 @@ func run(ctx context.Context, args []string, output io.Writer) error {
 	flags.StringVar(&managed.listen, "management-listen", "127.0.0.1:8082", "numeric loopback management address")
 	flags.StringVar(&managed.tokenFile, "token-file", "", "management token path (default: management.token beside the database)")
 	flags.StringVar(&managed.testTargets, "test-targets", "", "startup YAML allowlist of applications under test")
+	flags.StringVar(&managed.testTargets, "targets", "", "alias for --test-targets")
 	flags.BoolVar(&managed.requestLogs, "managed-request-logs", false, "log each managed-mode proxy request")
 	if err := flags.Parse(args); err != nil {
 		if errors.Is(err, flag.ErrHelp) {
 			return nil
 		}
-		return err
+		return invalid(err)
 	}
 	if flags.NArg() != 0 || (*configPath == "" && managed.database == "") {
-		return errors.New("usage: stresswire -config path/to/stresswire.yaml or stresswire -db private-dir/stresswire.db [-config path/to/bootstrap.yaml]")
+		return invalid(errors.New("usage: stresswire -config path/to/stresswire.yaml or stresswire -db private-dir/stresswire.db [-config path/to/bootstrap.yaml]"))
 	}
 	var managementFlags bool
 	flags.Visit(func(f *flag.Flag) {
-		if f.Name == "management-listen" || f.Name == "token-file" || f.Name == "managed-request-logs" || f.Name == "test-targets" {
+		if f.Name == "management-listen" || f.Name == "token-file" || f.Name == "managed-request-logs" || f.Name == "test-targets" || f.Name == "targets" {
 			managementFlags = true
 		}
 	})
 	if managed.database == "" && managementFlags {
-		return errors.New("management flags require -db")
+		return invalid(errors.New("management flags require -db"))
 	}
 	var doc config.Document
 	if *configPath != "" {
@@ -60,9 +59,9 @@ func run(ctx context.Context, args []string, output io.Writer) error {
 		doc, err = config.LoadDocument(*configPath)
 		if err != nil {
 			if managed.database != "" {
-				return errors.New("could not read managed bootstrap YAML; check the file and configuration syntax")
+				return invalid(errors.New("could not read managed bootstrap YAML; check the file and configuration syntax"))
 			}
-			return err
+			return invalid(err)
 		}
 	}
 	var cfg config.Config
@@ -73,7 +72,7 @@ func run(ctx context.Context, args []string, output io.Writer) error {
 		cfg, err = doc.Startup.Compile()
 	}
 	if err != nil {
-		return fmt.Errorf("validate startup configuration: %w", err)
+		return invalid(fmt.Errorf("validate startup configuration: %w", err))
 	}
 	var level slog.Level
 	if err := level.UnmarshalText([]byte(cfg.LogLevel)); err != nil {

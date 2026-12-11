@@ -11,7 +11,7 @@ BENCH_COUNT ?= 3
 BENCH_TIME ?= 1s
 WORKLOAD_COUNT ?= 1
 
-.PHONY: build run run-managed smoke-managed smoke-browser smoke-resilience web-build web-verify fmt-check lint test test-unit test-integration test-race fuzz workload benchmark vuln verify
+.PHONY: build run run-managed smoke-managed smoke-browser smoke-resilience smoke-cli web-build web-verify fmt-check lint test test-unit test-integration test-race fuzz workload benchmark vuln verify
 
 build:
 	mkdir -p bin
@@ -32,6 +32,10 @@ smoke-browser: build
 
 smoke-resilience: build
 	GO="$(GO)" sh examples/resilience/smoke.sh
+
+smoke-cli: build
+	GO="$(GO)" NODE="$(NODE)" python3 tests/cli/smoke.py
+	GO="$(GO)" NODE="$(NODE)" python3 tests/cli/propagation.py
 
 web-build:
 	cd web && $(NPM) run build

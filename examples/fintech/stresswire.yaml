@@ -1,0 +1,9 @@
+server: {listen: "127.0.0.1:8080"}
+services:
+  - {name: bank, route: /bank, upstream: "http://127.0.0.1:8092", timeout: 500ms}
+scenarios:
+  - name: invalid-ledger-response
+    service: bank
+    rules:
+      - match: {method: GET, path: /ledger}
+        fault: {type: malformed_json}

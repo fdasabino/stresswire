@@ -6,22 +6,37 @@ Stresswire is a local HTTP reverse proxy for testing how your application handle
 
 Use file mode for versioned YAML fixtures and CI, or managed mode to update routes, scenarios and activation state through an authenticated loopback API without restarting. Managed mode stores the configuration in local SQLite and keeps only bounded, redacted recent events in memory. Both modes run in one executable.
 
-## Build and run
+## Quickstart
 
-Requires Go 1.27.5. Dependency downloads are needed for a first build. Running a built executable against local dependencies requires no external services.
+Requires Go 1.27.5. A first source build downloads the pinned Go modules. The compiled executable includes the console and runs the example entirely on loopback.
 
 ```sh
 make build
 ```
 
-- **File mode.** In one terminal run `go run ./examples/basic`. In another run `make run`. The [file-mode example](examples/basic/README.md) shows forwarding, injected failures, and JSON logs.
-- **Managed mode.** With the same synthetic upstream running, run `make run-managed`. The proxy listens on `127.0.0.1:8080`, the management API on `127.0.0.1:8082`, and the default example state lives under `.stresswire/`. Follow the [managed-mode example](examples/managed/README.md) to create and activate a scenario, inspect telemetry, and verify persisted settings after restart.
+In one terminal, start the synthetic account application and banking dependency.
 
-Open [the local console](http://127.0.0.1:8082/app/) in managed mode. Follow the [browser walkthrough](docs/browser-integration.md) to issue a one-time operator code. The console manages services and scenarios, shows live request details, and supports revision review and YAML transfer. Node is only needed to change or verify the frontend.
+```sh
+go run ./examples/resilience
+```
 
-In managed mode, the [resilience runner](docs/resilience-testing.md) can execute portable test suites against allowlisted applications. It evaluates explicitly declared application and dependency assertions, then persists a bounded run report. Follow the [synthetic example](examples/resilience/README.md) to compare a successful fallback and recovery test with a deliberately failing expectation.
+In another terminal, run the passing resilience case and write both reports.
 
-Use `make verify` for local checks, `make smoke-managed` for the managed example, and `make workload` for the asserted 10,000-request exercises. See the [verification guide](docs/verification.md) and [Checkpoint C2 report](docs/checkpoint-c2-report.md).
+```sh
+./bin/stresswire test --config examples/resilience/bootstrap.yaml \
+  --targets examples/resilience/targets.yaml --suite-file examples/resilience/suite.yaml \
+  --case fallback-and-recovery --json banking-run.json --junit banking-run.xml
+```
+
+The test checks the application's baseline, fallback during an injected banking outage, and recovery. The standalone command starts and stops an isolated loopback proxy. The [first test tutorial](docs/first-resilience-test.md) also shows a deliberately failing expectation.
+
+## Workflows
+
+- Use `stresswire start --config FILE` for the file-based proxy. Use `--db FILE` to enable the managed mode and embedded console. The [file example](examples/basic/README.md) and [managed example](examples/managed/README.md) cover both.
+- Use `stresswire ui` with the management address and private token file to issue a one-time console code. [CLI reference](docs/cli.md)
+- Run [checkout](examples/ecommerce/README.md), [account balance](examples/fintech/README.md), and [provider fallback](examples/ai-fallback/README.md) examples. [Capability propagation recipes](docs/integration-recipes.md)
+- Gate automation on the test exit code and retain JSON and JUnit evidence. [CI guide](docs/ci-resilience.md), [report formats](docs/reports.md)
+- Run `make verify` for Go checks, `make web-verify` for the embedded client, and `make smoke-cli` for the CLI and synthetic projects. [Verification guide](docs/verification.md)
 
 - [Configuration](docs/configuration.md) and [ownership](docs/configuration-lifecycle.md)
 - [Management API](docs/management-api.md) and [OpenAPI contract](docs/openapi.json)

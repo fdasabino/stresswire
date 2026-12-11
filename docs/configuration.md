@@ -42,3 +42,7 @@ The first matching rule wins. Its probability defaults to 1 and must be finite a
 | `malformed_json` | None | Returns 200 with deliberately invalid JSON and `application/json`. |
 
 Fields specific to other fault types are invalid. Synthetic bodies are limited to 64 KiB. HEAD receives the same status and headers as the corresponding synthetic GET response, with its body omitted. The example uses these same rules. See [the example configuration](../examples/basic/stresswire.yaml).
+
+## CLI validation and standalone tests
+
+Use `stresswire validate --config FILE` for file mode and add `--managed` when validating a bootstrap that may have an empty initial catalog. Supply `--targets FILE --suite-file FILE` to validate references against the startup allowlist and catalog offline. For standalone tests, set `server.listen` to a numeric loopback address with a free port, and configure the application’s dependency URL to point at that listener. The test target allowlist identifies the application itself. It must use a separate listener from Stresswire and the proxied dependencies. [CLI reference](cli.md), [tutorial](first-resilience-test.md)

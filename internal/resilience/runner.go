@@ -79,14 +79,19 @@ func NewRunner(ctx context.Context, store RunStore, handler *proxy.Handler, capt
 func (r *Runner) Targets() []string { return slices.Sorted(maps.Keys(r.targets)) }
 
 func (r *Runner) Validate(suite Suite) error {
+	document, _ := r.capture()
+	return ValidateSuite(suite, document, r.targets)
+}
+
+// ValidateSuite checks a portable suite against an explicit catalog and startup allowlist.
+func ValidateSuite(suite Suite, document config.Document, targets map[string]url.URL) error {
 	if err := suite.Validate(); err != nil {
 		return err
 	}
-	document, _ := r.capture()
-	return r.checkReferences(suite.Tests, document)
+	return checkReferences(suite.Tests, document, targets)
 }
 
-func (r *Runner) checkReferences(tests []Test, document config.Document) error {
+func checkReferences(tests []Test, document config.Document, targets map[string]url.URL) error {
 	services := make(map[string]bool, len(document.Services))
 	dependencies := make(map[string]bool, len(document.Services))
 	for _, service := range document.Services {
@@ -98,7 +103,7 @@ func (r *Runner) checkReferences(tests []Test, document config.Document) error {
 		dependencies[authority(*address)] = true
 	}
 	for i, test := range tests {
-		target, ok := r.targets[test.Target]
+		target, ok := targets[test.Target]
 		if !ok {
 			return invalid("tests[%d].target is absent from the startup allowlist", i)
 		}
@@ -174,7 +179,7 @@ func (r *Runner) prepare(record SuiteRecord, testID string) (plan, error) {
 	if err := record.Suite.Validate(); err != nil {
 		return plan{}, err
 	}
-	if err := r.checkReferences(tests, document); err != nil {
+	if err := checkReferences(tests, document, r.targets); err != nil {
 		return plan{}, err
 	}
 	work := plan{run: Run{

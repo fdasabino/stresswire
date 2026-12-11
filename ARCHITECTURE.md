@@ -95,3 +95,9 @@ flowchart LR
 ```
 
 The runner captures a catalog revision and compiles private test snapshots. A short-lived context credential establishes attribution and selects a private snapshot on proxy calls. The proxy consumes the credential and captures allowlisted completion facts. The main catalog remains owned by the control plane. The runner evaluates application and dependency evidence independently and publishes redacted lifecycle hints to the public event ring. [ADR 0006](docs/adr/0006-isolated-resilience-runs.md)
+
+## Checkpoint E
+
+The CLI dispatches commands under `cmd/stresswire`. File and managed startup use the existing server entry point. Connecting commands use the authenticated loopback API.
+
+Standalone tests compose the existing proxy listener, control plane, SQLite store and resilience runner in one process. A private temporary catalog is separate from all managed instances. The CLI loads a validated catalog and suite, starts the proxy, waits on the existing durable run record, drains the runner and listener, then removes temporary state. It writes the existing JSON report and an XML projection for CI. Managed tests use a saved suite revision and report from the selected instance. [ADR 0007](docs/adr/0007-command-line-and-headless-tests.md)

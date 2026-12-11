@@ -1,0 +1,37 @@
+version: 1
+id: ai-fallback-resilience
+tests:
+  - id: fallback-and-recovery
+    target: answer-app
+    scenario: provider-rate-limited
+    timeout: 5s
+    steps:
+      - kind: baseline
+        method: GET
+        path: /answer
+        timeout: 1s
+        observe_for: 30ms
+        assertions:
+          - {type: status_equals, status: 200}
+          - {type: json_equals, pointer: /mode, value_json: '"live"'}
+          - {type: dependency_received, service: provider}
+      - kind: activate
+      - kind: request
+        method: GET
+        path: /answer
+        timeout: 1s
+        observe_for: 30ms
+        assertions:
+          - {type: status_equals, status: 200}
+          - {type: duration_below, threshold: 750ms}
+          - {type: json_equals, pointer: /mode, value_json: '"fallback"'}
+          - {type: fault_injected, service: provider, fault: rate_limit}
+      - kind: deactivate
+      - kind: verify
+        method: GET
+        path: /answer
+        timeout: 1s
+        observe_for: 30ms
+        assertions:
+          - {type: recovered, statuses: [200]}
+          - {type: json_equals, pointer: /mode, value_json: '"live"'}
