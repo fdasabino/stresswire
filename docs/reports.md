@@ -6,9 +6,13 @@ Use `stresswire test --json report.json --junit report.xml` or the retained expo
 
 JSON is the existing Checkpoint D persisted record. It contains the run and suite IDs, captured definition and catalog revisions, timestamps, state, duration, and scoped cleanup. Those revisions identify the inputs to a run. The exported JSON record currently has no standalone report-format version. Cases retain their original definitions, ordered steps, assertion results, redacted observations, and evidence limitations. Observation samples can be reduced to fit the report limit. Use the correlated count and `report_observation_samples_truncated` limitation to interpret a shorter sample list. Duration strings use Go’s duration notation. See the [run schema](openapi.json) and [resilience evidence contract](resilience-testing.md).
 
+New run records include each case's `intent` and `state`. Only `intent: verified` paired with `state: passed` establishes verified resilience. A passing run can contain different intents. Reports recorded before intent was introduced lack the field and retain their original outcomes. Sample reduction does not change established assertions, counts, case intent or cleanup. A capture gap can make required evidence inconclusive.
+
 ## JUnit XML
 
 The XML is a projection for CI consumers. A test suite represents one run. Each recorded assertion is a test case under the suite and test identifier, with phase and ordinal in the case name. The execution case supplies available test duration. Suite properties carry the run ID, definition and catalog revisions, outcome and cleanup. The `report_observation_samples_truncated` property is `true` when any step reports reduced samples. Recovery and injected-fault assertions retain their type and outcome in their test cases.
+
+Where case intent was recorded, `case.<id>.intent` and `case.<id>.outcome` carry the same intent and state as JSON. Older records omit these properties.
 
 | Result | XML representation |
 | --- | --- |

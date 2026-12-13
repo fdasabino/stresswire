@@ -14,7 +14,7 @@ import (
 const maxBody = 64 << 10
 const maxEvidenceSamples = 8
 
-func (r *Runner) httpStep(ctx context.Context, target string, snapshot *proxy.Snapshot, step Step, index int, faultsObserved map[string]bool) StepResult {
+func (r *Runner) httpStep(ctx context.Context, test *TestResult, snapshot *proxy.Snapshot, step Step, index int, faultsObserved map[string]bool) StepResult {
 	result := StepResult{Index: index, Kind: step.Kind, State: Passed}
 	scope, err := r.proxy.Observe(ctx, snapshot)
 	if err != nil {
@@ -22,13 +22,13 @@ func (r *Runner) httpStep(ctx context.Context, target string, snapshot *proxy.Sn
 		return result
 	}
 	// The close owns cancellation of any outstanding scoped proxy requests.
-	exchange, requestErr := r.request(ctx, target, step, scope.Token())
+	exchange, requestErr := r.request(ctx, test.Definition.Target, step, scope.Token())
 	if requestErr == nil {
 		requestErr = wait(ctx, step.ObserveFor)
 	}
 	exchange.events, exchange.incomplete = scope.Close()
-	result.Evidence = exchange.evidence()
 	if requestErr != nil {
+		result.Evidence = exchange.evidence()
 		switch {
 		case errors.Is(requestErr, context.Canceled) || errors.Is(requestErr, context.DeadlineExceeded):
 			result.State, result.Reason = stopped(requestErr)
@@ -43,18 +43,25 @@ func (r *Runner) httpStep(ctx context.Context, target string, snapshot *proxy.Sn
 		return result
 	}
 	evaluation := assertions{exchange: exchange, faultPreviouslyObserved: faultsObserved}
+	if test.Intent == IntentVerified {
+		evaluation.verifiedService = test.ScenarioService
+	}
 	for i, assertion := range step.Assertions {
 		evaluated := evaluation.evaluate(i, assertion)
 		result.State = mergeState(result.State, evaluated.State)
 		result.Assertions = append(result.Assertions, evaluated)
+		if evaluation.verifiedService != "" && step.Kind == "request" && assertion.Type == "fault_injected" && evaluated.State == Passed {
+			faultsObserved[assertion.Service] = true
+		}
 	}
-	if step.Kind == "request" && !exchange.incomplete {
+	if test.Intent == IntentLegacy && step.Kind == "request" && !exchange.incomplete {
 		for _, event := range exchange.events {
 			if event.Request.Fault != "" {
 				faultsObserved[event.Request.Service] = true
 			}
 		}
 	}
+	result.Evidence = exchange.evidence()
 	return result
 }
 

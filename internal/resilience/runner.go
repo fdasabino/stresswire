@@ -114,13 +114,22 @@ func checkReferences(tests []Test, document config.Document, targets map[string]
 		if target.Host == listen.Server.Listen || dependencies[authority(target)] {
 			return invalid("tests[%d].target must have an application authority distinct from the proxy and its dependencies", i)
 		}
-		if !slices.ContainsFunc(document.Scenarios, func(s config.ScenarioDefinition) bool { return s.Name == test.Scenario }) {
-			return invalid("tests[%d].scenario does not exist in the catalog", i)
+		var scenarioService string
+		if test.Scenario != "" {
+			index := slices.IndexFunc(document.Scenarios, func(s config.ScenarioDefinition) bool { return s.Name == test.Scenario })
+			if index < 0 {
+				return invalid("tests[%d].scenario does not exist in the catalog", i)
+			}
+			scenarioService = document.Scenarios[index].Service
 		}
 		for j, step := range test.Steps {
 			for k, assertion := range step.Assertions {
 				if assertion.Service != "" && !services[assertion.Service] {
 					return invalid("tests[%d].steps[%d].assertions[%d].service does not exist in the catalog", i, j, k)
+				}
+				if test.Intent == IntentVerified && (assertion.Type == "fault_injected" || assertion.Type == "fault_within") &&
+					assertion.Service != scenarioService {
+					return invalid("tests[%d].steps[%d].assertions[%d].service must match the verified scenario's service", i, j, k)
 				}
 			}
 		}
@@ -185,8 +194,8 @@ func (r *Runner) prepare(record SuiteRecord, testID string) (plan, error) {
 	work := plan{run: Run{
 		Suite: record.Suite.ID, DefinitionRevision: record.Revision, CatalogRevision: revision,
 		State: Queued, QueuedAt: time.Now().UTC(), Cleanup: "pending",
-		Tests: make([]TestResult, 0, len(tests)),
-	}}
+		Tests: make([]TestResult, len(tests)),
+	}, active: make([]*proxy.Snapshot, len(tests))}
 	document.Scenarios = slices.Clone(document.Scenarios)
 	for i := range document.Scenarios {
 		document.Scenarios[i].Enabled = false
@@ -196,7 +205,15 @@ func (r *Runner) prepare(record SuiteRecord, testID string) (plan, error) {
 		return plan{}, err
 	}
 	work.baseline = r.proxy.Prepare(baseline, revision)
-	for _, test := range tests {
+	for i, test := range tests {
+		result := &work.run.Tests[i]
+		*result = TestResult{
+			Definition: test, Intent: test.caseIntent(), State: Queued,
+			Steps: make([]StepResult, 0, len(test.Steps)),
+		}
+		if test.Scenario == "" {
+			continue
+		}
 		index := slices.IndexFunc(document.Scenarios, func(s config.ScenarioDefinition) bool { return s.Name == test.Scenario })
 		scenario := &document.Scenarios[index]
 		raw, err := json.Marshal(scenario, config.JSONOptions())
@@ -210,11 +227,8 @@ func (r *Runner) prepare(record SuiteRecord, testID string) (plan, error) {
 		if err != nil {
 			return plan{}, err
 		}
-		work.active = append(work.active, r.proxy.Prepare(active, revision))
-		work.run.Tests = append(work.run.Tests, TestResult{
-			Definition: test, ScenarioService: scenario.Service, ScenarioDigest: hex.EncodeToString(hash[:]), State: Queued,
-			Steps: make([]StepResult, 0, len(test.Steps)),
-		})
+		work.active[i] = r.proxy.Prepare(active, revision)
+		result.ScenarioService, result.ScenarioDigest = scenario.Service, hex.EncodeToString(hash[:])
 	}
 	return work, nil
 }
@@ -343,7 +357,7 @@ func (r *Runner) runTest(parent context.Context, work *plan, index int) (reason 
 				result.State, result.Reason = stopped(err)
 			}
 		default:
-			result = r.httpStep(ctx, test.Definition.Target, snapshot, step, i, faultsObserved)
+			result = r.httpStep(ctx, test, snapshot, step, i, faultsObserved)
 		}
 		result.Duration = time.Since(stepStart)
 		test.Steps = append(test.Steps, result)

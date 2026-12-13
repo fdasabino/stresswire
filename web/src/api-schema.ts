@@ -824,14 +824,19 @@ export interface components {
             /** @description Go duration string. */
             duration: string;
         };
+        /** @enum {string} */
+        ResilienceCaseIntent: "legacy" | "application_only" | "verified";
         ResilienceTest: {
             id: string;
             target: string;
-            scenario: string;
+            /** @description Required for a fault plan. Application-only cases can omit the scenario and use request steps alone. */
+            scenario?: string;
+            /** @description Omission preserves the legacy contract. Verified cases require an expected fault and application assertion during activation and an explicit recovery assertion in the final verify step. */
+            intent?: components["schemas"]["ResilienceCaseIntent"];
             /** @description Go duration string. */
             timeout: string;
             steps: components["schemas"]["TestStep"][];
-        };
+        } & (unknown & unknown);
         TestSuite: {
             /** @constant */
             version: 1;
@@ -900,8 +905,10 @@ export interface components {
         };
         TestCaseResult: {
             definition: components["schemas"]["ResilienceTest"];
-            scenario_service: string;
-            scenario_digest: string;
+            /** @description Effective case intent recorded by new runs. Only verified intent with a passed case state establishes verified resilience. Absent in historical records. */
+            intent?: components["schemas"]["ResilienceCaseIntent"];
+            scenario_service?: string;
+            scenario_digest?: string;
             /** @enum {string} */
             state: "queued" | "running" | "passed" | "failed" | "cancelled" | "timed_out" | "execution_error" | "inconclusive";
             /** Format: date-time */

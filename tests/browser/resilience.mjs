@@ -124,7 +124,28 @@ export async function exerciseResilience({
   await until("restored suite order", async () =>
     (await readSuite()).suite.tests[0].id === "fallback-and-recovery");
 
+  const withIntent = await readSuite();
+  const verified = withIntent.suite.tests[0];
+  verified.intent = "verified";
+  withIntent.suite.tests.push({
+    id: "application-only", target: verified.target, intent: "application_only", timeout: verified.timeout,
+    steps: [{ ...verified.steps[0], kind: "request", assertions: [{ type: "status_equals", status: 200 }] }],
+  });
+  await replaceSuite(withIntent);
+  await click(`nav a[href="${app}"]`);
+  await click(`a[href="${suite}"]`);
+  await click(`a[href="${suite}/tests/application-only"]`);
+  await click(`a[href="${suite}/tests/application-only/edit"]`);
+  await button("Save changes");
+  await contains("application-only case details", "Application only");
+  await button("Run test");
+  await status("Passed");
+  await contains("application-only run intent", "Application only");
+  await click(`nav a[href="${app}"]`);
+  await click(`a[href="${suite}"]`);
+
   const passed = await runCase("fallback-and-recovery", "Passed");
+  await contains("verified run intent", "Verified resilience");
   await contains("recovery assertion", "Recovery verification");
   await click(`nav a[href="${app}"]`);
   await click(`a[href="${suite}"]`);

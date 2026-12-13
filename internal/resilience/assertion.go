@@ -10,7 +10,9 @@ import (
 	"strings"
 	"time"
 
+	"github.com/fdasabino/stresswire/internal/faults"
 	"github.com/fdasabino/stresswire/internal/proxy"
+	"github.com/fdasabino/stresswire/internal/telemetry"
 )
 
 type exchange struct {
@@ -27,6 +29,7 @@ type exchange struct {
 type assertions struct {
 	exchange
 	faultPreviouslyObserved map[string]bool
+	verifiedService         string
 }
 
 func (data assertions) evaluate(index int, def Assertion) AssertionResult {
@@ -67,6 +70,9 @@ func (data assertions) evaluate(index int, def Assertion) AssertionResult {
 		}
 	case "recovered":
 		result.ObservedStatus = data.status
+		if data.verifiedService != "" {
+			return data.verifiedRecovery(result, def)
+		}
 		if data.bodyLimited {
 			result.State, result.Reason = Inconclusive, "response_body_limit"
 			return result
@@ -84,13 +90,30 @@ func (data assertions) evaluate(index int, def Assertion) AssertionResult {
 	return result
 }
 
+func (data assertions) verifiedRecovery(result AssertionResult, def Assertion) AssertionResult {
+	if !slices.Contains(def.Statuses, data.status) {
+		return result
+	}
+	service := data.verifiedService
+	if data.incomplete || !data.faultPreviouslyObserved[service] || !slices.ContainsFunc(data.events, func(o proxy.Observation) bool {
+		request := o.Request
+		return request.Service == service && request.Fault == "" && request.Forwarded && request.Outcome == telemetry.Forwarded &&
+			o.UpstreamResponded && !request.UpstreamError
+	}) {
+		result.State, result.Reason = Inconclusive, "missing_fault_or_restored_dependency_evidence"
+	} else {
+		result.State = Passed
+	}
+	return result
+}
+
 func (data assertions) proxyAssertion(result AssertionResult, def Assertion) AssertionResult {
 	if data.incomplete {
 		result.State, result.Reason = Inconclusive, "incomplete_proxy_observation"
 		return result
 	}
 	count := 0
-	confirmed := false
+	confirmed, reachedFaultDecision, expectedFaultInterrupted := false, false, false
 	for _, event := range data.events {
 		request := event.Request
 		if request.Service != def.Service {
@@ -103,7 +126,14 @@ func (data assertions) proxyAssertion(result AssertionResult, def Assertion) Ass
 		case "upstream_error":
 			confirmed = confirmed || request.UpstreamError
 		case "fault_injected":
-			confirmed = confirmed || string(request.Fault) == def.Fault
+			reachedFaultDecision = reachedFaultDecision || request.Forwarded || request.Fault != ""
+			if string(request.Fault) == def.Fault {
+				if data.verifiedService == "" || request.Fault == faults.Latency || request.Outcome == telemetry.Injected {
+					confirmed = true
+				} else {
+					expectedFaultInterrupted = true
+				}
+			}
 		case "fault_within":
 			if string(request.Fault) == def.Fault && !event.FaultAt.Before(data.start) && event.FaultAt.Sub(data.start) <= def.Threshold {
 				confirmed = true
@@ -127,6 +157,12 @@ func (data assertions) proxyAssertion(result AssertionResult, def Assertion) Ass
 	}
 	if confirmed {
 		result.State = Passed
+	} else if data.verifiedService != "" && def.Type == "fault_injected" {
+		if reachedFaultDecision && !expectedFaultInterrupted {
+			result.Reason = "expected_fault_not_observed"
+		} else {
+			result.State, result.Reason = Inconclusive, "insufficient_fault_evidence"
+		}
 	}
 	return result
 }

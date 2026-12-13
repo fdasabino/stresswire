@@ -47,12 +47,47 @@ type Suite struct {
 	Tests   []Test `json:"tests" yaml:"tests"`
 }
 
+type CaseIntent string
+
+const (
+	IntentLegacy          CaseIntent = "legacy"
+	IntentApplicationOnly CaseIntent = "application_only"
+	IntentVerified        CaseIntent = "verified"
+)
+
+func (intent *CaseIntent) UnmarshalText(text []byte) error {
+	value := CaseIntent(text)
+	switch value {
+	case IntentLegacy, IntentApplicationOnly, IntentVerified:
+		*intent = value
+		return nil
+	default:
+		return errors.New("intent must be legacy, application_only or verified")
+	}
+}
+
+func (intent *CaseIntent) UnmarshalJSON(raw []byte) error {
+	var value string
+	if err := json.Unmarshal(raw, &value); err != nil {
+		return err
+	}
+	return intent.UnmarshalText([]byte(value))
+}
+
 type Test struct {
 	ID       string        `json:"id" yaml:"id"`
 	Target   string        `json:"target" yaml:"target"`
-	Scenario string        `json:"scenario" yaml:"scenario"`
+	Scenario string        `json:"scenario,omitempty" yaml:"scenario,omitempty"`
+	Intent   CaseIntent    `json:"intent,omitempty" yaml:"intent,omitempty"`
 	Timeout  time.Duration `json:"timeout" yaml:"timeout"`
 	Steps    []Step        `json:"steps" yaml:"steps"`
+}
+
+func (t Test) caseIntent() CaseIntent {
+	if t.Intent == "" {
+		return IntentLegacy
+	}
+	return t.Intent
 }
 
 type Step struct {
@@ -171,18 +206,30 @@ func (s Suite) Validate() error {
 }
 
 func (t Test) validate() error {
-	if !ValidID(t.ID) || !ValidID(t.Target) || !ValidID(t.Scenario) {
-		return errors.New("id, target and scenario must be lowercase identifiers")
+	if !ValidID(t.ID) || !ValidID(t.Target) {
+		return errors.New("id and target must be lowercase identifiers")
 	}
 	if t.Timeout <= 0 || t.Timeout > time.Minute {
 		return errors.New("timeout must be positive and at most 1m")
+	}
+	switch t.caseIntent() {
+	case IntentApplicationOnly:
+		if t.Scenario == "" {
+			return t.validateDirectRequests()
+		}
+	case IntentLegacy, IntentVerified:
+	default:
+		return errors.New("intent must be legacy, application_only or verified")
+	}
+	if !ValidID(t.Scenario) {
+		return errors.New("scenario must be a lowercase identifier")
 	}
 	if len(t.Steps) < 5 || len(t.Steps) > MaxSteps || t.Steps[0].Kind != "baseline" || t.Steps[len(t.Steps)-1].Kind != "verify" {
 		return fmt.Errorf("steps must begin with baseline, end with verify and contain 5 to %d steps", MaxSteps)
 	}
 	stage, assertions := 0, 0
 	for i, step := range t.Steps {
-		if err := step.validate(); err != nil {
+		if err := t.validateStep(step); err != nil {
 			return fmt.Errorf("steps[%d]: %w", i, err)
 		}
 		assertions += len(step.Assertions)
@@ -204,6 +251,69 @@ func (t Test) validate() error {
 	}
 	if assertions > MaxAssertions || stage != 5 {
 		return fmt.Errorf("plan must use at most %d assertions and complete baseline, activation, request, deactivation and verification", MaxAssertions)
+	}
+	if t.Intent == IntentVerified {
+		return t.validateVerifiedEvidence()
+	}
+	return nil
+}
+
+func (t Test) validateDirectRequests() error {
+	if len(t.Steps) == 0 || len(t.Steps) > MaxSteps {
+		return fmt.Errorf("application_only cases without a scenario require 1 to %d request steps", MaxSteps)
+	}
+	assertions := 0
+	for i, step := range t.Steps {
+		if step.Kind != "request" {
+			return fmt.Errorf("steps[%d]: only request steps are allowed without a scenario", i)
+		}
+		if err := t.validateStep(step); err != nil {
+			return fmt.Errorf("steps[%d]: %w", i, err)
+		}
+		assertions += len(step.Assertions)
+	}
+	if assertions > MaxAssertions {
+		return fmt.Errorf("plan must use at most %d assertions", MaxAssertions)
+	}
+	return nil
+}
+
+func (t Test) validateStep(step Step) error {
+	if err := step.validate(); err != nil {
+		return err
+	}
+	if t.Intent == IntentApplicationOnly {
+		for i, assertion := range step.Assertions {
+			if !assertion.application() {
+				return fmt.Errorf("assertions[%d]: application_only cases accept application assertions only", i)
+			}
+		}
+	}
+	return nil
+}
+
+func (t Test) validateVerifiedEvidence() error {
+	pairedFault, recovery := false, false
+	for i, step := range t.Steps {
+		for j, assertion := range step.Assertions {
+			switch assertion.Type {
+			case "fault_injected", "fault_within":
+				if step.Kind != "request" {
+					return fmt.Errorf("steps[%d].assertions[%d]: verified fault assertions require an active request step", i, j)
+				}
+				if assertion.Type == "fault_injected" && slices.ContainsFunc(step.Assertions, Assertion.application) {
+					pairedFault = true
+				}
+			case "recovered":
+				recovery = true
+			}
+		}
+	}
+	if !pairedFault {
+		return errors.New("verified cases require fault_injected and an application assertion in the same active request step")
+	}
+	if !recovery {
+		return errors.New("verified cases require a recovered assertion in the final verify step")
 	}
 	return nil
 }
@@ -244,6 +354,15 @@ func (s Step) validate() error {
 		return errors.New("only request steps accept HTTP or assertion fields")
 	}
 	return nil
+}
+
+func (a Assertion) application() bool {
+	switch a.Type {
+	case "status_equals", "status_in", "duration_below", "header_equals", "json_equals", "json_exists":
+		return true
+	default:
+		return false
+	}
 }
 
 func (a Assertion) validate(verify bool) error {

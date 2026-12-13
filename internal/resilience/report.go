@@ -69,8 +69,9 @@ type RunSummary struct {
 
 type TestResult struct {
 	Definition      Test          `json:"definition"`
-	ScenarioService string        `json:"scenario_service"`
-	ScenarioDigest  string        `json:"scenario_digest"`
+	Intent          CaseIntent    `json:"intent,omitempty"`
+	ScenarioService string        `json:"scenario_service,omitempty"`
+	ScenarioDigest  string        `json:"scenario_digest,omitempty"`
 	State           State         `json:"state"`
 	StartedAt       time.Time     `json:"started_at,omitzero"`
 	CompletedAt     time.Time     `json:"completed_at,omitzero"`

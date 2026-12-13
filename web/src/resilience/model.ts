@@ -72,6 +72,20 @@ export const assertionNames: Record<Assertion["type"], string> = {
 
 export const allowedHeaders = ["Content-Type", "Cache-Control", "Retry-After", "X-Test-Mode"];
 
+export const caseIntents: Record<Schema["ResilienceCaseIntent"], string> = {
+  legacy: "Legacy",
+  application_only: "Application only",
+  verified: "Verified resilience",
+};
+
+export function directApplicationCase(test: TestCase) {
+  return test.intent === "application_only" && !test.scenario;
+}
+
+export function applicationAssertion(type: string) {
+  return ["status_equals", "status_in", "duration_below", "header_equals", "json_equals", "json_exists"].includes(type);
+}
+
 export function isRequest(step: Step): step is RequestStep {
   return "assertions" in step;
 }
@@ -161,11 +175,12 @@ export function assertionProblem(assertion: Assertion, step: RequestStep, servic
 export function caseProblem(value: TestCase, targets: string[], scenarios: string[], services: string[]) {
   if (!identifiers.test(value.id)) return { message: "Enter a test ID starting with a lowercase letter, using up to 63 letters, digits, hyphens or underscores." };
   if (!targets.includes(value.target)) return { message: "Select an application from the startup allowlist." };
-  if (!scenarios.includes(value.scenario)) return { message: "Select a saved dependency scenario." };
+  if (!directApplicationCase(value) && !scenarios.includes(value.scenario ?? "")) return { message: "Select a saved dependency scenario." };
   if (!durationIn(value.timeout, 60000)) return { message: "Enter a positive test timeout up to 1m." };
   const total = value.steps.reduce((n, step) => n + (isRequest(step) ? step.assertions.length : 0), 0);
   if (total > 32) return { message: "A test can contain up to 32 assertions." };
   for (const [stepIndex, step] of value.steps.entries()) {
+    if (directApplicationCase(value) && step.kind !== "request") return { stepIndex, message: "Use request steps in a case without a scenario." };
     if (step.kind === "wait" && !durationIn(step.duration, 15000)) return { stepIndex, message: "Enter a positive wait up to 15s." };
     if (!isRequest(step)) continue;
     if (!/^\/[a-zA-Z0-9/._~-]*$/.test(step.path) || step.path.length > 256 || step.path.includes("//")
@@ -176,6 +191,9 @@ export function caseProblem(value: TestCase, targets: string[], scenarios: strin
     if (step.observe_for && !durationIn(step.observe_for, 2000, true)) return { stepIndex, message: "Enter an observation duration from 0 to 2s." };
     if (step.assertions.length === 0) return { stepIndex, message: "Add at least one assertion to this request." };
     for (const [assertionIndex, assertion] of step.assertions.entries()) {
+      if (value.intent === "application_only" && !applicationAssertion(assertion.type)) {
+        return { stepIndex, assertionIndex, message: "Use an application assertion in an application-only case." };
+      }
       const message = assertionProblem(assertion, step, services);
       if (message) return { stepIndex, assertionIndex, message };
     }
@@ -239,8 +257,10 @@ export const evidenceReasons: Record<string, string> = {
   assertion_failed: "One or more assertions failed.",
   cancelled: "Cancellation stopped the run.",
   deadline_exceeded: "The execution deadline was reached.",
+  expected_fault_not_observed: "The intended dependency was exercised without the expected fault.",
   incomplete_proxy_observation: "The proxy observation window was incomplete.",
   insufficient_evidence: "The runner could not establish the required evidence.",
+  insufficient_fault_evidence: "Attributed requests did not establish whether the expected fault was applied.",
   invalid_json_response: "The application response was not valid JSON.",
   missing_fault_or_restored_dependency_evidence: "Restoration requires both an observed fault and a restored dependency response.",
   no_correlated_proxy_events: "No attributed dependency calls were captured.",

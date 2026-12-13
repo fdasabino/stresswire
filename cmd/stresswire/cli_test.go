@@ -154,7 +154,7 @@ func TestCLIStandalone(t *testing.T) {
 		w.WriteHeader(200)
 	}))
 	defer upstream.Close()
-	for _, outcome := range []string{"passed", "failed", "inconclusive", "cancelled", "timeout", "occupied"} {
+	for _, outcome := range []string{"passed", "failed", "absent-fault", "inconclusive", "application-only", "cancelled", "timeout", "occupied"} {
 		t.Run(outcome, func(t *testing.T) {
 			listener, err := net.Listen("tcp", "127.0.0.1:0")
 			if err != nil {
@@ -169,6 +169,10 @@ func TestCLIStandalone(t *testing.T) {
 			var appCalls atomic.Int32
 			app := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 				appCalls.Add(1)
+				if outcome == "application-only" {
+					w.WriteHeader(200)
+					return
+				}
 				request, err := http.NewRequestWithContext(r.Context(), "GET", "http://"+address+"/bank/balance", nil)
 				if err != nil {
 					w.WriteHeader(500)
@@ -201,16 +205,31 @@ func TestCLIStandalone(t *testing.T) {
 				}
 				return path
 			}
-			configFile := write("config.yaml", strings.NewReplacer("127.0.0.1:8080", address, "http://127.0.0.1:8092", upstream.URL).Replace(starterConfig))
+			proxyConfig := starterConfig
+			if outcome == "application-only" {
+				proxyConfig, _, _ = strings.Cut(proxyConfig, "scenarios:")
+			}
+			configFile := write("config.yaml", strings.NewReplacer("127.0.0.1:8080", address, "http://127.0.0.1:8092", upstream.URL).Replace(proxyConfig))
 			targets := write("targets.yaml", strings.ReplaceAll(starterTargets, "http://127.0.0.1:8091", app.URL))
 			definition, err := resilience.ParseSuite(strings.NewReader(starterSuite))
 			if err != nil {
 				t.Fatal(err)
 			}
-			step := &definition.Tests[0].Steps[2]
-			step.Assertions = step.Assertions[:1]
+			test := &definition.Tests[0]
+			test.Intent = resilience.IntentVerified
+			step := &test.Steps[2]
+			step.Assertions[1] = resilience.Assertion{Type: "status_equals", Status: 200}
 			if outcome == "failed" {
-				step.Assertions = append(step.Assertions, resilience.Assertion{Type: "status_equals", Status: 503})
+				step.Assertions[1].Status = 503
+			}
+			if outcome == "absent-fault" {
+				step.Assertions[0].Fault = string(faults.RateLimit)
+			}
+			if outcome == "application-only" {
+				test.Intent, test.Scenario = resilience.IntentApplicationOnly, ""
+				direct := test.Steps[0]
+				direct.Kind = "request"
+				test.Steps = []resilience.Step{direct}
 			}
 			if outcome == "cancelled" || outcome == "timeout" {
 				steps := definition.Tests[0].Steps
@@ -288,7 +307,8 @@ func TestCLIStandalone(t *testing.T) {
 				}
 				code, body, diag = invoke(t, ctx, args...)
 			}
-			want := map[string]exitCode{"passed": ok, "failed": assertionFailed, "inconclusive": inconclusive,
+			want := map[string]exitCode{"passed": ok, "failed": assertionFailed, "absent-fault": assertionFailed,
+				"inconclusive": inconclusive, "application-only": ok,
 				"cancelled": cancelled, "timeout": timedOut, "occupied": executionError}[outcome]
 			if code != want {
 				t.Fatalf("exit %d instead of %d: %s\n%s", code, want, body, diag)
@@ -302,6 +322,17 @@ func TestCLIStandalone(t *testing.T) {
 			var run resilience.Run
 			if err := json.Unmarshal([]byte(body), &run, config.JSONOptions()); err != nil || run.Cleanup != "released" {
 				t.Fatalf("cleanup and report: %v %s", err, body)
+			}
+			result := run.Tests[0]
+			if result.Intent != test.Intent {
+				t.Fatalf("recorded intent = %q, want %q", result.Intent, test.Intent)
+			}
+			if outcome == "application-only" && (result.ScenarioService != "" || result.State != resilience.Passed ||
+				len(result.Steps) != 1 || result.Steps[0].Evidence.Correlated != 0) {
+				t.Fatalf("application-only test required dependency evidence: %+v", result)
+			}
+			if outcome == "absent-fault" && result.Steps[2].Assertions[0].Reason != "expected_fault_not_observed" {
+				t.Fatalf("absent fault was not conclusive: %+v", result.Steps[2].Assertions[0])
 			}
 			if rebound, err := net.Listen("tcp", address); err != nil {
 				t.Fatalf("standalone listener was not reclaimed: %v", err)
@@ -396,6 +427,10 @@ func TestCLIManagedRunAndRetainedReport(t *testing.T) {
 	}))
 	defer upstream.Close()
 	app := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path == "/app-only" {
+			w.WriteHeader(200)
+			return
+		}
 		path, attempts := "/bank/balance", 1
 		if strings.HasPrefix(r.URL.Path, "/bulk/") {
 			path, attempts = r.URL.Path, requestsPerBulkStep
@@ -550,7 +585,8 @@ func TestCLIManagedRunAndRetainedReport(t *testing.T) {
 	bulk := resilience.Suite{Version: resilience.Version, ID: "report-budget"}
 	for i := range resilience.MaxTests {
 		test := resilience.Test{
-			ID: "case-" + strconv.Itoa(i), Target: "account-application", Scenario: "bulk-latency", Timeout: 15 * time.Second,
+			ID: "case-" + strconv.Itoa(i), Target: "account-application", Scenario: "bulk-latency",
+			Intent: resilience.IntentVerified, Timeout: 15 * time.Second,
 		}
 		for index := range resilience.MaxSteps {
 			kind := "request"
@@ -595,8 +631,8 @@ func TestCLIManagedRunAndRetainedReport(t *testing.T) {
 		t.Fatalf("large run state=%s cleanup=%s cases=%d bytes=%d", large.State, large.Cleanup, len(large.Tests), len(report))
 	}
 	for _, test := range large.Tests {
-		if len(test.Steps) != resilience.MaxSteps {
-			t.Fatalf("%s recorded %d steps", test.Definition.ID, len(test.Steps))
+		if len(test.Steps) != resilience.MaxSteps || test.Intent != resilience.IntentVerified || test.State != resilience.Passed {
+			t.Fatalf("%s recorded %d steps with %s intent and %s state", test.Definition.ID, len(test.Steps), test.Intent, test.State)
 		}
 		for _, step := range test.Steps {
 			evidence := step.Evidence
@@ -642,5 +678,50 @@ func TestCLIManagedRunAndRetainedReport(t *testing.T) {
 	code, _, diag = invoke(t, ctx, append([]string{"test", "--suite", suite.ID, "--case", suite.Tests[0].ID}, flags...)...)
 	if code != ok {
 		t.Fatalf("next run after large report: exit %d: %s", code, diag)
+	}
+
+	legacy := suite.Tests[0]
+	verified := legacy
+	verified.ID, verified.Intent = "verified", resilience.IntentVerified
+	application := legacy
+	application.ID, application.Intent, application.Scenario = "application", resilience.IntentApplicationOnly, ""
+	direct := application.Steps[0]
+	direct.Kind, direct.Path = "request", "/app-only"
+	application.Steps = []resilience.Step{direct}
+	mixed := resilience.Suite{Version: resilience.Version, ID: "mixed", Tests: []resilience.Test{verified, application, legacy}}
+	importSuite(mixed)
+	mixedXML := filepath.Join(dir, "mixed.xml")
+	code, report, diag = invoke(t, ctx, append([]string{"test", "--suite", mixed.ID, "--junit", mixedXML}, flags...)...)
+	if code != ok {
+		t.Fatalf("mixed managed run: exit %d: %s", code, diag)
+	}
+	var finished resilience.Run
+	if err := json.Unmarshal([]byte(report), &finished, config.JSONOptions()); err != nil {
+		t.Fatal(err)
+	}
+	managedRun, original, err := client.report(ctx, finished.ID)
+	if err != nil || strings.TrimSpace(string(original)) != strings.TrimSpace(report) ||
+		finished.State != resilience.Passed || managedRun.State != finished.State || len(finished.Tests) != len(mixed.Tests) {
+		t.Fatalf("mixed management and CLI outcomes differ: %+v %v", managedRun, err)
+	}
+	xmlReport, err = os.ReadFile(mixedXML)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var mixedJUnit junitSuite
+	if err := xml.Unmarshal(xmlReport, &mixedJUnit); err != nil || mixedJUnit.Failures != 0 || mixedJUnit.Errors != 0 {
+		t.Fatalf("mixed JUnit outcome: %+v %v", mixedJUnit, err)
+	}
+	for i, intent := range []resilience.CaseIntent{resilience.IntentVerified, resilience.IntentApplicationOnly, resilience.IntentLegacy} {
+		result := finished.Tests[i]
+		prefix := "case." + result.Definition.ID
+		if result.Intent != intent || result.State != resilience.Passed ||
+			!slices.Contains(mixedJUnit.Properties, junitProperty{prefix + ".intent", string(intent)}) ||
+			!slices.Contains(mixedJUnit.Properties, junitProperty{prefix + ".outcome", string(result.State)}) {
+			t.Fatalf("mixed case %s classified inconsistently: %+v", result.Definition.ID, result)
+		}
+		if intent == resilience.IntentApplicationOnly && result.Steps[0].Evidence.Correlated != 0 {
+			t.Fatalf("application-only control unexpectedly called a dependency: %+v", result)
+		}
 	}
 }

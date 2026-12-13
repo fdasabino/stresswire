@@ -31,6 +31,17 @@ test("phase order, typed assertions and context errors stay explicit", () => {
   assert.deepEqual(move(["a", "b", "c"], 1, 0), ["b", "a", "c"]);
 });
 
+test("application-only cases are editable without a dependency scenario", () => {
+  const direct = {
+    ...draftCase("local-app"), id: "sample", intent: "application_only",
+    steps: [{ kind: "request", method: "GET", path: "/", timeout: "1s", assertions: [{ type: "status_equals", status: 200 }] }],
+  };
+  assert.equal(caseProblem(direct, ["local-app"], [], []), undefined);
+  assert.match(caseProblem({ ...direct, intent: undefined }, ["local-app"], [], []).message, /scenario/);
+  direct.steps[0].assertions[0] = newAssertion("fault_injected", "bank");
+  assert.match(caseProblem(direct, ["local-app"], [], ["bank"]).message, /application assertion/);
+});
+
 test("progress uses persisted steps and treats report readiness separately", () => {
   const example = {
     state: "running",

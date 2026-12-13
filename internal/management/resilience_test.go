@@ -115,9 +115,13 @@ func TestOpenAPIResilience(t *testing.T) {
 	check(200, "GET", test, st+"/tests/{test}", "", "", "")
 	newTest := original.Tests[0]
 	newTest.ID = "copy"
+	newTest.Intent, newTest.Scenario = resilience.IntentApplicationOnly, ""
+	direct := newTest.Steps[0]
+	direct.Kind = "request"
+	direct.Assertions = direct.Assertions[:1]
+	newTest.Steps = []resilience.Step{direct}
 	_, revision = check(200, "POST", suite+"/tests", st+"/tests", encode(newTest), appjson, revision)
 	_, revision = check(200, "PUT", suite+"/tests/copy", st+"/tests/{test}", encode(newTest), appjson, revision)
-	_, revision = check(200, "DELETE", suite+"/tests/copy", st+"/tests/{test}", "", "", revision)
 	body, _ := check(202, "POST", test+"/run", st+"/tests/{test}/run", "", "", revision)
 	var queued struct {
 		Data runReference
@@ -149,6 +153,15 @@ func TestOpenAPIResilience(t *testing.T) {
 	check(409, "POST", run+"/cancel", rt+"/cancel", "", "", "")
 	check(202, "POST", suite+"/run", st+"/run", "", "", revision)
 	wait(queued.Data.ID + 1)
+	mixedReport := "/test-runs/" + strconv.FormatUint(queued.Data.ID+1, 10)
+	body, _ = check(200, "GET", mixedReport+"/report", rt+"/report", "", "", "")
+	var mixed resilience.Run
+	if err := jsonv2.Unmarshal([]byte(body), &mixed, config.JSONOptions()); err != nil ||
+		len(mixed.Tests) != 3 || mixed.Tests[0].Intent != resilience.IntentLegacy ||
+		mixed.Tests[2].Intent != resilience.IntentApplicationOnly || mixed.Tests[2].ScenarioService != "" {
+		t.Fatalf("mixed API report has incorrect case classifications: %+v %v", mixed, err)
+	}
+	_, revision = check(200, "DELETE", suite+"/tests/copy", st+"/tests/{test}", "", "", revision)
 	check(200, "GET", "/test-runs?limit=1", "/test-runs", "", "", "")
 	check(204, "DELETE", suite, st, "", "", revision)
 	check(200, "GET", run+"/report", rt+"/report", "", "", "")

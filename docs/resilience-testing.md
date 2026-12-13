@@ -13,9 +13,17 @@ A target URL fixes scheme, authority and optional base path. A test refers to th
 
 ## Definitions
 
-A YAML suite has `version: 1`, a lowercase `id`, and an ordered `tests` list. A test contains `id`, `target`, `scenario`, `timeout` and `steps`. IDs use lowercase letters, digits, underscore and hyphen, begin with a letter, and are limited to 63 characters. Test IDs are unique within a suite. Timeouts use Go durations. Definitions are bounded to 32 KiB in both YAML and JSON. Unknown fields, duplicate keys, aliases, null YAML entries, multiple documents and unsupported versions are rejected. Author definitions with synthetic content and without secrets. 
-   
-Every plan starts with a `baseline` request, then `activate`, one or more `request` steps, `deactivate`, optional `wait` and a final `verify` request. Activation changes the private execution snapshot for that test. Request steps send one GET, HEAD or empty POST to an absolute, canonical application-relative path. Queries, escaped paths, fragments, supplied headers and bodies are excluded. Each request specifies a `timeout` up to 15 seconds and may include `observe_for` up to two seconds while the step's capability is still active. Allow an observation interval for asynchronous completion. The test timeout bounds all steps and observation waits. See the [complete sample suite](../examples/resilience/suite.yaml).
+A YAML suite has `version: 1`, a lowercase `id`, and an ordered `tests` list. A test contains `id`, `target`, `timeout`, `steps` and an optional `intent`. A fault experiment also names a `scenario`. IDs use lowercase letters, digits, underscore and hyphen, begin with a letter, and are limited to 63 characters. Test IDs are unique within a suite. Timeouts use Go durations. Definitions are bounded to 32 KiB in both YAML and JSON. Unknown fields, duplicate keys, aliases, null YAML entries, multiple documents and unsupported versions are rejected. Author definitions with synthetic content and without secrets.
+
+| Case intent | Meaning |
+| --- | --- |
+| `verified` | A pass proves the intended dependency fault, the required application behavior and recovery on the same dependency. Pair a `fault_injected` assertion with an application assertion in an active request step. Fault assertions target the scenario's service during activation. Include `recovered` in the final verify step. |
+| `application_only` | A pass confirms the configured application assertions. With no scenario, supply one or more `request` steps. With a scenario, use the standard fault plan. Application-only plans use application assertions and need no dependency evidence. |
+| `legacy` or omitted | The original plan and assertion rules apply. Past recorded results remain readable and retain their original meaning. Empty and null intent values are invalid. |
+
+A standard fault plan starts with a `baseline` request, then `activate`, one or more `request` steps, `deactivate`, optional `wait` and a final `verify` request. Activation changes the private execution snapshot for that test. Request steps send one GET, HEAD or empty POST to an absolute, canonical application-relative path. Queries, escaped paths, fragments, supplied headers and bodies are excluded. Each request specifies a `timeout` up to 15 seconds and may include `observe_for` up to two seconds while the step's capability is still active. Allow an observation interval for asynchronous completion. The test timeout bounds all steps and observation waits. See the [complete sample suite](../examples/resilience/suite.yaml).
+
+For a verified case, a complete capture of a forwarded request or a different injected fault on the intended dependency can disprove the expected fault. Missing or incomplete observations can leave the result inconclusive. Recovery requires the intended fault first, then a completed fault-free forwarded response from that dependency without an upstream error, and an allowed application status. A failed application assertion remains a failure even when proxy evidence is inconclusive.
 
 | Assertion type | Fields | Meaning |
 | --- | --- | --- |
