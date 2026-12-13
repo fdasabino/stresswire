@@ -4,7 +4,7 @@ import type { Connection } from "../state";
 import { Badge, Blank, Button, Card, Confirm, faultNames, Field, Heading, Link, Notice, outcomeNames, Rows, utcDate } from "../ui";
 import { download, historyRoute, isStatus, useAction, useRead } from "./data";
 import {
-  active, assertionNames, canDownload, evidenceReason, expectation, isRequest, observation, planProgress,
+  active, assertionNames, canDownload, caseIntents, evidenceReason, expectation, isRequest, observation, planProgress,
   runAPI, runRoute, states, stepNames, summarizeAssertions,
 } from "./model";
 import type { Assertion, AssertionResult, CaseResult, Run, RunPage, RunSummary, StepResult } from "./model";
@@ -256,14 +256,15 @@ export function RunDetails({ client, id, hint, connection, reset }: {
     </Notice>}
     {run.tests.length > 1 && <Card><Field label="Recorded test case">
       <select value={selectedCase} onChange={event => { setTest(Number(event.target.value)); setStep(undefined); }}>
-        {run.tests.map((item, index) => <option key={item.definition.id} value={index}>{item.definition.id} · {states[item.state].label}</option>)}
+        {run.tests.map((item, index) => <option key={item.definition.id} value={index}>{item.definition.id} · {caseIntents[item.intent ?? "legacy"]} · {states[item.state].label}</option>)}
       </select>
     </Field></Card>}
     {test && <>
       <Card title={test.definition.id}>
         <div className="actions">
           <span>Application <code>{test.definition.target}</code></span>
-          <span>Scenario <code>{test.definition.scenario}</code> · <code>{test.scenario_service}</code></span>
+          <span>Intent <code>{caseIntents[test.intent ?? "legacy"]}</code></span>
+          {test.definition.scenario && <span>Scenario <code>{test.definition.scenario}</code> · <code>{test.scenario_service}</code></span>}
         </div>
       </Card>
       <Timeline test={test} selected={chosen} select={setStep} running={running} />

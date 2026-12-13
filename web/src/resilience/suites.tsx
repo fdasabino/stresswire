@@ -5,7 +5,7 @@ import { APIError } from "../api";
 import { Blank, Button, Card, Confirm, Field, go, Heading, Link, Notice, Rows } from "../ui";
 import { download, historyRoute, isStatus, suiteETag, suiteList, useAction, useLatestRun, useRead } from "./data";
 import {
-  assertionNames, caseAPI, caseRoute, expectation, identifierPattern, isRequest, move,
+  assertionNames, caseAPI, caseIntents, caseRoute, directApplicationCase, expectation, identifierPattern, isRequest, move,
   root, runRoute, stepNames, suiteAPI, suiteRoute,
 } from "./model";
 import type { RunSummary, Step, SuiteRecord, TestCase } from "./model";
@@ -108,10 +108,10 @@ export function StartButton({ client, api, tag, label, occupied, unavailable, re
   </div>;
 }
 
-function stepSettings(step: Step, scenario: string) {
+function stepSettings(step: Step, scenario?: string) {
   if (isRequest(step)) return step.method + " " + step.path;
   if (step.kind === "wait") return step.duration;
-  return step.kind === "activate" ? scenario : "Deactivate private scenario";
+  return step.kind === "activate" ? scenario ?? "—" : "Deactivate private scenario";
 }
 
 function CaseDetails({ record, test, start, scenarioService }: {
@@ -124,7 +124,8 @@ function CaseDetails({ record, test, start, scenarioService }: {
     </Heading>
     <Link to={suiteRoute(id)}>Back to suite</Link>
     <Card title="Target and scenario"><Rows values={[
-      ["Application under test", test.target], ["Dependency scenario", test.scenario + (scenarioService ? " · " + scenarioService : "")],
+      ["Application under test", test.target], ["Case intent", caseIntents[test.intent ?? "legacy"]],
+      ["Dependency scenario", test.scenario ? test.scenario + (scenarioService ? " · " + scenarioService : "") : "—"],
       ["Test timeout", test.timeout], ["Definition revision", record.revision],
     ]} /></Card>
     <section className="stack-sm">
@@ -259,7 +260,7 @@ export function SuiteWorkspace({ client, id, testID, view, config, hint }: {
   const targets = targetData.value?.data ?? [];
   const selectedTests = test ? [test] : record.suite.tests;
   const missingTarget = selectedTests.find(item => !targets.includes(item.target));
-  const missingScenario = selectedTests.find(item => !scenarios.some(scenario => scenario.name === item.scenario));
+  const missingScenario = selectedTests.find(item => !directApplicationCase(item) && !scenarios.some(scenario => scenario.name === item.scenario));
   const unavailable = !selectedTests.length ? "Add a test before running this suite." :
     !targetData.value ? "Application targets could not be loaded." : !config ? "The dependency catalog is unavailable." :
     !targets.length ? "Configure an application in the startup allowlist." :

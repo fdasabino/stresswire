@@ -47,12 +47,26 @@ func TestUpgradeVersionOneAndRecoverAbandonedRun(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	historical := newStoredRun(first)
+	if err := store.EnqueueRun(t.Context(), &historical); err != nil {
+		t.Fatal(err)
+	}
+	historical.State, historical.Cleanup, historical.CompletedAt = resilience.Passed, "released", time.Now().UTC()
+	historical.Tests = []resilience.TestResult{{Definition: resilience.Test{ID: "original"}, State: resilience.Passed}}
+	if err := store.SaveRun(t.Context(), historical); err != nil {
+		t.Fatal(err)
+	}
+	var before string
+	if err := store.db.QueryRow("SELECT report FROM resilience_runs WHERE id=?", historical.ID).Scan(&before); err != nil {
+		t.Fatal(err)
+	}
 	run := newStoredRun(first)
 	if err := store.EnqueueRun(t.Context(), &run); err != nil {
 		t.Fatal(err)
 	}
 	run.State = resilience.Running
 	run.StartedAt = time.Now().UTC()
+	run.Tests = []resilience.TestResult{{Intent: resilience.IntentVerified, State: resilience.Running}}
 	if err := store.SaveRun(t.Context(), run); err != nil {
 		t.Fatal(err)
 	}
@@ -69,8 +83,18 @@ func TestUpgradeVersionOneAndRecoverAbandonedRun(t *testing.T) {
 	}
 	recovered, err := store.Run(t.Context(), run.ID)
 	if err != nil || recovered.State != resilience.ExecutionError || recovered.Cleanup != "released_on_restart" ||
-		recovered.DefinitionRevision != first.Revision || recovered.Reason != "process_interrupted" || recovered.Duration != 0 {
+		recovered.DefinitionRevision != first.Revision || recovered.Reason != "process_interrupted" || recovered.Duration != 0 ||
+		len(recovered.Tests) != 1 || recovered.Tests[0].Intent != resilience.IntentVerified || recovered.Tests[0].State != resilience.ExecutionError {
 		t.Fatalf("did not recover the durable run: %+v %v", recovered, err)
+	}
+	original, err := store.Run(t.Context(), historical.ID)
+	if err != nil || original.State != resilience.Passed || len(original.Tests) != 1 ||
+		original.Tests[0].State != resilience.Passed || original.Tests[0].Intent != "" {
+		t.Fatalf("historical record changed: %+v %v", original, err)
+	}
+	var after string
+	if err := store.db.QueryRow("SELECT report FROM resilience_runs WHERE id=?", historical.ID).Scan(&after); err != nil || after != before {
+		t.Fatalf("restart rewrote the historical report: %v", err)
 	}
 	if err := store.RecoverRuns(t.Context()); err != nil {
 		t.Fatal(err)
@@ -78,6 +102,10 @@ func TestUpgradeVersionOneAndRecoverAbandonedRun(t *testing.T) {
 	recreated, err := store.WriteSuite(t.Context(), suite, 0)
 	if err != nil || recreated.Revision <= first.Revision {
 		t.Fatalf("recreated suite reused revision: %+v %v", recreated, err)
+	}
+	next := newStoredRun(recreated)
+	if err := store.EnqueueRun(t.Context(), &next); err != nil {
+		t.Fatalf("restart blocked the next run: %v", err)
 	}
 }
 

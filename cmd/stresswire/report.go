@@ -92,6 +92,13 @@ type junitIssue struct {
 
 func junit(run resilience.Run) ([]byte, error) {
 	doc := junitSuite{Name: run.Suite, Time: strconv.FormatFloat(run.Duration.Seconds(), 'f', 6, 64)}
+	doc.Properties = []junitProperty{
+		{"run_id", strconv.FormatUint(run.ID, 10)},
+		{"definition_revision", strconv.FormatUint(run.DefinitionRevision, 10)},
+		{"catalog_revision", strconv.FormatUint(run.CatalogRevision, 10)},
+		{"outcome", string(run.State)},
+		{"cleanup", run.Cleanup},
+	}
 	truncated := false
 	add := func(item junitCase, state resilience.State, explanation string) {
 		switch state {
@@ -108,6 +115,12 @@ func junit(run resilience.Run) ([]byte, error) {
 	for _, test := range run.Tests {
 		failed := false
 		class := run.Suite + "." + test.Definition.ID
+		if test.Intent != "" {
+			prefix := "case." + test.Definition.ID
+			doc.Properties = append(doc.Properties,
+				junitProperty{prefix + ".intent", string(test.Intent)},
+				junitProperty{prefix + ".outcome", string(test.State)})
+		}
 		for _, step := range test.Steps {
 			truncated = truncated || step.Evidence != nil && slices.Contains(step.Evidence.Limitations, resilience.ReportSamplesTruncated)
 			for _, assertion := range step.Assertions {
@@ -130,13 +143,6 @@ func junit(run resilience.Run) ([]byte, error) {
 		add(junitCase{Name: "run outcome", Class: run.Suite}, run.State, resultExplanation(run.State, run.Reason))
 	}
 	doc.Tests = len(doc.Cases)
-	doc.Properties = []junitProperty{
-		{"run_id", strconv.FormatUint(run.ID, 10)},
-		{"definition_revision", strconv.FormatUint(run.DefinitionRevision, 10)},
-		{"catalog_revision", strconv.FormatUint(run.CatalogRevision, 10)},
-		{"outcome", string(run.State)},
-		{"cleanup", run.Cleanup},
-	}
 	if truncated {
 		doc.Properties = append(doc.Properties, junitProperty{resilience.ReportSamplesTruncated, "true"})
 	}
@@ -153,6 +159,10 @@ func resultExplanation(state resilience.State, reason string) string {
 		return "No dependency requests were attributed to this step."
 	case "incomplete_proxy_observation", "proxy_observation_gap":
 		return "The scoped proxy observations were incomplete."
+	case "expected_fault_not_observed":
+		return "The intended dependency was exercised without the expected fault."
+	case "insufficient_fault_evidence":
+		return "Attributed requests did not establish whether the expected fault was applied."
 	case "missing_fault_or_restored_dependency_evidence":
 		return "The run could not establish both fault injection and restored dependency behavior."
 	case "process_interrupted":

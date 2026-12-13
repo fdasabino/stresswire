@@ -4079,15 +4079,56 @@
           }
         ]
       },
+      "ResilienceCaseIntent": {
+        "type": "string",
+        "enum": [
+          "legacy",
+          "application_only",
+          "verified"
+        ]
+      },
       "ResilienceTest": {
         "type": "object",
         "additionalProperties": false,
         "required": [
           "id",
           "target",
-          "scenario",
           "timeout",
           "steps"
+        ],
+        "allOf": [
+          {
+            "if": {
+              "required": ["intent"],
+              "properties": {
+                "intent": { "const": "application_only" }
+              }
+            },
+            "else": {
+              "required": ["scenario"]
+            }
+          },
+          {
+            "if": {
+              "required": ["scenario"]
+            },
+            "then": {
+              "properties": {
+                "steps": { "minItems": 5 }
+              }
+            },
+            "else": {
+              "properties": {
+                "steps": {
+                  "items": {
+                    "properties": {
+                      "kind": { "const": "request" }
+                    }
+                  }
+                }
+              }
+            }
+          }
         ],
         "properties": {
           "id": {
@@ -4100,7 +4141,12 @@
           },
           "scenario": {
             "type": "string",
-            "pattern": "^[a-z][a-z0-9_-]{0,62}$"
+            "pattern": "^[a-z][a-z0-9_-]{0,62}$",
+            "description": "Required for a fault plan. Application-only cases can omit the scenario and use request steps alone."
+          },
+          "intent": {
+            "$ref": "#/components/schemas/ResilienceCaseIntent",
+            "description": "Omission preserves the legacy contract. Verified cases require an expected fault and application assertion during activation and an explicit recovery assertion in the final verify step."
           },
           "timeout": {
             "type": "string",
@@ -4111,7 +4157,7 @@
             "items": {
               "$ref": "#/components/schemas/TestStep"
             },
-            "minItems": 5,
+            "minItems": 1,
             "maxItems": 16
           }
         }
@@ -4441,14 +4487,16 @@
         "additionalProperties": false,
         "required": [
           "definition",
-          "scenario_service",
-          "scenario_digest",
           "state",
           "steps"
         ],
         "properties": {
           "definition": {
             "$ref": "#/components/schemas/ResilienceTest"
+          },
+          "intent": {
+            "$ref": "#/components/schemas/ResilienceCaseIntent",
+            "description": "Effective case intent recorded by new runs. Only verified intent with a passed case state establishes verified resilience. Absent in historical records."
           },
           "scenario_service": {
             "type": "string",
