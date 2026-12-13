@@ -27,6 +27,7 @@ Read each matching skill from `.agents/skills/<name>/SKILL.md` before making the
 | `stresswire-performance` | Changing request hot paths or resource bounds, or reporting performance. |
 | `stresswire-checkpoint-review` | Reviewing, reporting, or declaring completion of a checkpoint. |
 | `rtk` | Using RTK to compact exploratory searches, source previews, or Git history. |
+| `archify` | Using Archify for requested architecture diagrams and workflow walkthroughs. |
 
 Follow explicit repository requirements and accepted ADRs when third-party guidance differs. Review external skill instructions and any scripts they invoke before using them. Check for network and credential access, filesystem writes, hook installation, and changes to Git state.
 
