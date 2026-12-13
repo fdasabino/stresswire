@@ -2,6 +2,7 @@ package main
 
 import (
 	"bufio"
+	"bytes"
 	"context"
 	"fmt"
 	"io"
@@ -36,6 +37,17 @@ func freeAddress(t *testing.T) string {
 	return addr
 }
 
+// The sockets bind before SQLite initialization. Wait for the command to
+// launch both servers before starting the health request's own deadline.
+type managementListening chan struct{}
+
+func (listening managementListening) Write(record []byte) (int, error) {
+	if bytes.Contains(record, []byte(`"msg":"management listening"`)) {
+		close(listening)
+	}
+	return len(record), nil
+}
+
 func TestManagedGracefulShutdown(t *testing.T) {
 	started, release := make(chan struct{}), make(chan struct{})
 	unblock := sync.OnceFunc(func() { close(release) })
@@ -64,30 +76,26 @@ func TestManagedGracefulShutdown(t *testing.T) {
 	}
 	ctx, stop := context.WithCancel(t.Context())
 	t.Cleanup(stop)
+	listening := make(managementListening)
 	runResult := make(chan error, 1)
 	go func() {
-		runResult <- run(ctx, []string{"-config", cfg, "-db", filepath.Join(dir, "state.db"), "-management-listen", managementAddress}, io.Discard)
+		runResult <- run(ctx, []string{"-config", cfg, "-db", filepath.Join(dir, "state.db"), "-management-listen", managementAddress}, listening)
 	}()
-	client := &http.Client{Timeout: 4 * time.Second, Transport: &http.Transport{DisableKeepAlives: true}}
-	ready := false
-	for deadline := time.Now().Add(4 * time.Second); time.Now().Before(deadline); time.Sleep(10 * time.Millisecond) {
-		res, err := client.Get("http://" + managementAddress + "/api/v1/health")
-		if err == nil {
-			res.Body.Close()
-			if res.StatusCode != 401 {
-				t.Fatalf("unexpected unauthenticated status %d", res.StatusCode)
-			}
-			ready = true
-			break
-		}
-		select {
-		case err := <-runResult:
-			t.Fatalf("managed process failed to start: %v", err)
-		default:
-		}
+	select {
+	case <-listening:
+	case err := <-runResult:
+		t.Fatalf("managed process exited during startup: %v", err)
+	case <-time.After(managedStartupTimeout):
+		t.Fatalf("management listener startup exceeded %s", managedStartupTimeout)
 	}
-	if !ready {
-		t.Fatal("management listener did not become ready")
+	client := &http.Client{Timeout: 4 * time.Second, Transport: &http.Transport{DisableKeepAlives: true}}
+	health, err := client.Get("http://" + managementAddress + "/api/v1/health")
+	if err != nil {
+		t.Fatalf("management health request after startup: %v", err)
+	}
+	health.Body.Close()
+	if health.StatusCode != http.StatusUnauthorized {
+		t.Fatalf("unexpected unauthenticated status %d", health.StatusCode)
 	}
 	token, err := os.ReadFile(filepath.Join(dir, "management.token"))
 	if err != nil {

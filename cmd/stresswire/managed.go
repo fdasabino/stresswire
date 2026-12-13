@@ -22,6 +22,8 @@ import (
 	"github.com/fdasabino/stresswire/internal/telemetry"
 )
 
+const managedStartupTimeout = 10 * time.Second
+
 type managedOptions struct {
 	database    string
 	listen      string
@@ -58,7 +60,7 @@ func serveManaged(ctx context.Context, opts managedOptions, doc config.Document,
 	}
 	defer managementListener.Close()
 
-	startup, cancelStartup := context.WithTimeout(ctx, 10*time.Second)
+	startup, cancelStartup := context.WithTimeout(ctx, managedStartupTimeout)
 	defer cancelStartup()
 	store, err := storage.Open(startup, opts.database)
 	if err != nil {
