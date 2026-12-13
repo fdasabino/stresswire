@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"slices"
 	"strconv"
 
 	"github.com/fdasabino/stresswire/internal/config"
@@ -91,6 +92,7 @@ type junitIssue struct {
 
 func junit(run resilience.Run) ([]byte, error) {
 	doc := junitSuite{Name: run.Suite, Time: strconv.FormatFloat(run.Duration.Seconds(), 'f', 6, 64)}
+	truncated := false
 	add := func(item junitCase, state resilience.State, explanation string) {
 		switch state {
 		case resilience.Passed:
@@ -107,6 +109,7 @@ func junit(run resilience.Run) ([]byte, error) {
 		failed := false
 		class := run.Suite + "." + test.Definition.ID
 		for _, step := range test.Steps {
+			truncated = truncated || step.Evidence != nil && slices.Contains(step.Evidence.Limitations, resilience.ReportSamplesTruncated)
 			for _, assertion := range step.Assertions {
 				name := fmt.Sprintf("%s %d · %s %d", step.Kind, step.Index+1, assertion.Type, assertion.Index+1)
 				add(junitCase{Name: name, Class: class}, assertion.State, resultExplanation(assertion.State, assertion.Reason))
@@ -134,6 +137,9 @@ func junit(run resilience.Run) ([]byte, error) {
 		{"outcome", string(run.State)},
 		{"cleanup", run.Cleanup},
 	}
+	if truncated {
+		doc.Properties = append(doc.Properties, junitProperty{resilience.ReportSamplesTruncated, "true"})
+	}
 	body, err := xml.MarshalIndent(doc, "", "  ")
 	if err != nil {
 		return nil, err
@@ -151,6 +157,8 @@ func resultExplanation(state resilience.State, reason string) string {
 		return "The run could not establish both fault injection and restored dependency behavior."
 	case "process_interrupted":
 		return "Stresswire stopped before the run completed."
+	case resilience.ReportSizeLimitReason:
+		return "The complete run report exceeded the storage limit."
 	}
 	switch state {
 	case resilience.Failed:

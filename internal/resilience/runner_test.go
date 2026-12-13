@@ -24,9 +24,10 @@ type roundTripFunc func(*http.Request) (*http.Response, error)
 func (f roundTripFunc) RoundTrip(r *http.Request) (*http.Response, error) { return f(r) }
 
 type memoryRuns struct {
-	mu        sync.Mutex
-	raw       []byte
-	failFinal bool
+	mu           sync.Mutex
+	raw          []byte
+	failFinal    bool
+	reportTooBig func(Run) bool
 }
 
 func (s *memoryRuns) EnqueueRun(ctx context.Context, run *Run) error {
@@ -35,6 +36,9 @@ func (s *memoryRuns) EnqueueRun(ctx context.Context, run *Run) error {
 }
 
 func (s *memoryRuns) SaveRun(_ context.Context, run Run) error {
+	if s.reportTooBig != nil && s.reportTooBig(run) {
+		return ErrReportTooLarge
+	}
 	if s.failFinal && run.State != Queued && run.State != Running {
 		return errors.New("synthetic terminal write failure")
 	}
@@ -246,6 +250,61 @@ func TestRunCancellationTimeoutAndMissingEvidence(t *testing.T) {
 				}
 			} else if run := memory.read(t); run.State != scenario.state || run.Cleanup != "released" {
 				t.Fatalf("run state = %s cleanup=%s", run.State, run.Cleanup)
+			}
+		})
+	}
+}
+
+func TestRunReportSizeFailureReleasesSlot(t *testing.T) {
+	for _, terminal := range []bool{false, true} {
+		name := "progress"
+		if terminal {
+			name = "terminal"
+		}
+		t.Run(name, func(t *testing.T) {
+			memory := &memoryRuns{}
+			runner, _, _ := runnerFixture(t, memory)
+			suite := testPlan(t)
+			test := &suite.Tests[1]
+			for i := range test.Steps {
+				if len(test.Steps[i].Assertions) > 0 {
+					test.Steps[i].Assertions = []Assertion{{Type: "status_equals", Status: 200}}
+				}
+			}
+			runner.http.Transport = roundTripFunc(func(*http.Request) (*http.Response, error) {
+				return response(200, ""), nil
+			})
+			memory.reportTooBig = func(run Run) bool {
+				if terminal {
+					return run.State == Passed
+				}
+				return run.State == Running && len(run.Tests[0].Steps) > 1
+			}
+			record := SuiteRecord{Suite: suite, Revision: 1}
+			id, err := runner.Start(t.Context(), record, test.ID)
+			if err != nil {
+				t.Fatal(err)
+			}
+			waitDone(t, runner)
+			run := memory.read(t)
+			if runner.NeedsRecovery(id) || run.State != ExecutionError || run.Reason != ReportSizeLimitReason || run.Cleanup != "released" {
+				t.Fatalf("report size failure was not finalized: state=%s reason=%s cleanup=%s", run.State, run.Reason, run.Cleanup)
+			}
+			if terminal {
+				if len(run.Tests) != 1 || run.Tests[0].Definition.ID != test.ID ||
+					run.Tests[0].State != ExecutionError || len(run.Tests[0].Steps) != 0 {
+					t.Fatal("terminal fallback did not retain the case definition without oversized results")
+				}
+			} else if len(run.Tests) != 1 || len(run.Tests[0].Steps) != 1 || run.Tests[0].Steps[0].Assertions[0].State != Passed {
+				t.Fatal("progress size failure lost the previously recorded assertion")
+			}
+			memory.reportTooBig = nil
+			if _, err := runner.Start(t.Context(), record, test.ID); err != nil {
+				t.Fatalf("could not admit subsequent run: %v", err)
+			}
+			waitDone(t, runner)
+			if got := memory.read(t).State; got != Passed {
+				t.Fatalf("subsequent run: %s", got)
 			}
 		})
 	}

@@ -97,7 +97,7 @@ func (data exchange) evidence() *Evidence {
 		evidence.Limitations = append(evidence.Limitations, "no_correlated_proxy_events")
 	}
 	if len(data.events) > maxEvidenceSamples {
-		evidence.Limitations = append(evidence.Limitations, "report_observation_samples_truncated")
+		evidence.Limitations = append(evidence.Limitations, ReportSamplesTruncated)
 	}
 	// Prefer a fault or genuine failure when there are more observations than
 	// the report can retain. Assertion evaluation still uses the entire capture.

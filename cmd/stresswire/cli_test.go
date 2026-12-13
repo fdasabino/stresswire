@@ -15,11 +15,14 @@ import (
 	"os/exec"
 	"path/filepath"
 	"runtime"
+	"slices"
+	"strconv"
 	"strings"
 	"testing"
 	"time"
 
 	"github.com/fdasabino/stresswire/internal/config"
+	"github.com/fdasabino/stresswire/internal/faults"
 	"github.com/fdasabino/stresswire/internal/management"
 	"github.com/fdasabino/stresswire/internal/proxy"
 	"github.com/fdasabino/stresswire/internal/resilience"
@@ -354,6 +357,8 @@ func TestCLIProcess(t *testing.T) {
 }
 
 func TestCLIManagedRunAndRetainedReport(t *testing.T) {
+	const requestsPerBulkStep = 9
+	bulkService := strings.Repeat("b", 63)
 	proxyAddr, managedAddr := freeAddress(t), freeAddress(t)
 	for proxyAddr == managedAddr {
 		managedAddr = freeAddress(t)
@@ -364,24 +369,42 @@ func TestCLIManagedRunAndRetainedReport(t *testing.T) {
 			w.WriteHeader(400)
 			return
 		}
+		if strings.HasPrefix(r.URL.Path, "/request/") || r.URL.Path == "/unavailable" {
+			w.WriteHeader(502)
+			return
+		}
 		w.WriteHeader(200)
 	}))
 	defer upstream.Close()
 	app := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		request, err := http.NewRequestWithContext(r.Context(), "GET", "http://"+proxyAddr+"/bank/balance", nil)
-		if err != nil {
-			w.WriteHeader(500)
-			return
+		path, attempts := "/bank/balance", 1
+		if strings.HasPrefix(r.URL.Path, "/bulk/") {
+			path, attempts = r.URL.Path, requestsPerBulkStep
 		}
-		request.Header.Set(proxy.ContextHeader, r.Header.Get(proxy.ContextHeader))
-		reply, err := http.DefaultClient.Do(request)
-		if err != nil {
-			w.WriteHeader(500)
-			return
+		if strings.HasPrefix(path, "/bulk/verify/") {
+			attempts--
 		}
-		defer reply.Body.Close()
-		if reply.StatusCode == 503 {
-			w.Header().Set("X-Test-Mode", "fallback")
+		for i := range attempts {
+			requestPath := path
+			if i < 3 && strings.HasPrefix(path, "/bulk/verify/") {
+				requestPath = "/bulk/unavailable"
+			}
+			request, err := http.NewRequestWithContext(r.Context(), "GET", "http://"+proxyAddr+requestPath, nil)
+			if err != nil {
+				w.WriteHeader(500)
+				return
+			}
+			request.Header.Set(proxy.ContextHeader, r.Header.Get(proxy.ContextHeader))
+			reply, err := http.DefaultClient.Do(request)
+			if err != nil {
+				w.WriteHeader(500)
+				return
+			}
+			io.Copy(io.Discard, reply.Body)
+			reply.Body.Close()
+			if reply.StatusCode == 503 {
+				w.Header().Set("X-Test-Mode", "fallback")
+			}
 		}
 		w.WriteHeader(200)
 	}))
@@ -399,6 +422,11 @@ func TestCLIManagedRunAndRetainedReport(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	doc.Services = append(doc.Services, config.ServiceDefinition{Name: bulkService, Route: "/bulk", Upstream: upstream.URL})
+	doc.Scenarios = append(doc.Scenarios, config.ScenarioDefinition{
+		Name: "bulk-latency", Service: bulkService,
+		Rules: []config.RuleDefinition{{Fault: faults.Definition{Type: faults.Latency, Duration: new(time.Nanosecond)}}},
+	})
 	settings, err := doc.Compile(true)
 	if err != nil {
 		t.Fatal(err)
@@ -444,24 +472,31 @@ func TestCLIManagedRunAndRetainedReport(t *testing.T) {
 	slow.ID = "interrupted"
 	slow.Steps = append(append(slow.Steps[:4:4], resilience.Step{Kind: "wait", Wait: 3 * time.Second}), slow.Steps[4])
 	suite.Tests = append(suite.Tests, slow)
-	suiteYAML, err := yaml.Marshal(suite)
-	if err != nil {
-		t.Fatal(err)
+	importSuite := func(suite resilience.Suite) {
+		t.Helper()
+		if err := suite.Validate(); err != nil {
+			t.Fatal(err)
+		}
+		suiteYAML, err := yaml.Marshal(suite)
+		if err != nil {
+			t.Fatal(err)
+		}
+		importRequest, err := http.NewRequestWithContext(ctx, http.MethodPost, client.base+"/api/v1/test-definitions/import", bytes.NewReader(suiteYAML))
+		if err != nil {
+			t.Fatal(err)
+		}
+		importRequest.Header.Set("Authorization", "Bearer "+client.token)
+		importRequest.Header.Set("Content-Type", "application/yaml")
+		created, err := client.http.Do(importRequest)
+		if err != nil {
+			t.Fatal(err)
+		}
+		created.Body.Close()
+		if created.StatusCode != 201 {
+			t.Fatalf("import status %d", created.StatusCode)
+		}
 	}
-	importRequest, err := http.NewRequestWithContext(ctx, http.MethodPost, client.base+"/api/v1/test-definitions/import", bytes.NewReader(suiteYAML))
-	if err != nil {
-		t.Fatal(err)
-	}
-	importRequest.Header.Set("Authorization", "Bearer "+client.token)
-	importRequest.Header.Set("Content-Type", "application/yaml")
-	created, err := client.http.Do(importRequest)
-	if err != nil {
-		t.Fatal(err)
-	}
-	created.Body.Close()
-	if created.StatusCode != 201 {
-		t.Fatalf("import status %d", created.StatusCode)
-	}
+	importSuite(suite)
 	flags := []string{"--management", managedAddr, "--token-file", tokenPath}
 	code, body, diag := invoke(t, ctx, append([]string{"test", "--suite", "account-resilience", "--case", "fallback-and-recovery"}, flags...)...)
 	if code != ok || strings.Contains(body+diag, client.token) {
@@ -491,5 +526,102 @@ func TestCLIManagedRunAndRetainedReport(t *testing.T) {
 	response.Body.Close()
 	if response.StatusCode != 200 {
 		t.Fatalf("isolated execution changed live scenario: %d", response.StatusCode)
+	}
+
+	bulk := resilience.Suite{Version: resilience.Version, ID: "report-budget"}
+	for i := range resilience.MaxTests {
+		test := resilience.Test{
+			ID: "case-" + strconv.Itoa(i), Target: "account-application", Scenario: "bulk-latency", Timeout: 15 * time.Second,
+		}
+		for index := range resilience.MaxSteps {
+			kind := "request"
+			switch index {
+			case 0:
+				kind = "baseline"
+			case 1:
+				test.Steps = append(test.Steps, resilience.Step{Kind: "activate"})
+				continue
+			case resilience.MaxSteps - 2:
+				test.Steps = append(test.Steps, resilience.Step{Kind: "deactivate"})
+				continue
+			case resilience.MaxSteps - 1:
+				kind = "verify"
+			}
+			condition := resilience.Assertion{Type: "status_equals", Status: 200}
+			switch index {
+			case 2:
+				condition = resilience.Assertion{Type: "fault_injected", Service: bulkService, Fault: string(faults.Latency)}
+			case resilience.MaxSteps - 1:
+				condition = resilience.Assertion{Type: "recovered", Statuses: []int{200}}
+			}
+			test.Steps = append(test.Steps, resilience.Step{
+				Kind: kind, Method: "GET", Path: "/bulk/" + kind + "/" + strings.Repeat("x", 12), Timeout: 5 * time.Second,
+				Assertions: []resilience.Assertion{condition, {Type: "duration_below", Threshold: 5 * time.Second}},
+			})
+		}
+		bulk.Tests = append(bulk.Tests, test)
+	}
+	importSuite(bulk)
+	junitPath := filepath.Join(dir, "budget.xml")
+	code, report, diag = invoke(t, ctx, append([]string{"test", "--suite", bulk.ID, "--junit", junitPath}, flags...)...)
+	if code != ok {
+		t.Fatalf("large managed run: exit %d: %s", code, diag)
+	}
+	var large resilience.Run
+	if err := json.Unmarshal([]byte(report), &large, config.JSONOptions()); err != nil {
+		t.Fatal(err)
+	}
+	if large.State != resilience.Passed || large.Cleanup != "released" || len(large.Tests) != resilience.MaxTests ||
+		len(report) > resilience.MaxReportBytes+1 {
+		t.Fatalf("large run state=%s cleanup=%s cases=%d bytes=%d", large.State, large.Cleanup, len(large.Tests), len(report))
+	}
+	for _, test := range large.Tests {
+		if len(test.Steps) != resilience.MaxSteps {
+			t.Fatalf("%s recorded %d steps", test.Definition.ID, len(test.Steps))
+		}
+		for _, step := range test.Steps {
+			evidence := step.Evidence
+			if evidence == nil {
+				continue
+			}
+			want := requestsPerBulkStep
+			if step.Kind == "verify" {
+				want--
+				if len(evidence.Observations) >= want || !slices.Contains(evidence.Limitations, resilience.ReportSamplesTruncated) {
+					t.Fatalf("%s verify evidence did not disclose sample reduction: %+v", test.Definition.ID, evidence)
+				}
+				if !slices.ContainsFunc(evidence.Observations, func(sample resilience.ProxyEvidence) bool {
+					return sample.Service == bulkService && sample.UpstreamResponded && !sample.UpstreamError
+				}) {
+					t.Fatalf("%s lost its restored upstream sample", test.Definition.ID)
+				}
+			}
+			if step.Kind == "request" && !slices.ContainsFunc(evidence.Observations, func(sample resilience.ProxyEvidence) bool {
+				return sample.Fault == faults.Latency && sample.UpstreamError
+			}) {
+				t.Fatalf("%s step %d lost its latency and genuine upstream failure sample", test.Definition.ID, step.Index)
+			}
+			if evidence.Correlated != want {
+				t.Fatalf("%s step %d observed %d requests, want %d", test.Definition.ID, step.Index, evidence.Correlated, want)
+			}
+		}
+	}
+	xmlReport, err := os.ReadFile(junitPath)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var bulkJUnit junitSuite
+	if err := xml.Unmarshal(xmlReport, &bulkJUnit); err != nil || bulkJUnit.Tests != resilience.MaxTests*(2*(resilience.MaxSteps-2)+1) ||
+		bulkJUnit.Failures != 0 || bulkJUnit.Errors != 0 ||
+		!slices.Contains(bulkJUnit.Properties, junitProperty{resilience.ReportSamplesTruncated, "true"}) {
+		t.Fatalf("large JUnit report: cases=%d failures=%d errors=%d: %v", bulkJUnit.Tests, bulkJUnit.Failures, bulkJUnit.Errors, err)
+	}
+	code, retained, diag := invoke(t, ctx, append([]string{"report", "--run", strconv.FormatUint(large.ID, 10)}, flags...)...)
+	if code != ok || retained != report {
+		t.Fatalf("retained large JSON report differs: exit %d: %s", code, diag)
+	}
+	code, _, diag = invoke(t, ctx, append([]string{"test", "--suite", suite.ID, "--case", suite.Tests[0].ID}, flags...)...)
+	if code != ok {
+		t.Fatalf("next run after large report: exit %d: %s", code, diag)
 	}
 }

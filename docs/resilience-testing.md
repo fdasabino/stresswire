@@ -49,8 +49,12 @@ Cleanup releases the scoped capability and cancels outstanding scoped work. The 
 | Assertions | 8 per request step and 32 per case. |
 | Wall-clock deadline | 2 minutes per run, 1 minute per test and 15 seconds per request. |
 | Retry policy | The runner does not retry application requests. The synthetic application itself makes up to two dependency attempts. |
-| Proxy capture | Up to 128 observations per request step. Reports show eight sampled observations plus counts, actual fault evidence and limitations. |
+| Proxy capture | Up to 128 observations per request step. Reports show up to eight sampled observations plus counts and limitations. |
 | Database | 48 MiB page ceiling, latest 64 run records and 64 definition revisions across suites. Current definitions remain available independently. Each persisted report is at most 256 KiB. |
+
+When the encoded JSON report would exceed 256 KiB (262,144 bytes), storage reduces observation samples and marks the affected steps with `report_observation_samples_truncated`. It keeps representative fault, upstream error, and restored dependency samples when present. Sample reduction preserves correlated counts, recorded definitions, assertion outcomes, and cleanup.
+
+If sample reduction cannot make a report fit, the run ends with `execution_error` and reason `report_size_limit`. It retains the progress that already fit when possible. The fallback report retains the case definitions and cleanup status and omits step results. Once that terminal record is saved, another run can start.
 
 ## API
 

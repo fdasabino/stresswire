@@ -278,7 +278,7 @@ func (r *Runner) execute(ctx context.Context, job *execution, work plan) {
 			}
 			cause, persistence := r.runTest(ctx, &work, index)
 			if persistence != nil {
-				exitState, reason = ExecutionError, "progress_write_failed"
+				exitState, reason = ExecutionError, cause
 				break
 			}
 			current := run.Tests[index].State
@@ -292,6 +292,8 @@ func (r *Runner) execute(ctx context.Context, job *execution, work plan) {
 				break
 			}
 		}
+	} else if errors.Is(err, ErrReportTooLarge) {
+		exitState, reason = ExecutionError, ReportSizeLimitReason
 	} else {
 		exitState, reason = ExecutionError, "running_state_write_failed"
 	}
@@ -303,6 +305,10 @@ func (r *Runner) execute(ctx context.Context, job *execution, work plan) {
 	run.State, run.Reason = exitState, reason
 	run.CompletedAt, run.Duration, run.Cleanup = time.Now().UTC(), time.Since(start), "released"
 	terminalWrite = r.save(*run)
+	if errors.Is(terminalWrite, ErrReportTooLarge) {
+		*run = run.ReportSizeFailure()
+		terminalWrite = r.save(*run)
+	}
 	if terminalWrite == nil {
 		r.publish(*run)
 	} else if r.logger != nil {
@@ -344,6 +350,11 @@ func (r *Runner) runTest(parent context.Context, work *plan, index int) (reason 
 		outcome = mergeState(outcome, result.State)
 		if err := r.save(work.run); err != nil {
 			test.State = ExecutionError
+			if errors.Is(err, ErrReportTooLarge) {
+				// Finalize with the progress that already fit in storage.
+				test.Steps = test.Steps[:len(test.Steps)-1]
+				return ReportSizeLimitReason, err
+			}
 			return "progress_write_failed", err
 		}
 		if result.State == Cancelled || result.State == TimedOut || result.State == ExecutionError {
