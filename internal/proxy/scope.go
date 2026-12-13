@@ -23,6 +23,14 @@ type Observation struct {
 	UpstreamResponded bool
 }
 
+// ObservationGap describes what was unavailable when the scope closed.
+type ObservationGap struct {
+	Overflow int `json:"overflow,omitempty"`
+	Pending  int `json:"pending,omitempty"`
+}
+
+func (g ObservationGap) Incomplete() bool { return g.Overflow != 0 || g.Pending != 0 }
+
 // Scope owns the bounded observations and cancellation for one private request step.
 type Scope struct {
 	handler  *Handler
@@ -34,7 +42,7 @@ type Scope struct {
 	mu       sync.Mutex
 	closed   bool
 	active   int
-	overflow bool
+	overflow int
 	events   []Observation
 }
 
@@ -78,18 +86,19 @@ func (s *Scope) complete(event Observation) {
 		return
 	}
 	if len(s.events) == MaxObservationEvents {
-		s.overflow = true
+		s.overflow++
 		return
 	}
 	s.events = append(s.events, event)
 }
 
-func (s *Scope) Close() (events []Observation, incomplete bool) {
+func (s *Scope) Close() (events []Observation, gap ObservationGap) {
 	s.mu.Lock()
 	s.closed = true
-	events, incomplete = slices.Clone(s.events), s.overflow || s.active != 0
+	events = slices.Clone(s.events)
+	gap = ObservationGap{Overflow: s.overflow, Pending: s.active}
 	s.mu.Unlock()
 	s.cancel()
 	s.handler.scope.CompareAndSwap(s, nil)
-	return events, incomplete
+	return events, gap
 }

@@ -42,6 +42,20 @@ For a verified case, a complete capture of a forwarded request or a different in
 
 A test can establish a configured count of attributable proxy completions. It cannot infer retry identity or order across concurrent calls. Counts cover only calls that propagate the capability, including calls inside the step’s declared observation window. Empty evidence is inconclusive, including for a zero maximum. An overfull capture or admitted request still running at window close makes proxy assertions inconclusive. The public ring can overwrite entries without affecting the private observation capture. JSON assertions use at most 64 KiB of response bytes. No observed raw bodies or header values enter durable reports.
 
+## Dependency diagnostics
+
+The report records each diagnostic with its case and step phase. A service-specific diagnosis may include the expected service, its captured completion count, one other service actually observed, or the expected and observed fault. Check the report's guidance for the code before changing a test. Missing attribution only establishes what the private window captured. Check the application's proxy URL, forwarding of the test context, and whether calls complete inside the configured observation window.
+
+| What the runner recorded | How to investigate |
+| --- | --- |
+| No attributable completions for the expected service, or completions from a different service | Check the application's dependency URL, route selection and test-context forwarding. An unexpected service name comes from a captured request. |
+| Complete evidence on the intended service without the expected fault | Check scenario activation, rule precedence and match, and fault probability. |
+| Capture overflow or work still pending at scope close | Reduce traffic or retries when the capture overflows. For pending work, check asynchronous dependency calls and the observation duration. The pending count is measured at close. Later completions are outside this evidence window. |
+| Missing recovery evidence | Review the earlier expected fault, deactivation, and the attributed response on the recovery step. |
+| Report samples reduced | Use the captured count and recorded assertions. The sample display is smaller even when the execution capture was complete. |
+
+These diagnostics explain the evidence already used by assertions. They do not change case intent, outcomes or exit codes. A passing application-only case does not require dependency evidence.
+
 ## State, ownership and limits
 
 A run moves from queued to running, then to passed, failed, inconclusive, cancelled, timed out or execution error. An admission occupies the only slot until final persistence. Attempts to start a second run receive a conflict. Suite tests execute in their saved order. A run records individual test and step results. Assertion failures do not skip the recovery steps. An execution error or deadline can stop the affected test. Cancellation and overall deadline stop the run. Failure takes precedence over inconclusive assertions, while execution errors, deadlines and cancellation remain distinct.

@@ -26,9 +26,10 @@ func (r *Runner) httpStep(ctx context.Context, test *TestResult, snapshot *proxy
 	if requestErr == nil {
 		requestErr = wait(ctx, step.ObserveFor)
 	}
-	exchange.events, exchange.incomplete = scope.Close()
+	exchange.events, exchange.gap = scope.Close()
+	evaluation := assertions{exchange: exchange, faultPreviouslyObserved: faultsObserved}
 	if requestErr != nil {
-		result.Evidence = exchange.evidence()
+		result.Evidence = evaluation.evidence(step, nil, test.ScenarioService)
 		switch {
 		case errors.Is(requestErr, context.Canceled) || errors.Is(requestErr, context.DeadlineExceeded):
 			result.State, result.Reason = stopped(requestErr)
@@ -42,7 +43,6 @@ func (r *Runner) httpStep(ctx context.Context, test *TestResult, snapshot *proxy
 		}
 		return result
 	}
-	evaluation := assertions{exchange: exchange, faultPreviouslyObserved: faultsObserved}
 	if test.Intent == IntentVerified {
 		evaluation.verifiedService = test.ScenarioService
 	}
@@ -54,14 +54,14 @@ func (r *Runner) httpStep(ctx context.Context, test *TestResult, snapshot *proxy
 			faultsObserved[assertion.Service] = true
 		}
 	}
-	if test.Intent == IntentLegacy && step.Kind == "request" && !exchange.incomplete {
+	if test.Intent == IntentLegacy && step.Kind == "request" && !exchange.gap.Incomplete() {
 		for _, event := range exchange.events {
 			if event.Request.Fault != "" {
 				faultsObserved[event.Request.Service] = true
 			}
 		}
 	}
-	result.Evidence = exchange.evidence()
+	result.Evidence = evaluation.evidence(step, result.Assertions, test.ScenarioService)
 	return result
 }
 
@@ -92,19 +92,20 @@ func (r *Runner) request(parent context.Context, target string, step Step, capab
 	return out, err
 }
 
-func (data exchange) evidence() *Evidence {
+func (data assertions) evidence(step Step, results []AssertionResult, scenarioService string) *Evidence {
 	evidence := &Evidence{Status: data.status, Duration: data.duration, Correlated: len(data.events)}
 	if data.bodyLimited {
 		evidence.Limitations = append(evidence.Limitations, "response_body_limit")
 	}
-	if data.incomplete {
+	if data.gap.Incomplete() {
 		evidence.Limitations = append(evidence.Limitations, "proxy_observation_gap")
 	}
 	if len(data.events) == 0 {
 		evidence.Limitations = append(evidence.Limitations, "no_correlated_proxy_events")
 	}
+	data.diagnose(evidence, step, results, scenarioService)
 	if len(data.events) > maxEvidenceSamples {
-		evidence.Limitations = append(evidence.Limitations, ReportSamplesTruncated)
+		evidence.MarkSamplesTruncated(true)
 	}
 	// Prefer a fault or genuine failure when there are more observations than
 	// the report can retain. Assertion evaluation still uses the entire capture.

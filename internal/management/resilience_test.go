@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	jsonv2 "encoding/json/v2"
 	"net/http"
+	"net/http/httptest"
 	"net/url"
 	"os"
 	"strconv"
@@ -38,9 +39,19 @@ func TestOpenAPIResilience(t *testing.T) {
 	}
 	handler := proxy.New(cfg, f.api.recorder)
 	t.Cleanup(handler.CloseIdleConnections)
+	application := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		w.Header().Set("Content-Type", "application/json")
+		w.Header().Set("X-Test-Mode", "fallback")
+		_, _ = w.Write([]byte(`{"mode":"live","balance":40}`))
+	}))
+	t.Cleanup(application.Close)
+	target, err := url.Parse(application.URL)
+	if err != nil {
+		t.Fatal(err)
+	}
 	runner := resilience.NewRunner(t.Context(), f.store, handler,
 		func() (config.Document, uint64) { return view.Document, view.Revision.ID },
-		map[string]url.URL{"account-application": {Scheme: "http", Host: "127.0.0.1:0"}}, f.api.recent, nil)
+		map[string]url.URL{"account-application": *target}, f.api.recent, nil)
 	t.Cleanup(func() {
 		ctx, cancel := context.WithTimeout(context.Background(), time.Second)
 		defer cancel()
@@ -129,12 +140,12 @@ func TestOpenAPIResilience(t *testing.T) {
 	if err := json.Unmarshal([]byte(body), &queued); err != nil {
 		t.Fatal(err)
 	}
-	wait := func(id uint64) {
+	wait := func(id uint64, state resilience.State) {
 		t.Helper()
 		end := time.Now().Add(time.Second)
 		for time.Now().Before(end) {
 			run, err := f.store.Run(t.Context(), id)
-			if err == nil && run.State == resilience.ExecutionError {
+			if err == nil && run.State == state {
 				// Final persistence can be visible just before the runner releases its slot.
 				for runner.Cancel(id) && time.Now().Before(end) {
 					time.Sleep(time.Millisecond)
@@ -143,16 +154,25 @@ func TestOpenAPIResilience(t *testing.T) {
 			}
 			time.Sleep(time.Millisecond)
 		}
-		t.Fatal("run did not reach a terminal state")
+		t.Fatalf("run did not reach %s", state)
 	}
-	wait(queued.Data.ID)
+	wait(queued.Data.ID, resilience.Inconclusive)
 	run := "/test-runs/" + strconv.FormatUint(queued.Data.ID, 10)
 	rt := "/test-runs/{run}"
 	check(200, "GET", run, rt, "", "", "")
-	check(200, "GET", run+"/report", rt+"/report", "", "", "")
+	body, _ = check(200, "GET", run+"/report", rt+"/report", "", "", "")
+	var report resilience.Run
+	if err := jsonv2.Unmarshal([]byte(body), &report, config.JSONOptions()); err != nil {
+		t.Fatal(err)
+	}
+	evidence := report.Tests[0].Steps[2].Evidence
+	if evidence == nil || len(evidence.Diagnostics) != 1 || evidence.Diagnostics[0].Code != resilience.DiagnosticMissingAttribution ||
+		evidence.Diagnostics[0].ExpectedService != "bank" || len(report.DiagnosticGuidance) == 0 {
+		t.Fatalf("API report omitted the missing dependency diagnostic: %+v", evidence)
+	}
 	check(409, "POST", run+"/cancel", rt+"/cancel", "", "", "")
 	check(202, "POST", suite+"/run", st+"/run", "", "", revision)
-	wait(queued.Data.ID + 1)
+	wait(queued.Data.ID+1, resilience.Failed)
 	mixedReport := "/test-runs/" + strconv.FormatUint(queued.Data.ID+1, 10)
 	body, _ = check(200, "GET", mixedReport+"/report", rt+"/report", "", "", "")
 	var mixed resilience.Run

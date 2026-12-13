@@ -189,6 +189,7 @@ export async function exerciseResilience({
   await click(`a[href="${suite}"]`);
   const inconclusive = await runCase(noContext.id, "Inconclusive");
   await contains("missing capability evidence", "No attributed dependency calls");
+  await contains("actionable evidence guidance", "The cause is unknown.", 'ul[aria-label="Dependency diagnostics"]');
   await browser.resize(390, 844);
   // Classic scrollbars reduce clientWidth without changing the viewport.
   await until("compact layout", () => evaluate("innerWidth === 390"));

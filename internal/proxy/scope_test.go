@@ -46,9 +46,9 @@ scenarios:
 			t.Fatalf("scope lost fault activation: %d", code)
 		}
 	}
-	events, incomplete := scope.Close()
-	if len(events) != MaxObservationEvents || !incomplete || events[0].Request.Revision != 7 || events[0].FaultAt.IsZero() {
-		t.Fatalf("unexpected evidence capture: %d incomplete=%v", len(events), incomplete)
+	events, gap := scope.Close()
+	if len(events) != MaxObservationEvents || gap.Overflow != 1 || gap.Pending != 0 || events[0].Request.Revision != 7 || events[0].FaultAt.IsZero() {
+		t.Fatalf("unexpected evidence capture: %d gap=%+v", len(events), gap)
 	}
 	if serve(scope.Token()) != 403 || serve() != 404 {
 		t.Fatal("scope close affected live config or left a usable capability")
@@ -64,7 +64,7 @@ func TestClosingObservationCancelsOutstandingRequestContext(t *testing.T) {
 	if !scope.begin([]string{scope.Token()}) {
 		t.Fatal("scope not admitted")
 	}
-	if _, incomplete := scope.Close(); !incomplete || scope.ctx.Err() != context.Canceled {
+	if _, gap := scope.Close(); gap.Pending != 1 || gap.Overflow != 0 || scope.ctx.Err() != context.Canceled {
 		t.Fatal("scope did not report and cancel outstanding work")
 	}
 	scope.complete(Observation{})
