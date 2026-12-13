@@ -169,7 +169,8 @@ export async function exerciseResilience({
   const inconclusive = await runCase(noContext.id, "Inconclusive");
   await contains("missing capability evidence", "No attributed dependency calls");
   await browser.resize(390, 844);
-  await until("compact layout", () => evaluate("document.documentElement.clientWidth === 390"));
+  // Classic scrollbars reduce clientWidth without changing the viewport.
+  await until("compact layout", () => evaluate("innerWidth === 390"));
   assert.equal(await evaluate("document.documentElement.scrollWidth <= document.documentElement.clientWidth"), true, "compact run overflow");
   await capture("compact-inconclusive-run");
   await browser.resize();
@@ -213,7 +214,7 @@ export async function exerciseResilience({
   await contains("editor guidance visible", "Propagate the test context");
   await capture("desktop-test-editor");
   await browser.resize(390, 844);
-  await until("compact editor layout", () => evaluate("document.documentElement.clientWidth === 390"));
+  await until("compact editor layout", () => evaluate("innerWidth === 390"));
   assert.equal(await evaluate("document.documentElement.scrollWidth <= document.documentElement.clientWidth"), true, "compact editor overflow");
   await capture("compact-test-editor");
   await browser.resize();

@@ -6,6 +6,7 @@ import (
 	"encoding/json/v2"
 	"errors"
 	"fmt"
+	"slices"
 	"time"
 
 	"github.com/fdasabino/stresswire/internal/config"
@@ -134,7 +135,7 @@ func (s *Store) EnqueueRun(ctx context.Context, run *resilience.Run) error {
 	if current != run.DefinitionRevision {
 		return resilience.ErrRevision
 	}
-	raw, err := json.Marshal(run, config.JSONOptions())
+	raw, err := marshalRunReport(*run)
 	if err != nil {
 		return err
 	}
@@ -142,7 +143,7 @@ func (s *Store) EnqueueRun(ctx context.Context, run *resilience.Run) error {
 		VALUES (?,?,'queued',?,'pending',?) RETURNING id`, run.Suite, run.DefinitionRevision, run.QueuedAt.Format(time.RFC3339Nano), raw).Scan(&run.ID); err != nil {
 		return err
 	}
-	raw, err = json.Marshal(run, config.JSONOptions())
+	raw, err = marshalRunReport(*run)
 	if err != nil {
 		return err
 	}
@@ -162,7 +163,7 @@ func (s *Store) SaveRun(ctx context.Context, run resilience.Run) error {
 func saveRun(ctx context.Context, db interface {
 	ExecContext(context.Context, string, ...any) (sql.Result, error)
 }, run resilience.Run) error {
-	raw, err := json.Marshal(run, config.JSONOptions())
+	raw, err := marshalRunReport(run)
 	if err != nil {
 		return err
 	}
@@ -180,6 +181,58 @@ func saveRun(ctx context.Context, db interface {
 		err = resilience.ErrConflict
 	}
 	return err
+}
+
+func marshalRunReport(run resilience.Run) ([]byte, error) {
+	raw, err := json.Marshal(run, config.JSONOptions())
+	if err != nil || len(raw) <= resilience.MaxReportBytes {
+		return raw, err
+	}
+
+	// Copy the report view so persistence never alters the runner's evidence.
+	run.Tests = slices.Clone(run.Tests)
+	for i := range run.Tests {
+		test := &run.Tests[i]
+		test.Steps = slices.Clone(test.Steps)
+		for j := range test.Steps {
+			step := &test.Steps[j]
+			if step.Evidence != nil && len(step.Evidence.Observations) > 4 {
+				step.Evidence = compactReportEvidence(*step.Evidence, test.ScenarioService)
+			}
+		}
+	}
+	raw, err = json.Marshal(run, config.JSONOptions())
+	if err != nil {
+		return nil, err
+	}
+	if len(raw) > resilience.MaxReportBytes {
+		return nil, resilience.ErrReportTooLarge
+	}
+	return raw, nil
+}
+
+func compactReportEvidence(evidence resilience.Evidence, service string) *resilience.Evidence {
+	samples := evidence.Observations
+	// Retain the first sample and representatives of the injected fault,
+	// genuine failure, and restored upstream response when present.
+	keep := []int{
+		0,
+		slices.IndexFunc(samples, func(sample resilience.ProxyEvidence) bool { return sample.Fault != "" }),
+		slices.IndexFunc(samples, func(sample resilience.ProxyEvidence) bool { return sample.UpstreamError }),
+		slices.IndexFunc(samples, func(sample resilience.ProxyEvidence) bool {
+			return sample.Service == service && sample.UpstreamResponded && !sample.UpstreamError && sample.Fault == ""
+		}),
+	}
+	evidence.Observations = make([]resilience.ProxyEvidence, 0, len(keep))
+	for i, sample := range samples {
+		if slices.Contains(keep, i) {
+			evidence.Observations = append(evidence.Observations, sample)
+		}
+	}
+	if !slices.Contains(evidence.Limitations, resilience.ReportSamplesTruncated) {
+		evidence.Limitations = append(slices.Clone(evidence.Limitations), resilience.ReportSamplesTruncated)
+	}
+	return &evidence
 }
 
 func (s *Store) Run(ctx context.Context, id uint64) (run resilience.Run, err error) {
@@ -248,7 +301,11 @@ func (s *Store) RecoverRuns(ctx context.Context) error {
 			test.State, test.Duration, test.CompletedAt = resilience.ExecutionError, last, run.CompletedAt
 		}
 	}
-	if err := saveRun(ctx, tx, run); err != nil {
+	err = saveRun(ctx, tx, run)
+	if errors.Is(err, resilience.ErrReportTooLarge) {
+		err = saveRun(ctx, tx, run.ReportSizeFailure())
+	}
+	if err != nil {
 		return err
 	}
 	return tx.Commit()

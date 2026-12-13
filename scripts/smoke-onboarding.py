@@ -1,15 +1,59 @@
 #!/usr/bin/env python3
-"""Exercise the published source-install and init path with fresh local state."""
+"""Exercise source installation or a native candidate archive with fresh local state."""
 
+import argparse
+import hashlib
 import json
 import os
 from pathlib import Path
 import re
 import socket
 import subprocess
+import tarfile
 import tempfile
 import time
 from xml.etree import ElementTree
+import zipfile
+
+
+def install_archive(path, executable, revision):
+    checksums = {}
+    for line in path.with_name("SHA256SUMS").read_text(encoding="utf-8").splitlines():
+        digest, filename = line.split("  ", 1)
+        checksums[filename] = digest
+    assert hashlib.sha256(path.read_bytes()).hexdigest() == checksums[path.name], "archive checksum mismatch"
+    host = subprocess.check_output(["go", "env", "GOHOSTOS", "GOHOSTARCH"], text=True).splitlines()
+    platform = "/".join(host)
+    target = "-".join(host)
+    assert path.name.endswith(f"-{target}.zip" if host[0] == "windows" else f"-{target}.tar.gz")
+    if host[0] == "windows":
+        with zipfile.ZipFile(path) as archive:
+            metadata = json.loads(archive.read(f"{target}/BUILDINFO.json"))
+            binary = archive.read(f"{target}/{executable.name}")
+    else:
+        with tarfile.open(path, "r:gz") as archive:
+            with archive.extractfile(f"{target}/BUILDINFO.json") as info:
+                metadata = json.load(info)
+            with archive.extractfile(f"{target}/{executable.name}") as binary_file:
+                binary = binary_file.read()
+    assert metadata["target"] == target and metadata["revision"] == revision and not metadata["working_tree_modified"]
+    assert hashlib.sha256(binary).hexdigest() == metadata["binary_sha256"], "binary checksum mismatch"
+    executable.write_bytes(binary)
+    executable.chmod(0o700)
+    version = json.loads(subprocess.check_output([executable, "version", "--json"], text=True))
+    assert version["platform"] == platform and version["revision"] == revision and not version["modified"]
+    assert version["go"] == metadata["go"]
+    if "version" in metadata:
+        assert version["version"] == metadata["version"]
+    print(f"verified {path.name} at {revision}", flush=True)
+
+
+parser = argparse.ArgumentParser(description=__doc__)
+parser.add_argument("--archive", type=Path, help="native archive with SHA256SUMS beside it")
+parser.add_argument("--revision", help="expected full build revision for --archive")
+args = parser.parse_args()
+if bool(args.archive) != bool(args.revision):
+    parser.error("--archive and --revision must be supplied together")
 
 with tempfile.TemporaryDirectory(prefix="stresswire-onboarding-") as directory:
     work = Path(directory)
@@ -17,9 +61,12 @@ with tempfile.TemporaryDirectory(prefix="stresswire-onboarding-") as directory:
     executable = work / f"stresswire{suffix}"
     app = work / f"application{suffix}"
     started = time.monotonic()
-    subprocess.run(["go", "install", "-mod=readonly", "-trimpath", "./cmd/stresswire"], check=True,
-                   env={**os.environ, "GOBIN": directory, "CGO_ENABLED": "0"})
-    print(f"source installation (existing toolchain/cache): {time.monotonic()-started:.3f}s", flush=True)
+    if args.archive:
+        install_archive(args.archive, executable, args.revision)
+    else:
+        subprocess.run(["go", "install", "-mod=readonly", "-trimpath", "./cmd/stresswire"], check=True,
+                       env={**os.environ, "GOBIN": directory, "CGO_ENABLED": "0"})
+        print(f"source installation (existing toolchain/cache): {time.monotonic()-started:.3f}s", flush=True)
     subprocess.run([executable, "version", "--json"], check=True)
     subprocess.run([executable, "init", "--dir", work / "project"], check=True)
     project = work / "project"

@@ -2,12 +2,17 @@ package storage
 
 import (
 	"database/sql"
+	"encoding/json/v2"
 	"errors"
 	"fmt"
 	"path/filepath"
+	"reflect"
+	"slices"
+	"strings"
 	"testing"
 	"time"
 
+	"github.com/fdasabino/stresswire/internal/config"
 	"github.com/fdasabino/stresswire/internal/resilience"
 )
 
@@ -135,5 +140,104 @@ func newStoredRun(record resilience.SuiteRecord) resilience.Run {
 	return resilience.Run{
 		Suite: record.Suite.ID, CatalogRevision: 1, DefinitionRevision: record.Revision,
 		State: resilience.Queued, QueuedAt: time.Now().UTC(), Cleanup: "pending",
+	}
+}
+
+func TestRunReportSizeBoundary(t *testing.T) {
+	store := openTestStore(t, filepath.Join(privateDir(t), "report-budget.db"))
+	defer store.Close()
+	suite, err := store.WriteSuite(t.Context(), resilience.Suite{Version: 1, ID: "report-budget"}, 0)
+	if err != nil {
+		t.Fatal(err)
+	}
+	assertions := []resilience.AssertionResult{
+		{Type: "requests_min", State: resilience.Passed, ObservedCount: new(8)},
+		{Type: "status_equals", State: resilience.Failed, ObservedStatus: 503},
+	}
+	samples := []resilience.ProxyEvidence{
+		{RequestID: 1, Service: "example"},
+		{RequestID: 2, Service: "example"},
+		{RequestID: 3, Service: "example", UpstreamError: true},
+		{RequestID: 4, Service: "example", Fault: "latency"},
+		{RequestID: 5, Service: "example", UpstreamResponded: true},
+	}
+	for _, test := range []struct {
+		name        string
+		delta       int
+		wantIDs     []uint64
+		irreducible bool
+	}{
+		{name: "below", delta: -1, wantIDs: []uint64{1, 2, 3, 4, 5}},
+		{name: "exact", wantIDs: []uint64{1, 2, 3, 4, 5}},
+		{name: "one-byte-over", delta: 1, wantIDs: []uint64{1, 3, 4, 5}},
+		{name: "irreducible", delta: 1024, irreducible: true},
+		{name: "subsequent", wantIDs: []uint64{1, 2, 3, 4, 5}},
+	} {
+		t.Run(test.name, func(t *testing.T) {
+			run := newStoredRun(suite)
+			if err := store.EnqueueRun(t.Context(), &run); err != nil {
+				t.Fatal(err)
+			}
+			run.State, run.Cleanup, run.CompletedAt = resilience.Failed, "released", time.Now().UTC()
+			run.Reason = "x"
+			run.Tests = []resilience.TestResult{{
+				ScenarioService: "example", State: resilience.Failed,
+				Steps: []resilience.StepResult{{
+					Kind: "request", State: resilience.Failed, Assertions: assertions,
+					Evidence: &resilience.Evidence{Correlated: 8, Observations: samples},
+				}},
+			}}
+			raw, err := json.Marshal(run, config.JSONOptions())
+			if err != nil {
+				t.Fatal(err)
+			}
+			run.Reason = strings.Repeat("x", resilience.MaxReportBytes+test.delta-len(raw)+1)
+			err = store.SaveRun(t.Context(), run)
+			if test.irreducible {
+				if !errors.Is(err, resilience.ErrReportTooLarge) {
+					t.Fatalf("oversized report: %v", err)
+				}
+				prior, err := store.Run(t.Context(), run.ID)
+				if err != nil || prior.State != resilience.Queued {
+					t.Fatalf("oversized write changed the previous record: state=%s err=%v", prior.State, err)
+				}
+				if err := store.SaveRun(t.Context(), run.ReportSizeFailure()); err != nil {
+					t.Fatal(err)
+				}
+				terminal, err := store.Run(t.Context(), run.ID)
+				if err != nil || terminal.State != resilience.ExecutionError || terminal.Cleanup != "released" {
+					t.Fatalf("bounded failure report: state=%s cleanup=%s err=%v", terminal.State, terminal.Cleanup, err)
+				}
+				return
+			}
+			if err != nil {
+				t.Fatal(err)
+			}
+			var storedBytes int
+			if err := store.db.QueryRow("SELECT length(report) FROM resilience_runs WHERE id=?", run.ID).Scan(&storedBytes); err != nil {
+				t.Fatal(err)
+			}
+			if storedBytes > resilience.MaxReportBytes || test.delta <= 0 && storedBytes != resilience.MaxReportBytes+test.delta {
+				t.Fatalf("unexpected stored report length: %d bytes", storedBytes)
+			}
+			persisted, err := store.Run(t.Context(), run.ID)
+			if err != nil {
+				t.Fatal(err)
+			}
+			step := persisted.Tests[0].Steps[0]
+			var ids []uint64
+			for _, sample := range step.Evidence.Observations {
+				ids = append(ids, sample.RequestID)
+			}
+			if persisted.State != run.State || persisted.Cleanup != run.Cleanup || step.Evidence.Correlated != 8 ||
+				!reflect.DeepEqual(step.Assertions, assertions) || !slices.Equal(ids, test.wantIDs) {
+				t.Fatalf("persisted evidence changed: state=%s cleanup=%s count=%d samples=%v", persisted.State, persisted.Cleanup, step.Evidence.Correlated, ids)
+			}
+			trimmed := slices.Contains(step.Evidence.Limitations, resilience.ReportSamplesTruncated)
+			if trimmed != (test.delta > 0) || len(run.Tests[0].Steps[0].Evidence.Observations) != len(samples) ||
+				len(run.Tests[0].Steps[0].Evidence.Limitations) != 0 {
+				t.Fatal("incorrect truncation marker or mutation of the original report")
+			}
+		})
 	}
 }

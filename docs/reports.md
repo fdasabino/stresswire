@@ -4,11 +4,11 @@ Use `stresswire test --json report.json --junit report.xml` or the retained expo
 
 ## JSON
 
-JSON is the existing Checkpoint D persisted record. It contains the run and suite IDs, captured definition and catalog revisions, timestamps, state, duration, and scoped cleanup. Cases retain their original definitions, ordered steps, assertion results, redacted observations, and evidence limitations. Duration strings use Go’s duration notation. See the [run schema](openapi.json) and [resilience evidence contract](resilience-testing.md).
+JSON is the existing Checkpoint D persisted record. It contains the run and suite IDs, captured definition and catalog revisions, timestamps, state, duration, and scoped cleanup. Those revisions identify the inputs to a run. The exported JSON record currently has no standalone report-format version. Cases retain their original definitions, ordered steps, assertion results, redacted observations, and evidence limitations. Observation samples can be reduced to fit the report limit. Use the correlated count and `report_observation_samples_truncated` limitation to interpret a shorter sample list. Duration strings use Go’s duration notation. See the [run schema](openapi.json) and [resilience evidence contract](resilience-testing.md).
 
 ## JUnit XML
 
-The XML is a projection for CI consumers. A test suite represents one run. Each recorded assertion is a test case under the suite and test identifier, with phase and ordinal in the case name. The execution case supplies available test duration. Suite properties carry the run ID, definition and catalog revisions, outcome and cleanup. Recovery and injected-fault assertions retain their type and outcome in their test cases.
+The XML is a projection for CI consumers. A test suite represents one run. Each recorded assertion is a test case under the suite and test identifier, with phase and ordinal in the case name. The execution case supplies available test duration. Suite properties carry the run ID, definition and catalog revisions, outcome and cleanup. The `report_observation_samples_truncated` property is `true` when any step reports reduced samples. Recovery and injected-fault assertions retain their type and outcome in their test cases.
 
 | Result | XML representation |
 | --- | --- |
@@ -22,5 +22,7 @@ The XML is a projection for CI consumers. A test suite represents one run. Each 
 A CLI deadline can cancel a durable engine run. Its XML and JSON retain the recorded cancellation and the CLI returns 124. An external standalone teardown failure appears in the XML cleanup case and the CLI returns 5. JSON remains the authoritative engine record. Always gate CI on the CLI exit code rather than report presence or an XML parser’s interpretation of incomplete work.
 
 Managed mode retains up to 64 runs. When earlier history expires, its report endpoint returns 404. Standalone reports survive teardown only at the output destinations the caller selected.
+
+The 256 KiB storage limit applies to the encoded JSON record in SQLite. An irreducible report produces an execution error with JSON reason `report_size_limit` and a JUnit run-outcome error. The fallback report may omit step results.
 
 The reports omit raw request and response data, observed header values, secret URL parameters and capability tokens. XML uses fixed redacted explanations for errors and failures. JSON contains the authored definition, including expected scalar and header values. Keep secrets out of definitions and protect stored reports as project artifacts.

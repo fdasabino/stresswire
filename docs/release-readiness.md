@@ -1,14 +1,14 @@
-# Local release readiness
+# Release readiness
 
-Checkpoint G1 establishes the local release candidate and records completed private hosted verification for the proposed v0.1.0 developer preview. [Checkpoint G1 report](checkpoint-g1-report.md)
+Stresswire v0.1.0 is a published Apache 2.0 Developer Preview. The original release, archives and checksums are recorded in the publication report. Use the candidate gates below for subsequent releases. [Public release](https://github.com/fdasabino/stresswire/releases/tag/v0.1.0) · [Publication record](checkpoint-g3-report.md)
 
 | Gate | State |
 | --- | --- |
-| Recoverable baseline | Checkpoint F commit `df061e5` is tagged as `checkpoint-f` locally and in the private repository. G1 work is on `feature/checkpoint-g`. |
-| Verification | Checkpoint F passed local verification and hosted Linux CI. G1 verified native Go and CLI checks on all five target platforms, with additional Linux CI and browser coverage. [Hosted results](checkpoint-g1-report.md#hosted-ci-results) |
-| Candidate archives | The [distribution procedure](distribution.md) builds five CGO-free archives with checksums, SPDX and notices. See the [platform matrix](platform-compatibility.md) for runtime evidence. |
-| Docker | The local Linux arm64 candidate passed non-root, proxy, report, loopback management, restart persistence and shutdown checks. |
-| Licence and proposed version | The operator confirmed Apache 2.0 as the intended public project licence and `v0.1.0` as the proposed first developer preview. Public distribution requires separate approval. |
+| Candidate source | Record the exact reviewed commit and any intended version. Use a clean checkout. |
+| Verification | Require the Linux verification and browser jobs for that commit, plus the hosted native platform workflow and its five archive smokes. |
+| Candidate archives | The [distribution procedure](distribution.md) builds five CGO-free archives with checksums, SPDX and notices. Record the candidate run and artifact checksums alongside the decision. |
+| Docker | Use the documented container smoke for any image included in a release. The v0.1.0 release record contains historical Docker verification. |
+| Release approval | Approve the exact source, artifacts and support wording before creating a release tag or publishing. |
 | Accessibility and browser support | See [accessibility review](accessibility-review.md) and [platform matrix](platform-compatibility.md) for verified scope and remaining manual checks. |
 
 ## Distributed components and attribution

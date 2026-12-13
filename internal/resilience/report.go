@@ -1,10 +1,19 @@
 package resilience
 
 import (
+	"errors"
+	"slices"
 	"time"
 
 	"github.com/fdasabino/stresswire/internal/faults"
 	"github.com/fdasabino/stresswire/internal/telemetry"
+)
+
+var ErrReportTooLarge = errors.New("resilience report exceeds storage limit")
+
+const (
+	ReportSizeLimitReason  = "report_size_limit"
+	ReportSamplesTruncated = "report_observation_samples_truncated"
 )
 
 type State string
@@ -33,6 +42,18 @@ type Run struct {
 	Reason             string        `json:"reason,omitzero"`
 	Cleanup            string        `json:"cleanup"`
 	Tests              []TestResult  `json:"tests"`
+}
+
+// ReportSizeFailure retains run metadata and case definitions when the
+// recorded step results cannot be persisted.
+func (r Run) ReportSizeFailure() Run {
+	r.State, r.Reason = ExecutionError, ReportSizeLimitReason
+	r.Tests = slices.Clone(r.Tests)
+	for i := range r.Tests {
+		r.Tests[i].State = ExecutionError
+		r.Tests[i].Steps = nil
+	}
+	return r
 }
 
 type RunSummary struct {

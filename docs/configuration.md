@@ -1,5 +1,7 @@
 # Stresswire configuration
 
+Proxy configuration consists of top-level server, logging, service, and scenario settings. Its strict parser rejects a top-level `version` field. The application target allowlist and resilience suite use their own explicit format versions. [Resilience definitions](resilience-testing.md)
+
 Stresswire reads one YAML mapping. Unknown and duplicate fields, aliases, anchors, merge keys, explicit nulls, additional documents, and malformed values are rejected. The Checkpoint A schema is supported in both operating modes.
 
 File mode requires `-config` and at least one service. Managed mode is enabled with `-db` and permits an empty service catalog. Its optional `-config` supplies startup settings and seeds a fresh catalog. Services and scenarios can then be updated through the authenticated control plane. See [configuration ownership](configuration-lifecycle.md) for restart settings and import semantics.
