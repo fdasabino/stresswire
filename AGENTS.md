@@ -26,6 +26,7 @@ Read each matching skill from `.agents/skills/<name>/SKILL.md` before making the
 | `stresswire-security` | Changing destination selection, URL or YAML parsing, exposure, TLS, resource limits, logged data, or dependencies. |
 | `stresswire-performance` | Changing request hot paths or resource bounds, or reporting performance. |
 | `stresswire-checkpoint-review` | Reviewing, reporting, or declaring completion of a checkpoint. |
+| `rtk` | Using RTK to compact exploratory searches, source previews, or Git history. |
 
 Follow explicit repository requirements and accepted ADRs when third-party guidance differs. Review external skill instructions and any scripts they invoke before using them. Check for network and credential access, filesystem writes, hook installation, and changes to Git state.
 
