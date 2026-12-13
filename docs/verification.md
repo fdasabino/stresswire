@@ -81,6 +81,17 @@ See the maintainers’ installation and compatibility notes for [gopls](https://
 - **Mainline** can check for overlapping work in a configured Git checkout. Start with `mainline preflight --json` and inspect only the reported overlap. This checkout has Git history and remains uninitialised for Mainline. Enable repository hooks or intents only as part of an authorised Mainline setup. [Mainline documentation](https://github.com/mainline-org/mainline)
 - **RTK** can compact exploratory reads such as `rtk rg -n 'ReverseProxy' internal`. Run verification directly through Make and retain its output. Hook and pipeline installation is outside the verification workflow. [RTK documentation](https://github.com/rtk-ai/rtk)
 
+#### Archify diagrams
+
+The [project skill](../.agents/skills/archify/SKILL.md) documents how to use Archify for local interactive architecture and workflow diagrams. The optional installer uses Python 3 to download and verify the pinned Apache-2.0 release archive in `.archify/`. Archify requires Node.js 18 or later. Its own license and third-party notices are included in the archive. [Archify v3.3.5 release](https://github.com/tt-a1i/archify/releases/tag/v3.3.5)
+
+```sh
+archify_cli=$(python3 scripts/install-archify.py)
+ARCHIFY_UPDATE_CHECK_DISABLED=1 node "$archify_cli" doctor
+```
+
+In PowerShell, set `$env:ARCHIFY_UPDATE_CHECK_DISABLED = '1'` and run `node (python scripts/install-archify.py) doctor`. A browser is needed for Archify's visual checks. The installer is only used on demand and the repository ignores the installed package and local diagram output.
+
 ## D2 resilience browser coverage
 
 The [D2 design handoff](design-handoff/resilience-testing.md) documents the approved console extension. `make smoke-browser` runs the existing console workflows and the resilience console against the local synthetic fixture. `make smoke-resilience` exercises the runner and fixture independently of the console.
