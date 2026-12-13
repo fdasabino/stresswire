@@ -3,6 +3,8 @@
 /.DS_Store
 *.test
 /.stresswire/
+/banking-run.json
+/banking-run.xml
 
 /web/node_modules/
 /dist/

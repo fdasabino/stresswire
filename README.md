@@ -37,7 +37,7 @@ The `banking-outage` scenario returns an injected HTTP 503 for dependency reques
 
 ## Operation and CI
 
-- **File mode.** Use `stresswire start --config FILE` for a proxy with versioned services and scenarios. Supported faults include latency, HTTP errors, rate limits, replacement responses and malformed JSON. [Configuration](docs/configuration.md)
+- **File mode.** Use `stresswire start --config FILE` for a proxy with services and scenarios defined in YAML. Supported faults include latency, HTTP errors, rate limits, replacement responses and malformed JSON. [Configuration](docs/configuration.md)
 - **Standalone tests.** Use `stresswire test` with a config, target allowlist and suite file. Each run owns a temporary proxy and an isolated scenario activation. Gate CI on the exit status and keep JSON for detailed evidence and JUnit for test tooling. [CI guide](docs/ci-resilience.md), [report formats](docs/reports.md)
 - **Managed mode.** Use `stresswire start --db FILE` with a private state directory for a local SQLite catalog, revisioned configuration and bounded run history. The embedded console serves on the separate loopback management listener. Use `stresswire ui` to mint a one-time browser code and open the console. [Managed example](examples/managed/README.md), [browser authentication](docs/browser-integration.md), [CLI reference](docs/cli.md)
 
@@ -45,6 +45,6 @@ The `banking-outage` scenario returns an injected HTTP 503 for dependency reques
 
 Use this developer preview in trusted development and test environments. The proxy data listener has no client authentication. The separate management listener requires numeric loopback, an operator or browser credential, and exact Host validation. Browser writes also require same-origin checks. Keep configuration, SQLite state and credentials private, and use trusted upstreams and DNS. Stresswire verifies HTTPS upstream certificates. [Security policy and threat model](SECURITY.md)
 
-A passing suite establishes the behaviour covered by its configured assertions and available evidence. Results depend on correct test-context propagation. Evidence and persisted history are bounded, and tests can trigger real application side effects. Keep test data isolated. [Execution model and limits](docs/resilience-testing.md), [architecture](ARCHITECTURE.md)
+A passing suite establishes the behaviour covered by its configured assertions and available evidence. Results depend on correct test-context propagation. Evidence and persisted history are bounded, and tests can trigger real application side effects. Keep test data isolated. [Execution model and limits](docs/resilience-testing.md), [architecture](ARCHITECTURE.md), [release readiness](docs/release-readiness.md)
 
 Stresswire is licensed under [Apache 2.0](LICENSE). See [third-party notices](NOTICE), [contribution guidance](CONTRIBUTING.md) and the [changelog](CHANGELOG.md).

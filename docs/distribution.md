@@ -27,6 +27,8 @@ On Linux, use the matching filename and `sha256sum -c -`. On Windows, compare `G
 
 Archives use sorted names and fixed archive metadata. Reproduction requires identical source, Go toolchain, build configuration and compression tooling. [First-test tutorial](first-resilience-test.md), [SPDX 2.3 package fields](https://spdx.github.io/spdx-spec/v2.3.1/package-information/)
 
+The [release platform workflow](../.github/workflows/platforms.yml) verifies candidate archives for stabilization and release branches. Its manual dispatch accepts an optional version for a candidate build. The package job shares one checksummed archive set with all five native verification jobs. Use the workflow run ID, full commit SHA and manifest to identify the reviewed artifacts.
+
 ## Docker
 
 Build only from a prepared release directory. Pin the official distroless static Debian 13 non-root base by digest. The image contains the CGO-free Linux binary, system trust roots from the base image, project notices and the executable SBOM. The base image's own packages and attestations remain separate from the executable SBOM. [Official distroless image matrix](https://github.com/GoogleContainerTools/distroless/blob/main/README.md)
