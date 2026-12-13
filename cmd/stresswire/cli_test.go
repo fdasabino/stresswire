@@ -18,6 +18,7 @@ import (
 	"slices"
 	"strconv"
 	"strings"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -165,7 +166,9 @@ func TestCLIStandalone(t *testing.T) {
 				listener.Close()
 			}
 			atFault := make(chan struct{}, 1)
+			var appCalls atomic.Int32
 			app := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+				appCalls.Add(1)
 				request, err := http.NewRequestWithContext(r.Context(), "GET", "http://"+address+"/bank/balance", nil)
 				if err != nil {
 					w.WriteHeader(500)
@@ -221,6 +224,22 @@ func TestCLIStandalone(t *testing.T) {
 			ctx, stop := context.WithCancel(t.Context())
 			defer stop()
 			args := []string{"test", "--config", configFile, "--targets", targets, "--suite-file", suite}
+			if outcome == "passed" {
+				existing := write("existing.xml", "keep me")
+				fresh := filepath.Join(dir, "fresh.json")
+				for _, path := range []string{existing, filepath.Join(dir, "missing", "report.xml")} {
+					code, _, diag := invoke(t, ctx, append(args, "--json", fresh, "--junit", path)...)
+					if code != executionError || appCalls.Load() != 0 || !strings.Contains(diag, "reserve report") {
+						t.Fatalf("invalid report destination: code=%d application calls=%d %s", code, appCalls.Load(), diag)
+					}
+					if _, err := os.Stat(fresh); !errors.Is(err, os.ErrNotExist) {
+						t.Fatalf("partial reservation still exists: %v", err)
+					}
+				}
+				if kept, err := os.ReadFile(existing); err != nil || string(kept) != "keep me" {
+					t.Fatal("existing report changed")
+				}
+			}
 			if outcome == "timeout" {
 				args = append(args, "--timeout", "1s")
 			}

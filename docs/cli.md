@@ -41,7 +41,7 @@ Managed mode runs a previously saved suite using its current revision. Add suite
   --run 1 --format junit --output retained-run.xml
 ```
 
-Use the reported run ID for export. Reports use create-only files. Choose new paths for repeat runs. [Report formats](reports.md), [configuration reference](configuration.md)
+Use the reported run ID for export. Reports use create-only files. The `test` command reserves file destinations before it sends application traffic and removes unused reservations on normal exit. Choose new paths for repeat runs. [Report formats](reports.md), [configuration reference](configuration.md)
 
 ## Exit status
 

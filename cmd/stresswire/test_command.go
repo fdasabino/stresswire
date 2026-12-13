@@ -23,7 +23,7 @@ import (
 	"github.com/fdasabino/stresswire/internal/telemetry"
 )
 
-func testCommand(parent context.Context, flags *flag.FlagSet, args []string, out, diag io.Writer) (exitCode, error) {
+func testCommand(parent context.Context, flags *flag.FlagSet, args []string, out, diag io.Writer) (code exitCode, result error) {
 	var project projectFlags
 	project.bind(flags)
 	var connection connectionFlags
@@ -48,6 +48,38 @@ func testCommand(parent context.Context, flags *flag.FlagSet, args []string, out
 		return invalidInput, invalid(errors.New("choose --config, --targets and --suite-file, or --management, --token-file and --suite"))
 	}
 
+	// Reserve create-only destinations before a suite can call the application.
+	reports := make(map[string]*os.File, 2)
+	defer func() {
+		for path, file := range reports {
+			result = errors.Join(result, file.Close(), os.Remove(path))
+		}
+	}()
+	for _, path := range []string{*jsonPath, *xmlPath} {
+		if path == "" || path == "-" {
+			continue
+		}
+		file, err := os.OpenFile(path, os.O_CREATE|os.O_EXCL|os.O_WRONLY, 0o600)
+		if err != nil {
+			return executionError, fmt.Errorf("reserve report: %w", err)
+		}
+		reports[path] = file
+	}
+	writeReport := func(path, format string, run resilience.Run, original []byte) error {
+		file := reports[path]
+		if file == nil {
+			return exportRun(out, path, format, run, original)
+		}
+		if err := exportRun(file, "-", format, run, original); err != nil {
+			return err
+		}
+		delete(reports, path)
+		if err := file.Close(); err != nil {
+			return errors.Join(err, os.Remove(path))
+		}
+		return nil
+	}
+
 	ctx, cancel := context.WithTimeout(parent, *deadline)
 	defer cancel()
 	var report resilience.Run
@@ -63,7 +95,7 @@ func testCommand(parent context.Context, flags *flag.FlagSet, args []string, out
 		outcome = exitForRun(report)
 		var writeErr error
 		if *jsonPath != "" {
-			writeErr = exportRun(out, *jsonPath, "json", report, raw)
+			writeErr = writeReport(*jsonPath, "json", report, raw)
 		}
 		if *xmlPath != "" {
 			xmlReport := report
@@ -71,7 +103,7 @@ func testCommand(parent context.Context, flags *flag.FlagSet, args []string, out
 			if errors.As(err, &commandErr) && commandErr.code == cleanupError {
 				xmlReport.Cleanup = "recovery_required"
 			}
-			writeErr = errors.Join(writeErr, exportRun(out, *xmlPath, "junit", xmlReport, nil))
+			writeErr = errors.Join(writeErr, writeReport(*xmlPath, "junit", xmlReport, nil))
 		}
 		fmt.Fprintf(diag, "Run %d · %s · cleanup %s\n", report.ID, report.State, report.Cleanup)
 		if writeErr != nil {
