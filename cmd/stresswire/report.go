@@ -10,6 +10,7 @@ import (
 	"strconv"
 
 	"github.com/fdasabino/stresswire/internal/config"
+	"github.com/fdasabino/stresswire/internal/proxy"
 	"github.com/fdasabino/stresswire/internal/resilience"
 )
 
@@ -90,6 +91,53 @@ type junitIssue struct {
 	Message string `xml:"message,attr"`
 }
 
+type junitStepDiagnostics struct {
+	Phase       string                             `json:"phase"`
+	Correlated  int                                `json:"correlated"`
+	Samples     int                                `json:"samples"`
+	Capture     *proxy.ObservationGap              `json:"capture,omitempty"`
+	Diagnostics []resilience.ObservationDiagnostic `json:"diagnostics"`
+}
+
+func writeDiagnostics(out io.Writer, run resilience.Run) {
+	for _, test := range run.Tests {
+		for _, step := range test.Steps {
+			evidence := step.Evidence
+			if evidence == nil || len(evidence.Diagnostics) == 0 {
+				continue
+			}
+			fmt.Fprintf(out, "Case %s · %s %d · %d captured · %d samples", test.Definition.ID, step.Kind, step.Index+1,
+				evidence.Correlated, len(evidence.Observations))
+			if capture := evidence.Capture; capture != nil {
+				fmt.Fprintf(out, " · %d overflowed · %d pending at close", capture.Overflow, capture.Pending)
+			}
+			fmt.Fprintln(out)
+			for _, diagnostic := range evidence.Diagnostics {
+				fmt.Fprintf(out, "  %s", diagnostic.Code)
+				if diagnostic.ExpectedServiceObservations != nil {
+					fmt.Fprintf(out, " · expected service %s (%d captured)", diagnostic.ExpectedService, *diagnostic.ExpectedServiceObservations)
+				}
+				if diagnostic.ObservedService != "" {
+					fmt.Fprintf(out, " · observed service %s", diagnostic.ObservedService)
+				}
+				if diagnostic.ExpectedFault != "" {
+					fmt.Fprintf(out, " · expected fault %s", diagnostic.ExpectedFault)
+				}
+				if diagnostic.ObservedFault != "" {
+					fmt.Fprintf(out, " · observed fault %s", diagnostic.ObservedFault)
+				}
+				for _, item := range run.DiagnosticGuidance {
+					if item.Code == diagnostic.Code {
+						fmt.Fprintf(out, " · %s", item.Guidance)
+						break
+					}
+				}
+				fmt.Fprintln(out)
+			}
+		}
+	}
+}
+
 func junit(run resilience.Run) ([]byte, error) {
 	doc := junitSuite{Name: run.Suite, Time: strconv.FormatFloat(run.Duration.Seconds(), 'f', 6, 64)}
 	doc.Properties = []junitProperty{
@@ -100,6 +148,7 @@ func junit(run resilience.Run) ([]byte, error) {
 		{"cleanup", run.Cleanup},
 	}
 	truncated := false
+	hasDiagnostics := false
 	add := func(item junitCase, state resilience.State, explanation string) {
 		switch state {
 		case resilience.Passed:
@@ -123,6 +172,18 @@ func junit(run resilience.Run) ([]byte, error) {
 		}
 		for _, step := range test.Steps {
 			truncated = truncated || step.Evidence != nil && slices.Contains(step.Evidence.Limitations, resilience.ReportSamplesTruncated)
+			if e := step.Evidence; e != nil && len(e.Diagnostics) != 0 {
+				body, err := json.Marshal(junitStepDiagnostics{
+					Phase: step.Kind, Correlated: e.Correlated, Samples: len(e.Observations),
+					Capture: e.Capture, Diagnostics: e.Diagnostics,
+				}, config.JSONOptions())
+				if err != nil {
+					return nil, err
+				}
+				name := fmt.Sprintf("case.%s.step.%d.diagnostics", test.Definition.ID, step.Index+1)
+				doc.Properties = append(doc.Properties, junitProperty{name, string(body)})
+				hasDiagnostics = true
+			}
 			for _, assertion := range step.Assertions {
 				name := fmt.Sprintf("%s %d · %s %d", step.Kind, step.Index+1, assertion.Type, assertion.Index+1)
 				add(junitCase{Name: name, Class: class}, assertion.State, resultExplanation(assertion.State, assertion.Reason))
@@ -145,6 +206,11 @@ func junit(run resilience.Run) ([]byte, error) {
 	doc.Tests = len(doc.Cases)
 	if truncated {
 		doc.Properties = append(doc.Properties, junitProperty{resilience.ReportSamplesTruncated, "true"})
+	}
+	if hasDiagnostics {
+		for _, item := range run.DiagnosticGuidance {
+			doc.Properties = append(doc.Properties, junitProperty{"diagnostic_guidance." + item.Code, item.Guidance})
+		}
 	}
 	body, err := xml.MarshalIndent(doc, "", "  ")
 	if err != nil {

@@ -871,12 +871,36 @@ export interface components {
             upstream_responded: boolean;
             upstream_error: boolean;
         };
+        /** @enum {string} */
+        TestObservationDiagnosticCode: "no_correlated_service_requests" | "unexpected_dependency_service" | "expected_fault_not_observed" | "insufficient_fault_evidence" | "incomplete_proxy_observation" | "observation_overflow" | "pending_dependency_completions" | "missing_fault_or_restored_dependency_evidence" | "report_observation_samples_truncated";
+        TestObservationDiagnostic: {
+            code: components["schemas"]["TestObservationDiagnosticCode"];
+            expected_service?: string;
+            expected_service_observations?: number;
+            /** @description One other configured service actually present in the capture. */
+            observed_service?: string;
+            expected_fault?: string;
+            observed_fault?: string;
+        };
+        TestObservationGap: {
+            /** @description Completed observations dropped after the private capture reached its limit. */
+            overflow?: number;
+            /** @description Admitted proxy requests still incomplete at the instant the scope closed. */
+            pending?: number;
+        };
+        TestDiagnosticHelp: {
+            code: components["schemas"]["TestObservationDiagnosticCode"];
+            guidance: string;
+        };
         TestEvidence: {
             status?: number;
             /** @description Go duration string. */
             duration?: string;
             correlated: number;
             limitations: string[];
+            capture?: components["schemas"]["TestObservationGap"];
+            /** @description Confirmed evidence facts, with actions keyed by code in the enclosing run's diagnostic_guidance. */
+            diagnostics?: components["schemas"]["TestObservationDiagnostic"][];
             observations: components["schemas"]["TestProxyEvidence"][];
         };
         TestAssertionResult: {
@@ -935,6 +959,8 @@ export interface components {
             cleanup: "pending" | "released" | "released_on_restart";
         };
         TestRun: {
+            /** @description Troubleshooting actions keyed by diagnostic code. Presence in this list is not evidence that a problem occurred. */
+            diagnostic_guidance?: components["schemas"]["TestDiagnosticHelp"][];
             id: number;
             suite: string;
             definition_revision: number;

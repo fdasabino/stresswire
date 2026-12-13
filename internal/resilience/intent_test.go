@@ -9,6 +9,7 @@ import (
 	"slices"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/fdasabino/stresswire/internal/config"
 	"github.com/fdasabino/stresswire/internal/proxy"
@@ -20,6 +21,7 @@ func TestVerifiedIntentExecution(t *testing.T) {
 		name                                 string
 		faultRequests                        int
 		missFault, omitRecovery, badUpstream bool
+		wrongService, pending                bool
 		faultStatus, recoveryStatus          int
 		fault, recovered, outcome            State
 	}{
@@ -27,7 +29,9 @@ func TestVerifiedIntentExecution(t *testing.T) {
 		{name: "sampled", faultRequests: 10, fault: Passed, recovered: Passed, outcome: Passed},
 		{name: "absent fault on forwarded request", faultRequests: 1, missFault: true, fault: Failed, recovered: Inconclusive, outcome: Failed},
 		{name: "missing propagation", fault: Inconclusive, recovered: Inconclusive, outcome: Inconclusive},
+		{name: "wrong service", faultRequests: 1, wrongService: true, fault: Inconclusive, recovered: Inconclusive, outcome: Inconclusive},
 		{name: "incomplete capture", faultRequests: proxy.MaxObservationEvents + 1, fault: Inconclusive, recovered: Inconclusive, outcome: Inconclusive},
+		{name: "pending at close", faultRequests: 1, pending: true, fault: Inconclusive, recovered: Inconclusive, outcome: Inconclusive},
 		{name: "missing recovery observation", faultRequests: 1, omitRecovery: true, fault: Passed, recovered: Inconclusive, outcome: Inconclusive},
 		{name: "unhealthy dependency on recovery", faultRequests: 1, badUpstream: true, fault: Passed, recovered: Inconclusive, outcome: Inconclusive},
 		{name: "failed application assertion with missing propagation", faultStatus: 500, fault: Inconclusive, recovered: Inconclusive, outcome: Failed},
@@ -35,12 +39,21 @@ func TestVerifiedIntentExecution(t *testing.T) {
 			fault: Passed, recovered: Failed, outcome: Failed},
 	} {
 		t.Run(trial.name, func(t *testing.T) {
+			entered := make(chan struct{}, 1)
+			finished := make(chan struct{})
 			upstream := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 				if r.Header.Get(proxy.ContextHeader) != "" {
 					t.Error("scoped capability reached the upstream")
 				}
 				if r.URL.Path == "/unhealthy" {
 					w.WriteHeader(http.StatusBadGateway)
+				}
+				if r.URL.Path == "/pending" {
+					entered <- struct{}{}
+					select {
+					case <-r.Context().Done():
+					case <-time.After(3 * time.Second):
+					}
 				}
 			}))
 			defer upstream.Close()
@@ -50,6 +63,7 @@ func TestVerifiedIntentExecution(t *testing.T) {
 			runner.capture = func() (config.Document, uint64) {
 				document, revision := capture()
 				document.Services[0].Upstream = upstream.URL
+				document.Services = append(document.Services, config.ServiceDefinition{Name: "other", Route: "/other", Upstream: upstream.URL})
 				if trial.missFault {
 					document.Scenarios[0].Rules[0].Match.Path = "/other-path"
 				}
@@ -69,6 +83,23 @@ func TestVerifiedIntentExecution(t *testing.T) {
 				switch request.URL.Path {
 				case "/fault":
 					requests = trial.faultRequests
+					if trial.wrongService {
+						path = "/other/balance"
+					}
+					if trial.pending {
+						token := lastToken
+						go func() {
+							defer close(finished)
+							hit := httptest.NewRequestWithContext(t.Context(), http.MethodGet, "/other/pending", nil)
+							hit.Header.Set(proxy.ContextHeader, token)
+							handler.ServeHTTP(httptest.NewRecorder(), hit)
+						}()
+						select {
+						case <-entered:
+						case <-time.After(time.Second):
+							return nil, errors.New("pending dependency did not reach the upstream")
+						}
+					}
 					if trial.faultStatus != 0 {
 						status = trial.faultStatus
 					}
@@ -84,8 +115,9 @@ func TestVerifiedIntentExecution(t *testing.T) {
 					}
 				}
 				for range requests {
-					hit := httptest.NewRequestWithContext(request.Context(), http.MethodGet, path, nil)
+					hit := httptest.NewRequestWithContext(request.Context(), http.MethodGet, path+"?token=synthetic-secret-query", nil)
 					hit.Header.Set(proxy.ContextHeader, lastToken)
+					hit.Header.Set("Authorization", "Bearer synthetic-secret-header")
 					handler.ServeHTTP(httptest.NewRecorder(), hit)
 				}
 				return response(status, "private-response-marker"), nil
@@ -94,6 +126,13 @@ func TestVerifiedIntentExecution(t *testing.T) {
 				t.Fatal(err)
 			}
 			waitDone(t, runner)
+			if trial.pending {
+				select {
+				case <-finished:
+				case <-time.After(time.Second):
+					t.Fatal("late dependency work did not stop when the capture closed")
+				}
+			}
 			run := memory.read(t)
 			recorded := run.Tests[0]
 			faultStep, recoveryStep := recorded.Steps[2], recorded.Steps[4]
@@ -107,14 +146,79 @@ func TestVerifiedIntentExecution(t *testing.T) {
 				t.Fatalf("sample reduction changed captured evidence: %+v", faultStep.Evidence)
 			}
 			if trial.name == "incomplete capture" && (!slices.Contains(faultStep.Evidence.Limitations, "proxy_observation_gap") ||
-				faultStep.Assertions[0].Reason != "incomplete_proxy_observation") {
+				faultStep.Assertions[0].Reason != DiagnosticIncompleteCapture || faultStep.Evidence.Capture == nil ||
+				faultStep.Evidence.Capture.Overflow != 1 || faultStep.Evidence.Capture.Pending != 0) {
 				t.Fatalf("capture gap did not explain inconclusive result: %+v", faultStep)
 			}
+			var wantDiagnostic string
+			switch trial.name {
+			case "verified":
+				if len(faultStep.Evidence.Diagnostics)+len(recoveryStep.Evidence.Diagnostics) != 0 {
+					t.Fatalf("complete successful steps have unexpected diagnostics: %+v %+v", faultStep.Evidence, recoveryStep.Evidence)
+				}
+			case "sampled":
+				wantDiagnostic = ReportSamplesTruncated
+				if faultStep.Evidence.Capture != nil {
+					t.Fatalf("sampling was treated as incomplete capture: %+v", faultStep.Evidence)
+				}
+			case "absent fault on forwarded request":
+				wantDiagnostic = DiagnosticAbsentFault
+			case "missing propagation":
+				wantDiagnostic = DiagnosticMissingAttribution
+			case "wrong service":
+				wantDiagnostic = DiagnosticUnexpectedService
+			case "incomplete capture":
+				wantDiagnostic = DiagnosticObservationOverflow
+			case "pending at close":
+				wantDiagnostic = DiagnosticPendingCompletions
+				if gap := faultStep.Evidence.Capture; gap == nil || gap.Pending != 1 || gap.Overflow != 0 {
+					t.Fatalf("unexpected capture at close: %+v", gap)
+				}
+			case "missing recovery observation", "unhealthy dependency on recovery", "failed recovery status with missing recovery observation":
+				if !slices.ContainsFunc(recoveryStep.Evidence.Diagnostics, func(item ObservationDiagnostic) bool {
+					return item.Code == DiagnosticMissingRecovery && item.ExpectedService == "bank"
+				}) {
+					t.Fatalf("recovery evidence lacks a service diagnosis: %+v", recoveryStep.Evidence)
+				}
+			}
+			if wantDiagnostic != "" {
+				index := slices.IndexFunc(faultStep.Evidence.Diagnostics, func(item ObservationDiagnostic) bool { return item.Code == wantDiagnostic })
+				if index < 0 {
+					t.Fatalf("fault diagnostics = %+v, want %s", faultStep.Evidence.Diagnostics, wantDiagnostic)
+				}
+				item := faultStep.Evidence.Diagnostics[index]
+				if wantDiagnostic == DiagnosticUnexpectedService && (item.ObservedService != "other" || item.ExpectedService != "bank" ||
+					item.ExpectedServiceObservations == nil || *item.ExpectedServiceObservations != 0) {
+					t.Fatalf("wrong-service observation lacks concrete evidence: %+v", item)
+				}
+				if wantDiagnostic == DiagnosticAbsentFault && (item.ExpectedFault != "http_error" || item.ExpectedService != "bank" ||
+					item.ExpectedServiceObservations == nil || *item.ExpectedServiceObservations != 1) {
+					t.Fatalf("missing fault diagnosis lacks observed counts: %+v", item)
+				}
+				if !slices.ContainsFunc(run.DiagnosticGuidance, func(item DiagnosticHelp) bool {
+					return item.Code == wantDiagnostic && item.Guidance != ""
+				}) {
+					t.Fatalf("run has no guidance for %s", wantDiagnostic)
+				}
+			}
 			if lastToken == "" || strings.Contains(string(memory.raw), lastToken) ||
-				strings.Contains(string(memory.raw), "private-response-marker") {
+				strings.Contains(string(memory.raw), "private-response-marker") || strings.Contains(string(memory.raw), "synthetic-secret") {
 				t.Fatal("run record included private execution material or no capability was issued")
 			}
 		})
+	}
+}
+
+func TestLegacyFaultDiagnosticWithOnlyOverload(t *testing.T) {
+	data := assertions{exchange: exchange{events: []proxy.Observation{
+		{Request: telemetry.Event{Service: "bank", Outcome: telemetry.Overloaded}},
+	}}}
+	assertion := Assertion{Type: "fault_injected", Service: "bank", Fault: "http_error"}
+	result := data.evaluate(0, assertion)
+	var evidence Evidence
+	data.diagnose(&evidence, Step{Assertions: []Assertion{assertion}}, []AssertionResult{result}, "bank")
+	if result.State != Failed || len(evidence.Diagnostics) != 1 || evidence.Diagnostics[0].Code != DiagnosticInsufficientFault {
+		t.Fatalf("legacy result = %+v, diagnostics = %+v", result, evidence.Diagnostics)
 	}
 }
 

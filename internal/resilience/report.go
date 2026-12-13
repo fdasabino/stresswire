@@ -6,6 +6,7 @@ import (
 	"time"
 
 	"github.com/fdasabino/stresswire/internal/faults"
+	"github.com/fdasabino/stresswire/internal/proxy"
 	"github.com/fdasabino/stresswire/internal/telemetry"
 )
 
@@ -30,18 +31,19 @@ const (
 )
 
 type Run struct {
-	ID                 uint64        `json:"id"`
-	Suite              string        `json:"suite"`
-	DefinitionRevision uint64        `json:"definition_revision"`
-	CatalogRevision    uint64        `json:"catalog_revision"`
-	State              State         `json:"state"`
-	QueuedAt           time.Time     `json:"queued_at"`
-	StartedAt          time.Time     `json:"started_at,omitzero"`
-	CompletedAt        time.Time     `json:"completed_at,omitzero"`
-	Duration           time.Duration `json:"duration,omitzero"`
-	Reason             string        `json:"reason,omitzero"`
-	Cleanup            string        `json:"cleanup"`
-	Tests              []TestResult  `json:"tests"`
+	ID                 uint64           `json:"id"`
+	Suite              string           `json:"suite"`
+	DefinitionRevision uint64           `json:"definition_revision"`
+	CatalogRevision    uint64           `json:"catalog_revision"`
+	State              State            `json:"state"`
+	QueuedAt           time.Time        `json:"queued_at"`
+	StartedAt          time.Time        `json:"started_at,omitzero"`
+	CompletedAt        time.Time        `json:"completed_at,omitzero"`
+	Duration           time.Duration    `json:"duration,omitzero"`
+	Reason             string           `json:"reason,omitzero"`
+	Cleanup            string           `json:"cleanup"`
+	Tests              []TestResult     `json:"tests"`
+	DiagnosticGuidance []DiagnosticHelp `json:"diagnostic_guidance,omitempty"`
 }
 
 // ReportSizeFailure retains run metadata and case definitions when the
@@ -90,11 +92,13 @@ type StepResult struct {
 }
 
 type Evidence struct {
-	Status       int             `json:"status,omitzero"`
-	Duration     time.Duration   `json:"duration,omitzero"`
-	Correlated   int             `json:"correlated"`
-	Limitations  []string        `json:"limitations"`
-	Observations []ProxyEvidence `json:"observations"`
+	Status       int                     `json:"status,omitzero"`
+	Duration     time.Duration           `json:"duration,omitzero"`
+	Correlated   int                     `json:"correlated"`
+	Limitations  []string                `json:"limitations"`
+	Observations []ProxyEvidence         `json:"observations"`
+	Capture      *proxy.ObservationGap   `json:"capture,omitempty"`
+	Diagnostics  []ObservationDiagnostic `json:"diagnostics,omitempty"`
 }
 
 type ProxyEvidence struct {

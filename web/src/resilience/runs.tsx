@@ -109,7 +109,7 @@ function AssertionLine({ result, predicted }: { result: AssertionResult; predict
   </li>;
 }
 
-function StepEvidence({ result, test }: { result: StepResult; test: CaseResult }) {
+function StepEvidence({ result, test, guidance }: { result: StepResult; test: CaseResult; guidance: Run["diagnostic_guidance"] }) {
   const evidence = result.evidence;
   const definition = test.definition.steps[result.index];
   return <Card title={stepNames[result.kind]}>
@@ -129,6 +129,10 @@ function StepEvidence({ result, test }: { result: StepResult; test: CaseResult }
     </section>}
     {evidence && <section className="stack-sm resilience-rule">
       <h3>Proxy observations</h3>
+      {evidence.capture && <Rows values={[
+        ["Completions beyond capture limit", evidence.capture.overflow ?? 0],
+        ["Pending at window close", evidence.capture.pending ?? 0],
+      ]} />}
       {!evidence.observations.length && <p>No matched observations available.</p>}
       {evidence.observations.length > 0 && <>
         <ul className="resilience-proxy-samples">{evidence.observations.map(sample => <li className="between" key={sample.request_id}>
@@ -146,12 +150,25 @@ function StepEvidence({ result, test }: { result: StepResult; test: CaseResult }
       {evidence.limitations.length > 0 && <ul className="resilience-limitations" aria-label="Evidence limitations">
         {evidence.limitations.map(limit => <li key={limit}>{evidenceReason(limit)}</li>)}
       </ul>}
+      {Boolean(evidence.diagnostics?.length) && <ul className="resilience-limitations" aria-label="Dependency diagnostics">
+        {evidence.diagnostics?.map(item => {
+          const action = guidance?.find(help => help.code === item.code)?.guidance;
+          return <li key={[item.code, item.expected_service, item.expected_fault].join(":")}>
+            <strong>{evidenceReason(item.code)}</strong>
+            {item.expected_service && <div>Expected service <code>{item.expected_service}</code> · {item.expected_service_observations} captured</div>}
+            {item.observed_service && <div>Observed service <code>{item.observed_service}</code></div>}
+            {item.expected_fault && <div>Expected fault <code>{item.expected_fault}</code>
+              {item.observed_fault && <> · Observed fault <code>{item.observed_fault}</code></>}</div>}
+            {action && <div>{action}</div>}
+          </li>;
+        })}
+      </ul>}
     </section>}
   </Card>;
 }
 
-function Timeline({ test, selected, select, running }: {
-  test: CaseResult; selected: number; select: (index: number) => void; running: boolean;
+function Timeline({ test, selected, select, running, guidance }: {
+  test: CaseResult; selected: number; select: (index: number) => void; running: boolean; guidance: Run["diagnostic_guidance"];
 }) {
   const progress = planProgress(test);
   const picked = test.steps.find(step => step.index === selected);
@@ -172,7 +189,7 @@ function Timeline({ test, selected, select, running }: {
           })}
         </ol>
       </Card>
-      {picked ? <StepEvidence result={picked} test={test} /> : <Card title={running ? "Latest persisted update" : "Step evidence"}>
+      {picked ? <StepEvidence result={picked} test={test} guidance={guidance} /> : <Card title={running ? "Latest persisted update" : "Step evidence"}>
         <p>{progress.saved} of {progress.planned} steps saved.</p>
         <p>{progress.next !== null && running ? "Next unrecorded step · " + stepNames[test.definition.steps[progress.next].kind] :
           "No execution evidence was recorded for this step."}</p>
@@ -267,7 +284,7 @@ export function RunDetails({ client, id, hint, connection, reset }: {
           {test.definition.scenario && <span>Scenario <code>{test.definition.scenario}</code> · <code>{test.scenario_service}</code></span>}
         </div>
       </Card>
-      <Timeline test={test} selected={chosen} select={setStep} running={running} />
+      <Timeline test={test} selected={chosen} select={setStep} running={running} guidance={run.diagnostic_guidance} />
     </>}
     {confirm && <Confirm title="Cancel this run?" note="Completed steps stay available in run history. The runner releases its private scenario scope."
       label="Request cancellation" close={() => setConfirm(false)} apply={() => {

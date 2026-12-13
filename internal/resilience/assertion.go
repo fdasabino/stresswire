@@ -23,7 +23,7 @@ type exchange struct {
 	bodyLimited bool
 	start       time.Time
 	events      []proxy.Observation
-	incomplete  bool
+	gap         proxy.ObservationGap
 }
 
 type assertions struct {
@@ -77,7 +77,7 @@ func (data assertions) evaluate(index int, def Assertion) AssertionResult {
 			result.State, result.Reason = Inconclusive, "response_body_limit"
 			return result
 		}
-		if data.incomplete || !slices.ContainsFunc(data.events, func(o proxy.Observation) bool {
+		if data.gap.Incomplete() || !slices.ContainsFunc(data.events, func(o proxy.Observation) bool {
 			return o.UpstreamResponded && !o.Request.UpstreamError && data.faultPreviouslyObserved[o.Request.Service]
 		}) {
 			result.State, result.Reason = Inconclusive, "missing_fault_or_restored_dependency_evidence"
@@ -94,21 +94,25 @@ func (data assertions) verifiedRecovery(result AssertionResult, def Assertion) A
 	if !slices.Contains(def.Statuses, data.status) {
 		return result
 	}
-	service := data.verifiedService
-	if data.incomplete || !data.faultPreviouslyObserved[service] || !slices.ContainsFunc(data.events, func(o proxy.Observation) bool {
-		request := o.Request
-		return request.Service == service && request.Fault == "" && request.Forwarded && request.Outcome == telemetry.Forwarded &&
-			o.UpstreamResponded && !request.UpstreamError
-	}) {
-		result.State, result.Reason = Inconclusive, "missing_fault_or_restored_dependency_evidence"
-	} else {
+	if data.hasVerifiedRecoveryEvidence() {
 		result.State = Passed
+	} else {
+		result.State, result.Reason = Inconclusive, "missing_fault_or_restored_dependency_evidence"
 	}
 	return result
 }
 
+func (data assertions) hasVerifiedRecoveryEvidence() bool {
+	service := data.verifiedService
+	return !data.gap.Incomplete() && data.faultPreviouslyObserved[service] && slices.ContainsFunc(data.events, func(o proxy.Observation) bool {
+		request := o.Request
+		return request.Service == service && request.Fault == "" && request.Forwarded && request.Outcome == telemetry.Forwarded &&
+			o.UpstreamResponded && !request.UpstreamError
+	})
+}
+
 func (data assertions) proxyAssertion(result AssertionResult, def Assertion) AssertionResult {
-	if data.incomplete {
+	if data.gap.Incomplete() {
 		result.State, result.Reason = Inconclusive, "incomplete_proxy_observation"
 		return result
 	}

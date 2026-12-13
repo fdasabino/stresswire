@@ -358,7 +358,7 @@ func TestProxyAssertionsKeepFaultAndUpstreamErrorIndependent(t *testing.T) {
 			t.Fatalf("%+v = %s want %s", check.assertion, got.State, check.want)
 		}
 	}
-	eval.incomplete = true
+	eval.gap.Overflow = 1
 	result := eval.evaluate(0, Assertion{Type: "requests_max", Service: "bank", Count: new(1)})
 	if result.State != Inconclusive || result.Reason != "incomplete_proxy_observation" {
 		t.Fatalf("overflowed evidence passed an upper bound: %+v", result)

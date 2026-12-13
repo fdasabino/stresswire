@@ -194,7 +194,8 @@ func (r *Runner) prepare(record SuiteRecord, testID string) (plan, error) {
 	work := plan{run: Run{
 		Suite: record.Suite.ID, DefinitionRevision: record.Revision, CatalogRevision: revision,
 		State: Queued, QueuedAt: time.Now().UTC(), Cleanup: "pending",
-		Tests: make([]TestResult, len(tests)),
+		Tests:              make([]TestResult, len(tests)),
+		DiagnosticGuidance: diagnosticGuidance(),
 	}, active: make([]*proxy.Snapshot, len(tests))}
 	document.Scenarios = slices.Clone(document.Scenarios)
 	for i := range document.Scenarios {

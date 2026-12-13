@@ -197,7 +197,7 @@ func marshalRunReport(run resilience.Run) ([]byte, error) {
 		for j := range test.Steps {
 			step := &test.Steps[j]
 			if step.Evidence != nil && len(step.Evidence.Observations) > 4 {
-				step.Evidence = compactReportEvidence(*step.Evidence, test.ScenarioService)
+				step.Evidence = compactReportEvidence(*step.Evidence, test.ScenarioService, len(run.DiagnosticGuidance) != 0)
 			}
 		}
 	}
@@ -211,7 +211,7 @@ func marshalRunReport(run resilience.Run) ([]byte, error) {
 	return raw, nil
 }
 
-func compactReportEvidence(evidence resilience.Evidence, service string) *resilience.Evidence {
+func compactReportEvidence(evidence resilience.Evidence, service string, diagnostics bool) *resilience.Evidence {
 	samples := evidence.Observations
 	// Retain the first sample and representatives of the injected fault,
 	// genuine failure, and restored upstream response when present.
@@ -229,9 +229,7 @@ func compactReportEvidence(evidence resilience.Evidence, service string) *resili
 			evidence.Observations = append(evidence.Observations, sample)
 		}
 	}
-	if !slices.Contains(evidence.Limitations, resilience.ReportSamplesTruncated) {
-		evidence.Limitations = append(slices.Clone(evidence.Limitations), resilience.ReportSamplesTruncated)
-	}
+	evidence.MarkSamplesTruncated(diagnostics)
 	return &evidence
 }
 

@@ -6,6 +6,7 @@ import (
 	"encoding/json/v2"
 	"encoding/xml"
 	"errors"
+	"fmt"
 	"io"
 	"log/slog"
 	"net"
@@ -14,6 +15,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"reflect"
 	"runtime"
 	"slices"
 	"strconv"
@@ -642,7 +644,10 @@ func TestCLIManagedRunAndRetainedReport(t *testing.T) {
 			want := requestsPerBulkStep
 			if step.Kind == "verify" {
 				want--
-				if len(evidence.Observations) >= want || !slices.Contains(evidence.Limitations, resilience.ReportSamplesTruncated) {
+				if len(evidence.Observations) >= want || !slices.Contains(evidence.Limitations, resilience.ReportSamplesTruncated) ||
+					evidence.Capture != nil || !slices.ContainsFunc(evidence.Diagnostics, func(item resilience.ObservationDiagnostic) bool {
+					return item.Code == resilience.ReportSamplesTruncated
+				}) {
 					t.Fatalf("%s verify evidence did not disclose sample reduction: %+v", test.Definition.ID, evidence)
 				}
 				if !slices.ContainsFunc(evidence.Observations, func(sample resilience.ProxyEvidence) bool {
@@ -670,6 +675,16 @@ func TestCLIManagedRunAndRetainedReport(t *testing.T) {
 		bulkJUnit.Failures != 0 || bulkJUnit.Errors != 0 ||
 		!slices.Contains(bulkJUnit.Properties, junitProperty{resilience.ReportSamplesTruncated, "true"}) {
 		t.Fatalf("large JUnit report: cases=%d failures=%d errors=%d: %v", bulkJUnit.Tests, bulkJUnit.Failures, bulkJUnit.Errors, err)
+	}
+	compacted := large.Tests[0].Steps[resilience.MaxSteps-1]
+	name := fmt.Sprintf("case.%s.step.%d.diagnostics", large.Tests[0].Definition.ID, compacted.Index+1)
+	property := slices.IndexFunc(bulkJUnit.Properties, func(item junitProperty) bool { return item.Name == name })
+	var compactedProjection junitStepDiagnostics
+	if property < 0 || json.Unmarshal([]byte(bulkJUnit.Properties[property].Value), &compactedProjection, config.JSONOptions()) != nil ||
+		compactedProjection.Capture != nil || compactedProjection.Correlated != compacted.Evidence.Correlated ||
+		compactedProjection.Samples != len(compacted.Evidence.Observations) ||
+		!reflect.DeepEqual(compactedProjection.Diagnostics, compacted.Evidence.Diagnostics) {
+		t.Fatalf("compacted JUnit evidence differs from persisted JSON: %+v", compactedProjection)
 	}
 	code, retained, diag := invoke(t, ctx, append([]string{"report", "--run", strconv.FormatUint(large.ID, 10)}, flags...)...)
 	if code != ok || retained != report {
@@ -720,8 +735,74 @@ func TestCLIManagedRunAndRetainedReport(t *testing.T) {
 			!slices.Contains(mixedJUnit.Properties, junitProperty{prefix + ".outcome", string(result.State)}) {
 			t.Fatalf("mixed case %s classified inconsistently: %+v", result.Definition.ID, result)
 		}
-		if intent == resilience.IntentApplicationOnly && result.Steps[0].Evidence.Correlated != 0 {
-			t.Fatalf("application-only control unexpectedly called a dependency: %+v", result)
+		if intent == resilience.IntentApplicationOnly && (result.Steps[0].Evidence.Correlated != 0 || len(result.Steps[0].Evidence.Diagnostics) != 0) {
+			t.Fatalf("application-only control unexpectedly gained dependency evidence or diagnostics: %+v", result)
 		}
+	}
+
+	unattributed := verified
+	unattributed.ID = "unattributed"
+	unattributed.Steps = slices.Clone(verified.Steps)
+	unattributed.Steps[2].Path = "/app-only"
+	unattributed.Steps[2].Assertions = []resilience.Assertion{
+		{Type: "fault_injected", Service: "bank", Fault: string(faults.HTTPError)},
+		{Type: "status_equals", Status: 200},
+	}
+	diagnosticSuite := resilience.Suite{Version: resilience.Version, ID: "diagnostic", Tests: []resilience.Test{unattributed}}
+	importSuite(diagnosticSuite)
+	diagnosticXML := filepath.Join(dir, "diagnostic.xml")
+	code, report, diag = invoke(t, ctx, append([]string{"test", "--suite", diagnosticSuite.ID, "--junit", diagnosticXML}, flags...)...)
+	if code != inconclusive || !strings.Contains(diag, "unattributed · request 3 · 0 captured") ||
+		!strings.Contains(diag, "expected service bank (0 captured)") {
+		t.Fatalf("CLI diagnostics did not explain the missing attribution: %d %s", code, diag)
+	}
+	var missing resilience.Run
+	if err := json.Unmarshal([]byte(report), &missing, config.JSONOptions()); err != nil {
+		t.Fatal(err)
+	}
+	step := missing.Tests[0].Steps[2]
+	evidence := step.Evidence
+	if missing.State != resilience.Inconclusive || evidence == nil || evidence.Correlated != 0 || len(evidence.Diagnostics) != 1 ||
+		evidence.Diagnostics[0].Code != resilience.DiagnosticMissingAttribution || evidence.Diagnostics[0].ExpectedService != "bank" {
+		t.Fatalf("missing JSON diagnostics: %+v", step)
+	}
+	var managementDetail struct {
+		Data resilience.Run `json:"data"`
+	}
+	raw, _, err := client.request(ctx, http.MethodGet, runAPIPath(missing.ID), "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := json.Unmarshal(raw, &managementDetail, config.JSONOptions()); err != nil {
+		t.Fatal(err)
+	}
+	if !reflect.DeepEqual(managementDetail.Data, missing) {
+		t.Fatalf("management API run detail differs from CLI JSON: management=%+v CLI=%+v", managementDetail.Data, missing)
+	}
+	xmlReport, err = os.ReadFile(diagnosticXML)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var diagnosticJUnit junitSuite
+	if err := xml.Unmarshal(xmlReport, &diagnosticJUnit); err != nil || diagnosticJUnit.Failures != 0 || diagnosticJUnit.Errors == 0 {
+		t.Fatalf("JUnit diagnostics changed the inconclusive outcome: %+v %v", diagnosticJUnit, err)
+	}
+	var projection junitStepDiagnostics
+	var guidance string
+	for _, property := range diagnosticJUnit.Properties {
+		switch property.Name {
+		case "case.unattributed.step.3.diagnostics":
+			if err := json.Unmarshal([]byte(property.Value), &projection, config.JSONOptions()); err != nil {
+				t.Fatal(err)
+			}
+		case "diagnostic_guidance." + resilience.DiagnosticMissingAttribution:
+			guidance = property.Value
+		}
+	}
+	if projection.Phase != step.Kind || projection.Correlated != evidence.Correlated ||
+		projection.Samples != len(evidence.Observations) || !reflect.DeepEqual(projection.Diagnostics, evidence.Diagnostics) ||
+		guidance == "" || !strings.Contains(diag, guidance) ||
+		strings.Contains(report+diag+string(xmlReport), client.token) {
+		t.Fatalf("JUnit, CLI and persisted diagnostics differ or contain credentials: %+v", projection)
 	}
 }

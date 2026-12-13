@@ -106,6 +106,7 @@ func testCommand(parent context.Context, flags *flag.FlagSet, args []string, out
 			writeErr = errors.Join(writeErr, writeReport(*xmlPath, "junit", xmlReport, nil))
 		}
 		fmt.Fprintf(diag, "Run %d · %s · cleanup %s\n", report.ID, report.State, report.Cleanup)
+		writeDiagnostics(diag, report)
 		if writeErr != nil {
 			if outcome != cleanupError {
 				outcome = executionError

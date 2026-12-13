@@ -8,11 +8,15 @@ JSON is the existing Checkpoint D persisted record. It contains the run and suit
 
 New run records include each case's `intent` and `state`. Only `intent: verified` paired with `state: passed` establishes verified resilience. A passing run can contain different intents. Reports recorded before intent was introduced lack the field and retain their original outcomes. Sample reduction does not change established assertions, counts, case intent or cleanup. A capture gap can make required evidence inconclusive.
 
+New records can also include `evidence.diagnostics` and `evidence.capture` on a step. Each diagnostic has a stable `code` and any relevant service, fault and service count. `evidence.correlated` is the number of captured completions. When present, `capture.overflow` counts completions dropped at the private capture limit and `capture.pending` counts admitted calls unfinished at close. Recorded samples can be fewer than captured completions without either gap. The run lists troubleshooting actions in `diagnostic_guidance`, keyed by diagnostic code. Guide entries are reference text. The step's diagnostic list identifies observed conditions. Earlier reports retain their original fields and outcomes. See [dependency diagnostics](resilience-testing.md#dependency-diagnostics).
+
 ## JUnit XML
 
 The XML is a projection for CI consumers. A test suite represents one run. Each recorded assertion is a test case under the suite and test identifier, with phase and ordinal in the case name. The execution case supplies available test duration. Suite properties carry the run ID, definition and catalog revisions, outcome and cleanup. The `report_observation_samples_truncated` property is `true` when any step reports reduced samples. Recovery and injected-fault assertions retain their type and outcome in their test cases.
 
 Where case intent was recorded, `case.<id>.intent` and `case.<id>.outcome` carry the same intent and state as JSON. Older records omit these properties.
+
+When a step has diagnostics, `case.<id>.step.<ordinal>.diagnostics` is a JSON object in an XML suite property. It includes `phase`, `correlated`, `samples`, the optional `capture` counts and the same diagnostic objects as JSON. Step ordinals start at one. `diagnostic_guidance.<code>` properties carry the corresponding guidance. The `test` command prints the diagnostic codes, facts and next checks to stderr, leaving stdout available for reports.
 
 | Result | XML representation |
 | --- | --- |

@@ -4324,6 +4324,70 @@
           }
         }
       },
+      "TestObservationDiagnosticCode": {
+        "type": "string",
+        "enum": [
+          "no_correlated_service_requests",
+          "unexpected_dependency_service",
+          "expected_fault_not_observed",
+          "insufficient_fault_evidence",
+          "incomplete_proxy_observation",
+          "observation_overflow",
+          "pending_dependency_completions",
+          "missing_fault_or_restored_dependency_evidence",
+          "report_observation_samples_truncated"
+        ]
+      },
+      "TestObservationDiagnostic": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["code"],
+        "properties": {
+          "code": { "$ref": "#/components/schemas/TestObservationDiagnosticCode" },
+          "expected_service": {
+            "type": "string",
+            "pattern": "^[a-z][a-z0-9_-]{0,62}$"
+          },
+          "expected_service_observations": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 128
+          },
+          "observed_service": {
+            "type": "string",
+            "pattern": "^[a-z][a-z0-9_-]{0,62}$",
+            "description": "One other configured service actually present in the capture."
+          },
+          "expected_fault": { "type": "string" },
+          "observed_fault": { "type": "string" }
+        }
+      },
+      "TestObservationGap": {
+        "type": "object",
+        "additionalProperties": false,
+        "minProperties": 1,
+        "properties": {
+          "overflow": {
+            "type": "integer",
+            "minimum": 1,
+            "description": "Completed observations dropped after the private capture reached its limit."
+          },
+          "pending": {
+            "type": "integer",
+            "minimum": 1,
+            "description": "Admitted proxy requests still incomplete at the instant the scope closed."
+          }
+        }
+      },
+      "TestDiagnosticHelp": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["code", "guidance"],
+        "properties": {
+          "code": { "$ref": "#/components/schemas/TestObservationDiagnosticCode" },
+          "guidance": { "type": "string" }
+        }
+      },
       "TestEvidence": {
         "type": "object",
         "additionalProperties": false,
@@ -4352,6 +4416,12 @@
             "items": {
               "type": "string"
             }
+          },
+          "capture": { "$ref": "#/components/schemas/TestObservationGap" },
+          "diagnostics": {
+            "type": "array",
+            "items": { "$ref": "#/components/schemas/TestObservationDiagnostic" },
+            "description": "Confirmed evidence facts, with actions keyed by code in the enclosing run's diagnostic_guidance."
           },
           "observations": {
             "type": "array",
@@ -4616,6 +4686,11 @@
           "tests"
         ],
         "properties": {
+          "diagnostic_guidance": {
+            "type": "array",
+            "items": { "$ref": "#/components/schemas/TestDiagnosticHelp" },
+            "description": "Troubleshooting actions keyed by diagnostic code. Presence in this list is not evidence that a problem occurred."
+          },
           "id": {
             "type": "integer",
             "minimum": 1,
