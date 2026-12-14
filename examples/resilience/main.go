@@ -55,6 +55,9 @@ func serve(ctx context.Context, app, dependency, proxyURL string) error {
 	defer client.CloseIdleConnections()
 	appHandler := http.NewServeMux()
 	appHandler.HandleFunc("GET /balance", account(client, url.JoinPath("balance").String()))
+	appHandler.HandleFunc("GET /snapshot", snapshot(client, url.JoinPath("balance").String(), true))
+	// Negative control for the recipe suite. Only this route drops the capability.
+	appHandler.HandleFunc("GET /unscoped", snapshot(client, url.JoinPath("balance").String(), false))
 	bank := http.NewServeMux()
 	bank.HandleFunc("GET /balance", func(w http.ResponseWriter, r *http.Request) {
 		if r.Header.Get(proxy.ContextHeader) != "" {

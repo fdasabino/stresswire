@@ -2,7 +2,7 @@
 set -eu
 
 if [ "$#" -lt 2 ]; then
-  printf 'Usage: sh examples/ci/run.sh banking|ecommerce|fintech|ai-fallback REPORT_DIRECTORY [test flags]\n' >&2
+  printf 'Usage: sh examples/ci/run.sh banking|recipes|controls|ecommerce|fintech|ai-fallback REPORT_DIRECTORY [test flags]\n' >&2
   exit 2
 fi
 project=$1
@@ -33,10 +33,15 @@ proxy=${STRESSWIRE_CI_PROXY_PORT:-13880}
 case "$proxy" in ''|*[!0-9]*) exit 2 ;; esac
 engine=${STRESSWIRE_BINARY:-./bin/stresswire}
 config=stresswire.yaml
+suite=suite.yaml
 case "$project" in
-  banking)
+  banking|recipes|controls)
     folder=examples/resilience
     config=bootstrap.yaml
+    if [ "$project" != banking ]; then
+      config=recipes/stresswire.yaml
+      suite=recipes/$project.yaml
+    fi
     "$GO" build -o "$scratch/fixture" ./examples/resilience
     "$scratch/fixture" -app-listen 127.0.0.1:0 -dependency-listen 127.0.0.1:0 \
       -proxy "http://127.0.0.1:$proxy/bank" >"$scratch/ready" 2>&1 &
@@ -74,7 +79,7 @@ sed -e "s/127.0.0.1:8080/127.0.0.1:$proxy/" -e "s/127.0.0.1:8092/$dependency/" \
 sed "s/127.0.0.1:8091/$app/" "$folder/targets.yaml" >"$scratch/targets.yaml"
 
 "$engine" test --config "$scratch/stresswire.yaml" --targets "$scratch/targets.yaml" \
-  --suite-file "$folder/suite.yaml" --json "$reports/$project.json" --junit "$reports/$project.xml" "$@" &
+  --suite-file "$folder/$suite" --json "$reports/$project.json" --junit "$reports/$project.xml" "$@" &
 engine_pid=$!
 code=0
 wait "$engine_pid" || code=$?

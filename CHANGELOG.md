@@ -1,5 +1,9 @@
 # Changelog
 
+## v0.2.0 · Developer Preview candidate
+
+Verified cases now require evidence of the intended fault, application behaviour and recovery. Step diagnostics explain gaps in dependency evidence. The [release notes](docs/release-notes-v0.2.0.md) cover compatibility and three repeatable banking recipes.
+
 ## v0.1.0 · First developer preview
 
 - Local HTTP reverse proxy for explicitly configured HTTP and HTTPS dependencies, with latency, HTTP errors, rate limits, replacement responses and malformed JSON.

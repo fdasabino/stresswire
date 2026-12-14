@@ -19,6 +19,8 @@ On Windows PowerShell, set `$env:GOBIN = Join-Path (Get-Location) 'bin'`, run th
 
 ## Quickstart
 
+For standalone verified HTTP 503, latency and HTTP 429 experiments and their negative controls, see the [banking recipes](examples/resilience/recipes/README.md) and [v0.2.0 Developer Preview notes](docs/release-notes-v0.2.0.md).
+
 From the source checkout, start the synthetic application and its banking dependency. The example uses loopback ports 8080, 8091 and 8092.
 
 ```sh

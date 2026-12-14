@@ -11,3 +11,14 @@
 | E · CLI, CI/CD and developer integrations | Scenario CLI, exit codes, and CI examples | A clean example project can run scenarios in CI and upload a report. Exit codes distinguish assertion failure from configuration and execution errors. |
 | F · Security, performance and release preparation | Threat model review, performance budgets, packaging, and release automation | Profile measured hot paths, document verified browser and platform scope, and prepare local archives and an image. Hosted verification, native support, Docker runtime and licence confirmation gate unrestricted publication. |
 | G · Public release | Release notes, docs, and supported distribution | Release artifacts and checksums are published with approval. A clean install completes the example on documented platforms. Licensing, contribution, and disclosure channels are available. |
+
+## v0.2.0 resilience engine · Developer Preview
+
+The approved functional scope is complete. Publication is a separate decision under the [release gates](docs/release-readiness.md).
+
+| Work | Status | Evidence |
+| --- | --- | --- |
+| E1 · Verified outcomes | Complete | [Case intent and same-dependency recovery](docs/adr/0006-isolated-resilience-runs.md#e1-case-intent-and-compatibility) |
+| E2 · Propagation diagnostics | Complete | [Step diagnostics and capture limits](docs/resilience-testing.md#dependency-diagnostics) |
+| E3 | Deferred | Outside the approved v0.2.0 scope |
+| E4 · Deterministic recipes | Complete | [Repeatability, three fault cases and three negative controls](docs/checkpoint-e4-report.md) |

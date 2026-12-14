@@ -1,0 +1,124 @@
+version: 1
+id: bank-recipes
+tests:
+  - id: outage
+    intent: verified
+    target: account-application
+    scenario: unavailable
+    timeout: 8s
+    steps:
+      - kind: baseline
+        method: GET
+        path: /snapshot
+        timeout: 2s
+        observe_for: 50ms
+        assertions:
+          - {type: status_equals, status: 200}
+          - {type: dependency_received, service: bank}
+          - {type: json_equals, pointer: /mode, value_json: '"live"'}
+          - {type: json_equals, pointer: /balance, value_json: '42'}
+      - kind: activate
+      - kind: request
+        method: GET
+        path: /snapshot
+        timeout: 2s
+        observe_for: 100ms
+        assertions:
+          - {type: status_equals, status: 200}
+          - {type: json_equals, pointer: /mode, value_json: '"fallback"'}
+          - {type: json_equals, pointer: /balance, value_json: '40'}
+          - {type: json_equals, pointer: /reason, value_json: '"unavailable"'}
+          - {type: fault_injected, service: bank, fault: http_error}
+          - {type: requests_min, service: bank, count: 1}
+          - {type: requests_max, service: bank, count: 1}
+      - kind: deactivate
+      - kind: verify
+        method: GET
+        path: /snapshot
+        timeout: 2s
+        observe_for: 50ms
+        assertions:
+          - {type: recovered, statuses: [200]}
+          - {type: json_equals, pointer: /mode, value_json: '"live"'}
+          - {type: json_equals, pointer: /balance, value_json: '42'}
+  - id: deadline
+    intent: verified
+    target: account-application
+    scenario: slow
+    timeout: 8s
+    steps:
+      - kind: baseline
+        method: GET
+        path: /snapshot
+        timeout: 2s
+        observe_for: 50ms
+        assertions:
+          - {type: status_equals, status: 200}
+          - {type: dependency_received, service: bank}
+          - {type: json_equals, pointer: /mode, value_json: '"live"'}
+          - {type: json_equals, pointer: /balance, value_json: '42'}
+      - kind: activate
+      - kind: request
+        method: GET
+        path: /snapshot
+        timeout: 2s
+        observe_for: 300ms
+        assertions:
+          - {type: status_equals, status: 200}
+          - {type: json_equals, pointer: /mode, value_json: '"fallback"'}
+          - {type: json_equals, pointer: /balance, value_json: '40'}
+          - {type: json_equals, pointer: /reason, value_json: '"deadline"'}
+          - {type: fault_injected, service: bank, fault: latency}
+          - {type: requests_min, service: bank, count: 1}
+          - {type: requests_max, service: bank, count: 1}
+      - kind: deactivate
+      - kind: verify
+        method: GET
+        path: /snapshot
+        timeout: 2s
+        observe_for: 50ms
+        assertions:
+          - {type: recovered, statuses: [200]}
+          - {type: json_equals, pointer: /mode, value_json: '"live"'}
+          - {type: json_equals, pointer: /balance, value_json: '42'}
+  - id: rate-limit
+    intent: verified
+    target: account-application
+    scenario: throttled
+    timeout: 8s
+    steps:
+      - kind: baseline
+        method: GET
+        path: /snapshot
+        timeout: 2s
+        observe_for: 50ms
+        assertions:
+          - {type: status_equals, status: 200}
+          - {type: dependency_received, service: bank}
+          - {type: json_equals, pointer: /mode, value_json: '"live"'}
+          - {type: json_equals, pointer: /balance, value_json: '42'}
+      - kind: activate
+      - kind: request
+        method: GET
+        path: /snapshot
+        timeout: 2s
+        observe_for: 100ms
+        assertions:
+          - {type: status_equals, status: 200}
+          - {type: json_equals, pointer: /mode, value_json: '"fallback"'}
+          - {type: json_equals, pointer: /balance, value_json: '40'}
+          - {type: json_equals, pointer: /reason, value_json: '"rate_limited"'}
+          - {type: json_equals, pointer: /retry_after, value_json: '7'}
+          - {type: fault_injected, service: bank, fault: rate_limit}
+          - {type: requests_min, service: bank, count: 1}
+          - {type: requests_max, service: bank, count: 1}
+      - kind: deactivate
+      - kind: verify
+        method: GET
+        path: /snapshot
+        timeout: 2s
+        observe_for: 50ms
+        assertions:
+          - {type: recovered, statuses: [200]}
+          - {type: json_equals, pointer: /mode, value_json: '"live"'}
+          - {type: json_equals, pointer: /balance, value_json: '42'}
