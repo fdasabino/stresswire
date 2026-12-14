@@ -114,6 +114,7 @@ Keep credentials out of fixtures and browser logs. Compare only documented appli
 
 - `go test ./cmd/stresswire -run TestCLI -count=1 -v` checks parsing, exit status, project scaffolding, report serialization, authenticated managed execution, and standalone execution, cancellation, timeout, state isolation and cleanup. The signal test uses a subprocess where the platform supports delivering an interrupt through Go.
 - `CGO_ENABLED=0 make smoke-cli` uses the real executable with the banking, checkout, account balance and provider fallback fixtures. It requires local loopback sockets, Node, Python 3 and a Go toolchain. It parses the JSON and XML reports and checks request-scoped capability propagation under concurrent traffic.
+- For the [verified banking recipes](../examples/resilience/recipes/README.md) alone, run `make build && python3 tests/cli/recipes.py`. This part of `make smoke-cli` compares two fresh runs of each recipe and control, including application assertions, proxy outcomes, diagnostic guidance, report agreement and listener cleanup.
 - `make verify`, `make web-verify`, `make smoke-managed smoke-resilience smoke-browser`, `make vuln`, and `make workload benchmark` cover compatibility with the earlier checkpoints.
 - Validate a workflow run locally with `sh examples/ci/run.sh ecommerce REPORT_DIR`. The GitHub Actions example builds from the checked-out SHA and uploads only the generated reports, then gates on the captured test exit status. [CI guide](ci-resilience.md)
 

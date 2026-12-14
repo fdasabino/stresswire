@@ -1,5 +1,7 @@
 # Local resilience demonstration
 
+For standalone verified HTTP 503, latency and HTTP 429 experiments and their negative controls, see the [banking recipes](recipes/README.md).
+
 Start the sample application and its synthetic banking dependency in a terminal.
 
 ```sh

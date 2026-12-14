@@ -1,0 +1,36 @@
+server:
+  listen: "127.0.0.1:8080"
+services:
+  - name: bank
+    route: /bank
+    upstream: http://127.0.0.1:8092
+    timeout: 3s
+scenarios:
+  - name: unavailable
+    service: bank
+    enabled: false
+    seed: 42
+    rules:
+      - match: {method: GET, path: /balance}
+        fault: {type: http_error, status: 503, probability: 1}
+  - name: slow
+    service: bank
+    enabled: false
+    seed: 42
+    rules:
+      - match: {method: GET, path: /balance}
+        fault: {type: latency, duration: 2s, probability: 1}
+  - name: throttled
+    service: bank
+    enabled: false
+    seed: 42
+    rules:
+      - match: {method: GET, path: /balance}
+        fault: {type: rate_limit, retry_after: 7, probability: 1}
+  - name: never-inject
+    service: bank
+    enabled: false
+    seed: 42
+    rules:
+      - match: {method: GET, path: /balance}
+        fault: {type: http_error, status: 503, probability: 0}

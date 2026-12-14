@@ -36,6 +36,7 @@ smoke-resilience: build
 smoke-cli: build
 	GO="$(GO)" NODE="$(NODE)" python3 tests/cli/smoke.py
 	GO="$(GO)" NODE="$(NODE)" python3 tests/cli/propagation.py
+	GO="$(GO)" python3 tests/cli/recipes.py
 
 web-build:
 	cd web && $(NPM) run build

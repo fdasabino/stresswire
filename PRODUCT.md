@@ -33,3 +33,7 @@ Future opportunities include reusable dependency profiles, scenario libraries, a
 - A developer can reproduce the example offline after building and see both a genuine upstream failure and an injected failure attributed correctly.
 - A team can version a scenario and reproduce its injection sequence under the documented sequential inputs.
 - CI can gate on required assertions and retain evidence of observed dependency behaviour and application recovery.
+
+## v0.2.0 resilience engine
+
+The [completion plan](ROADMAP.md#v020-resilience-engine--developer-preview) covers verified case outcomes, dependency diagnostics and repeatable local experiments. The [Developer Preview notes](docs/release-notes-v0.2.0.md) describe what each case proves and how to upgrade existing suites.
