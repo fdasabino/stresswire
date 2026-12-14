@@ -35,6 +35,9 @@ go tool pprof -alloc_space -list 'ReverseProxy.*copyResponse' \
 
 Run `make smoke-browser` for the targeted real-browser check. It uses Node with a built-in WebSocket client and headless Chrome. On macOS it defaults to the standard Google Chrome application path. Set `STRESSWIRE_CHROME` to an executable on other setups. The test uses disposable state and ephemeral loopback ports. It verifies embedded styles and self-hosted fonts, code redemption, service and scenario editing, revision conflict review, activation conflicts and deactivation, streamed request details, YAML validation and import, and logout. The Go asset tests independently verify CSP, route separation, origin checks and cache headers. See the [manual walkthrough](browser-integration.md).
 
+For the first-service journey, run `make build`, install the pinned harness with `npm --prefix tests/browser/compat ci --ignore-scripts --no-audit --no-fund`, then run `node tests/browser/onboarding.mjs` with Chrome and curl installed. This uses fresh databases and synthetic loopback services at 1440 and 390 CSS pixels. It checks keyboard access, URL copying, duplicate routes, stale edits, fault versus upstream dispatch, recovery, expiry and disconnection. Set `STRESSWIRE_CAPTURE_DIR=dist/u1/review/after` to capture the states. For comparison set a separate output directory, point `STRESSWIRE_BINARY` at the v0.2.0 executable and append `--baseline` to replay the prior workflow without U1-specific assertions.
+
+
 The network proxy benchmarks include authenticated SSE readers with one and four active connections. To isolate the synthetic-response path and SSE framing without socket binds, run:
 
 ```sh

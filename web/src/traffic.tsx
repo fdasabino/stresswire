@@ -1,5 +1,7 @@
 import { useEffect, useId, useMemo, useState } from "react";
 import type { Entry, Fault, RequestEntry, Scenario } from "./api";
+import { ObservationNote, Setup } from "./routing";
+import type { ServiceView } from "./routing";
 import type { useOperatorData, useTraffic } from "./state";
 import {
   actionName, Badge, Blank, Button, Card, faultNames, faultSummary, Heading, Link, Notice,
@@ -24,7 +26,7 @@ function Trend({ entries, incomplete }: { entries: Entry[]; incomplete: boolean 
   }
   const ceiling = Math.max(2, Math.ceil(Math.max(...bins) / 2) * 2);
   return <Card className="trend">
-    <div className="between"><h2>Request completions</h2><span className="muted small">Retained events · last 60 s</span></div>
+    <div className="between"><h2>Request completions</h2><span className="muted small">Streamed events · last 60 s</span></div>
     <svg viewBox="0 0 700 164" role="img" aria-label={bins.reduce((a, b) => a + b, 0) + " retained completions in the last minute"}
       aria-describedby={summaryID}>
       {[20, 72, 124].map((y, index) => <g key={y}>
@@ -50,7 +52,7 @@ function ActiveScenarios({ scenarios }: { scenarios?: Scenario[] }) {
   const active = scenarios?.filter(scenario => scenario.enabled);
   return <Card className="active-card">
     <div className="between"><h2>Active scenarios</h2>{active && <Badge tone={active.length ? "active" : "neutral"}>{active.length} enabled</Badge>}</div>
-    {!active ? <p>Loading scenarios…</p> : active.length === 0 ? <p>No scenarios are active.</p> :
+    {!active ? <p>Loading scenarios…</p> : active.length === 0 ? <p>No scenarios are active. Try a fault on a test dependency, then remove it and check recovery.</p> :
       <ul className="active-list">{active.slice(0, 3).map(scenario => <li key={scenario.name}>
         <Link className="mono strong" to={scenarioPath(scenario.name)}>{scenario.name}</Link>
         <p>{scenario.service} · {scenario.rules.length} {scenario.rules.length === 1 ? "rule" : "rules"}</p>
@@ -68,7 +70,7 @@ function EventRows({ entries, selected, compact = false }: { entries: Entry[]; s
     {entries.map(entry => {
       const request = entry.kind === "request_completed" ? entry.request : undefined;
       const change = entry.kind === "configuration_changed" ? entry.change : undefined;
-      return <tr key={entry.sequence} className={selected === entry.sequence ? "selected" : undefined}>
+      return <tr key={entry.sequence} className={selected === entry.sequence ? "selected" : change ? "change-event" : undefined}>
         <td className="mono">{utcTime(entry.at)}</td><td className="mono">{request?.service ?? change?.resource ?? "—"}</td>
         <td className="mono">{request?.method ?? "—"}</td>
         <td className="mono">{request
@@ -81,32 +83,57 @@ function EventRows({ entries, selected, compact = false }: { entries: Entry[]; s
   </Table>;
 }
 
-export function Overview({ operator, traffic }: { operator: Operator; traffic: TrafficState }) {
+export function Overview({ operator, traffic, evidence }: {
+  operator: Operator; traffic: TrafficState; evidence: ServiceView["evidence"];
+}) {
   const counts = operator.metrics;
   const recent = traffic.entries.filter(entry => entry.kind === "request_completed").slice(-5).reverse();
   const oldest = traffic.entries[0];
   const incomplete = traffic.connection !== "live" || Boolean(traffic.gap)
     || Boolean(traffic.retention.dropped && oldest && Date.parse(oldest.at) > Date.now() - 60000);
+  const config = operator.catalog?.config;
+  if (!config) return <Blank>{operator.loadError ? "Configuration unavailable." : "Loading overview…"}</Blank>;
+  if (traffic.connection === "connecting") return <Blank>Loading retained traffic…</Blank>;
+  const services = config.services;
+  const connected = traffic.connection === "live";
+  const observed = services.some(service => evidence.get(service.name)?.success);
+  const started = Boolean(counts?.total_requests || recent.length || config.scenarios.some(s => s.enabled));
+  const setup = connected && !operator.loadError && !observed;
+  const metricsTime = operator.metricsAt?.toISOString().slice(11, 19);
   return <>
-    <Heading title="Overview" note="Traffic and faults for this Stresswire process.">
-      <Link className="button primary" to="/traffic">Open live traffic</Link>
+    <Heading title="Overview" note={setup && !started ? "Set up traffic through your local proxy." : "Traffic and faults for this Stresswire process."}>
+      <div className="actions">
+        {services.length > 0 && <Link className="button secondary" to="/services">{services.length} {services.length === 1 ? "service" : "services"}</Link>}
+        {(started || !setup) && <Link className="button primary" to="/traffic">Open live traffic</Link>}
+      </div>
     </Heading>
-    <section className="stat-section"><div className="strong">Since process start</div>
-      <dl className="stats">
-        {([
-          ["Total requests", counts?.total_requests, ""], ["Forwarded", counts?.forwarded_requests, ""],
-          ["Injected faults", counts?.injected_faults, "violet"], ["Upstream errors", counts?.upstream_errors, "red"],
-          ["Cancelled", counts?.cancelled_requests, ""],
-        ] as const).map(([label, count, tone]) => <div key={label} className="card stat">
-          <dt>{label}</dt><dd className={"mono " + tone}>{count?.toLocaleString() ?? "—"}</dd>
-        </div>)}
-      </dl>
-    </section>
-    <div className="split-wide"><Trend entries={traffic.entries} incomplete={incomplete} />
-      <ActiveScenarios scenarios={operator.catalog?.config.scenarios} /></div>
-    <section className="stack-sm"><div className="between"><h2>Recent outcomes</h2><Link to="/traffic">View live traffic</Link></div>
-      {!recent.length ? <Blank>No request completions have been loaded.</Blank> : <EventRows entries={recent} compact />}
-    </section>
+    {!connected && <ObservationNote connection={traffic.connection} gap={Boolean(traffic.gap)} />}
+    {setup && !started && <Setup service={services[0]} listen={config.server.listen} />}
+    {setup && started && <div className="overview-tip between">
+      <span>{!services.length ? "No services configured." : "No successful, fault-free response for the current routes in this window."}</span>
+      <Link to={services.length ? "/services" : "/services/create/new"}>{services.length ? "Check routing" : "Add first service"}</Link>
+    </div>}
+    {(started || !setup) && <>
+      <section className="stat-section"><div className="between">
+        <h2>Since process start</h2>
+        <span className="muted">{metricsTime ? "Totals read at " + metricsTime + " UTC · Refresh every 5s, independently of live traffic" : "Waiting for process totals…"}</span>
+      </div>
+        <dl className="stats">
+          {([
+            ["Total requests", counts?.total_requests, ""], ["Forwarded", counts?.forwarded_requests, ""],
+            ["Injected faults", counts?.injected_faults, "violet"], ["Upstream errors", counts?.upstream_errors, "red"],
+            ["Cancelled", counts?.cancelled_requests, ""],
+          ] as const).map(([label, count, tone]) => <div key={label} className="card stat">
+            <dt>{label}</dt><dd className={"mono " + tone}>{count?.toLocaleString() ?? "—"}</dd>
+          </div>)}
+        </dl>
+      </section>
+      <div className="split-wide"><Trend entries={traffic.entries} incomplete={incomplete} />
+        <ActiveScenarios scenarios={operator.catalog?.config.scenarios} /></div>
+      <section className="stack-sm"><div className="between"><h2>Recent outcomes</h2><Link to="/traffic">View live traffic</Link></div>
+        {!recent.length ? <Blank>No request completions have been loaded.</Blank> : <EventRows entries={recent} compact />}
+      </section>
+    </>}
   </>;
 }
 
@@ -193,6 +220,7 @@ export function Traffic({ traffic, serviceIDs, sequence, details, initialService
     ? (!service || entry.request.service === service) && (!method || entry.request.method === method)
       && (!outcome || entry.request.outcome === outcome) && (!fault || entry.request.fault === fault)
     : !service && !method && !outcome && !fault).reverse();
+  const noRequests = !allEntries.some(entry => entry.kind === "request_completed");
   const { earliest, latest, dropped } = traffic.retention;
   const streamText = { live: "Live stream", connecting: "Connecting to stream", disconnected: "Disconnected · reconnecting", capacity: "Live streams at capacity · retrying" };
   const filter = (set: (value: string) => void) => (value: string) => { set(value); setVisible(50); };
@@ -215,7 +243,10 @@ export function Traffic({ traffic, serviceIDs, sequence, details, initialService
     </div>
     <div className="split-wide traffic-split">
       <div className="stack-sm">
+        {noRequests && traffic.connection === "live" && <Blank>No requests in the loaded window. {serviceIDs.length ?
+          <Link to="/services">Find your service’s proxy URL</Link> : <Link to="/services/create/new">Add a service to route traffic</Link>}</Blank>}
         {allEntries.length === 0 && traffic.connection === "connecting" ? <Blank>Loading retained events…</Blank> :
+          (filtered.length > 0 || !noRequests || traffic.connection !== "live") &&
           <EventRows entries={filtered.slice(0, visible)} selected={sequence} />}
         {filtered.length > visible && <Button onClick={() => setVisible(visible + 50)}>Show older loaded events</Button>}
       </div>

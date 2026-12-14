@@ -260,6 +260,8 @@ try {
   await set("Proxy route", "/inventory");
   await set("Upstream URL", "http://127.0.0.1:" + upstream.address().port);
   await button("Create service");
+  await contains("created proxy URL", proxy + "/inventory", ".routing");
+  await click('a[href="/app/services"].button');
   await contains("created service", "inventory", 'table[aria-label="Service catalog"]');
   await click('a[aria-label="Open inventory"]');
   await click('a[href="/app/services/inventory/edit"]');

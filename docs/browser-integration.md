@@ -4,18 +4,54 @@ The management listener serves the local Stresswire console at `/app/`. Its appl
 
 ## Establish a session
 
-1. Start managed mode with `make run-managed` and open `http://127.0.0.1:8082/app/`. The page itself is public on the numeric loopback listener. Catalog, mutations and streams require credentials.
-2. As the local operator, issue a single-use bootstrap code from the private token file. This command displays the short-lived code in your terminal.
+For a fresh catalog, run these commands from the checkout root with ports 8080 and 8082 free. Use a new private state directory. To work with the preconfigured example instead, use `make run-managed`.
+
+```sh
+make build
+mkdir -m 700 .stresswire
+./bin/stresswire start --db .stresswire/stresswire.db
+```
+
+In a second private terminal from the same directory, run the following command. Adjust the management address and token file for a custom instance. Add `--no-open` if you already have the page open.
+
+```sh
+./bin/stresswire ui --management 127.0.0.1:8082 --token-file .stresswire/management.token
+```
+
+Enter only the one-time code in **Bootstrap code** and select **Start session**. The browser clears the input, redeems the code and holds the session in tab memory. Run `stresswire ui` again after expiry, reload or restart. **End session** revokes this tab’s session. The management connection and event stream are independent of proxy forwarding. Losing the stream leaves you with historical observations.
+
+### Manual alternative
+
+Open `http://127.0.0.1:8082/app/`. The page is public on this local listener. The API and stream require credentials. In a private POSIX terminal, use the code from the response to this command.
+
+```sh
+printf 'Authorization: Bearer %s\n' "$(cat .stresswire/management.token)" |
+  curl -q --noproxy '*' -fsS --header @- --request POST \
+    http://127.0.0.1:8082/api/v1/browser/bootstrap
+```
+
+To revoke all sessions and pending codes, use the same authenticated request with `DELETE` and the path `/api/v1/browser/session`.
+
+## Observe the first forward
+
+1. On an empty Overview, choose **Bank example**. For this disposable upstream, run the following in a separate POSIX terminal with Node.js and port 8092 free.
 
    ```sh
-   printf 'Authorization: Bearer %s\n' "$(cat .stresswire/management.token)" |
-     curl --noproxy '*' -fsS --header @- --request POST \
-       http://127.0.0.1:8082/api/v1/browser/bootstrap
+   node -e 'require("node:http").createServer((req,res)=>res.end("ok")).listen(8092,"127.0.0.1")'
    ```
 
-3. Paste the code into **Bootstrap code** and select **Start session**. The browser sends the code once in a JSON body. On success it holds a session credential in tab memory and sends it explicitly in the Authorization header. The console clears the input. Credentials remain in the tab’s memory until expiry, logout or loss of the tab.
-4. Open **Services** to inspect the configured catalog. Open **Scenarios** and select **Activate** on a saved scenario. Browse **Live traffic** while making requests through the proxy. The selected request’s inspector shows its captured revision, redacted path and separate fault and upstream-error indicators.
-5. Use **End session** to revoke the active browser session. To revoke all browser sessions and pending codes, send the same authenticated CLI request from step 2 using `DELETE` and the path `/api/v1/browser/session`.
+2. Choose **Add first service**. Enter service ID `bank`, upstream `http://127.0.0.1:8092`, route `/bank` and timeout `3s`. Select **Create service**. The details page shows the proxy base URL. Use that URL in your client and keep the path after the upstream base.
+3. Expand **Try a local GET with curl**. Only run this example for a synthetic upstream where a GET on the base path is safe. With default listeners the command is
+
+   ```sh
+   curl -q --noproxy '*' -sS -o /dev/null -w 'HTTP %{http_code}\n' 'http://127.0.0.1:8080/bank'
+   ```
+
+4. Expect `HTTP 200` and **Forwarded**. Open the request to inspect dispatch and timings. **HTTP error injected** means Stresswire applied a fault. **Upstream error** identifies an upstream failure. End the fixture with Ctrl+C when finished.
+
+Overview uses retained, fault-free forwarded 2xx responses for the current routes. An edit, a process restart or eviction can leave a service without matching evidence. The console sends no probes. A past response cannot establish present health. Process totals refresh every five seconds and can temporarily differ from the last minute of streamed completions.
+
+For a resilience experiment, stop the example first. Follow the [banking tutorial](first-resilience-test.md) to start the application and its dependency. Supply the [application target file](resilience-testing.md) with `--targets targets.yaml` at startup. Restart with the same database and startup settings to apply a changed allowlist.
 
 ## Credential and policy contract
 
