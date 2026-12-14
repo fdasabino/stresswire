@@ -281,14 +281,22 @@ func TestExplicitCaseIntentCannotBecomeImplicitLegacy(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	const marker = "    scenario: banking-outage"
+	legacy := strings.ReplaceAll(string(fixture), "\r\n", "\n")
+	if !strings.Contains(legacy, marker) {
+		t.Fatal("banking scenario missing from the legacy fixture")
+	}
 	for _, invalid := range []string{`""`, "null", `"typo"`} {
 		var direct Test
 		if err := json.Unmarshal([]byte(`{"intent":`+invalid+`}`), &direct, config.JSONOptions()); err == nil {
 			t.Errorf("JSON accepted invalid explicit intent %s", invalid)
 		}
-		source := strings.Replace(string(fixture), "    scenario: banking-outage\n", "    scenario: banking-outage\n    intent: "+invalid+"\n", 1)
-		if _, err := ParseSuite(strings.NewReader(source)); !errors.Is(err, ErrInvalid) {
-			t.Errorf("YAML did not reject invalid explicit intent %s: %v", invalid, err)
+		source := strings.Replace(legacy, marker, marker+"\n    intent: "+invalid, 1)
+		for _, ending := range []string{"\n", "\r\n"} {
+			input := strings.ReplaceAll(source, "\n", ending)
+			if _, err := ParseSuite(strings.NewReader(input)); !errors.Is(err, ErrInvalid) {
+				t.Errorf("YAML with %q line endings did not reject invalid explicit intent %s: %v", ending, invalid, err)
+			}
 		}
 	}
 }
