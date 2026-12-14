@@ -1,6 +1,6 @@
 # Changelog
 
-## v0.2.0 · Developer Preview candidate
+## [v0.2.0 · Developer Preview](docs/release-publication-v0.2.0.md) · 14 December 2026
 
 Verified cases now require evidence of the intended fault, application behaviour and recovery. Step diagnostics explain gaps in dependency evidence. The [release notes](docs/release-notes-v0.2.0.md) cover compatibility and three repeatable banking recipes.
 

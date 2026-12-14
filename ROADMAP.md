@@ -14,7 +14,7 @@
 
 ## v0.2.0 resilience engine · Developer Preview
 
-The approved functional scope is complete. Publication is a separate decision under the [release gates](docs/release-readiness.md).
+Milestone closed on 14 December 2026. The [publication record](docs/release-publication-v0.2.0.md) identifies the released revision, native verification and public asset digests.
 
 | Work | Status | Evidence |
 | --- | --- | --- |

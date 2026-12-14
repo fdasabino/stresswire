@@ -6,7 +6,7 @@ Load testing measures how a system behaves as traffic or concurrency increases. 
 
 ## Install
 
-The v0.1.0 developer preview targets macOS arm64 and Intel, Linux amd64 and arm64, and Windows amd64. Download the archive for your system, verify its SHA-256 checksum, and extract the executable. The console is embedded and runs without Node.js. [Releases](https://github.com/fdasabino/stresswire/releases), [platform verification](docs/platform-compatibility.md), [archive verification](docs/distribution.md)
+The [v0.2.0 Developer Preview](https://github.com/fdasabino/stresswire/releases/tag/v0.2.0) targets macOS arm64 and Intel, Linux amd64 and arm64, and Windows amd64. Download the archive for your system, verify its SHA-256 checksum, and extract the executable. The console is embedded and runs without Node.js. [Releases](https://github.com/fdasabino/stresswire/releases), [platform verification](docs/platform-compatibility.md), [archive verification](docs/distribution.md)
 
 To install from a source checkout, use Go 1.27.5. From the repository root in a POSIX shell, install the executable into `bin/`.
 
