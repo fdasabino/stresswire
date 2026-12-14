@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import type { FormEvent } from "react";
 import { createRoot } from "react-dom/client";
 import { APIError, Client, message } from "./api";
@@ -94,12 +94,19 @@ function App({ session, cleared }: { session: Session; cleared: (expired: boolea
   const operator = useOperatorData(client);
   const traffic = useTraffic(client, operator.reload, operator.reset);
   const main = useRef<HTMLElement>(null);
+  const previousPath = useRef(pathname);
+
+  // Focus the committed route before the operator can focus its controls.
+  useLayoutEffect(() => {
+    if (previousPath.current === pathname) return;
+    previousPath.current = pathname;
+    main.current?.focus({ preventScroll: true });
+  }, [pathname]);
 
   useEffect(() => {
     const changed = () => {
       setPathname(location.pathname);
       window.scrollTo(0, 0);
-      window.requestAnimationFrame(() => main.current?.focus({ preventScroll: true }));
     };
     const close = () => { abort.abort(); cleared(false); };
     const expiry = window.setTimeout(expire, Math.max(0, Date.parse(session.expires_at) - Date.now()));
