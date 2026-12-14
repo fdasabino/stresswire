@@ -10,7 +10,7 @@ import {
 } from "./model";
 import type { RunSummary, Step, SuiteRecord, TestCase } from "./model";
 import { AdaptiveTable, Problem, ReviewDialog, RunStatus, Sections, StaleReview } from "./view";
-import { TestEditor } from "./editor";
+import { TargetSetup, TestEditor } from "./editor";
 
 export type SuiteView = "suite" | "order" | "case" | "new-test" | "edit-test";
 
@@ -74,7 +74,8 @@ export function ResilienceSummary({ latest, error, loading }: { latest?: RunSumm
       <div className="actions">
         {latest ? <><Link className="mono wrap" to={runRoute(latest.id)}>Run #{latest.id} · {latest.suite}</Link>
           <RunStatus state={latest.state} /></> :
-          <p>{error ? "Run history is currently unavailable." : loading ? "Loading recent runs…" : "No recent run to show."}</p>}
+          <p>{error ? "Run history is currently unavailable." : loading ? "Loading recent runs…" :
+            <>No recent run to show. <Link to={root}>Test fallback and recovery in an isolated suite</Link>.</>}</p>}
       </div>
       <Link to={historyRoute} className="button secondary">View run history</Link>
     </div>
@@ -273,6 +274,8 @@ export function SuiteWorkspace({ client, id, testID, view, config, hint }: {
   return <>
     <Problem title="Could not refresh the suite" error={data.error} retry={data.reload} />
     <Problem title="Could not load application targets" error={targetData.error} retry={targetData.reload} />
+    {(view === "suite" || view === "case") && targetData.value && (!targets.length || missingTarget) &&
+      <TargetSetup target={missingTarget?.target} />}
     {view === "suite" && <SuiteDetails client={client} record={record} tag={tag} start={start} refresh={data.reload} />}
     {view === "order" && <SuiteOrder client={client} record={record} tag={tag} back={back} />}
     {view === "case" && test && <CaseDetails record={record} test={test} start={start}

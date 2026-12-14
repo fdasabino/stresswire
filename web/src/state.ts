@@ -1,7 +1,7 @@
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { APIError, message } from "./api";
 import type { Client, Config, Entry, EventPage, Gap, Metrics, Status } from "./api";
-import { advanceWindow, readStream, retentionCursor } from "./stream";
+import { advanceWindow, readStream, retainedEntries, retentionCursor } from "./stream";
 
 export type Catalog = { config: Config; etag: string };
 export type Connection = "connecting" | "live" | "disconnected" | "capacity";
@@ -12,6 +12,7 @@ export function useOperatorData(client: Client) {
   const [catalog, setCatalog] = useState<Catalog>();
   const [status, setStatus] = useState<Status>();
   const [metrics, setMetrics] = useState<Metrics>();
+  const [metricsAt, setMetricsAt] = useState<Date>();
   const [loadError, setLoadError] = useState("");
   const applied = useRef(0);
 
@@ -22,7 +23,6 @@ export function useOperatorData(client: Client) {
     if (!signal?.aborted && revision >= applied.current) {
       applied.current = revision;
       setCatalog({ config, etag });
-      setLoadError("");
     }
     return { config, etag };
   }, [client]);
@@ -35,9 +35,10 @@ export function useOperatorData(client: Client) {
           if (!signal?.aborted) setStatus(data);
         }),
         client.data<Metrics>("/metrics", { signal }).then(({ data }) => {
-          if (!signal?.aborted) setMetrics(data);
+          if (!signal?.aborted) { setMetrics(data); setMetricsAt(new Date()); }
         }),
       ]);
+      if (!signal?.aborted) setLoadError("");
     } catch (error) {
       if (!signal?.aborted) setLoadError(message(error));
     }
@@ -47,6 +48,7 @@ export function useOperatorData(client: Client) {
     applied.current = 0;
     setCatalog(undefined);
     setMetrics(undefined);
+    setMetricsAt(undefined);
     setStatus(undefined);
   }, []);
 
@@ -63,7 +65,7 @@ export function useOperatorData(client: Client) {
     const interval = window.setInterval(poll, 5000);
     return () => { abort.abort(); clearInterval(interval); };
   }, [reload]);
-  return { catalog, status, metrics, loadError, refresh, reload, reset };
+  return { catalog, status, metrics, metricsAt, loadError, refresh, reload, reset };
 }
 
 export function useTraffic(client: Client, reload: (signal?: AbortSignal) => Promise<void>, resetData: () => void) {
@@ -187,5 +189,6 @@ export function useTraffic(client: Client, reload: (signal?: AbortSignal) => Pro
     void connect();
     return () => { abort.abort(); clearInterval(timer); };
   }, [client, reload, resetData]);
-  return { connection, entries, retention, gap, reset, runHint };
+  const retained = useMemo(() => retainedEntries(entries, retention.earliest), [entries, retention.earliest]);
+  return { connection, entries: retained, retention, gap, reset, runHint };
 }

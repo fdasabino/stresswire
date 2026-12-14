@@ -255,11 +255,14 @@ try {
   });
   await click('nav a[href="/app/services"]');
   await contains("retrieved service", "demo", 'table[aria-label="Service catalog"]');
+  await until("navigation focuses main content", () => evaluate('document.activeElement === document.querySelector("main")'));
   await click('a[href="/app/services/create/new"]');
   await set("Service ID", "inventory");
   await set("Proxy route", "/inventory");
   await set("Upstream URL", "http://127.0.0.1:" + upstream.address().port);
   await button("Create service");
+  await contains("created proxy URL", proxy + "/inventory", ".routing");
+  await click('a[href="/app/services"].button');
   await contains("created service", "inventory", 'table[aria-label="Service catalog"]');
   await click('a[aria-label="Open inventory"]');
   await click('a[href="/app/services/inventory/edit"]');
@@ -275,9 +278,24 @@ try {
   await contains("stale revision", "Configuration revision changed");
   await button("Review latest");
   await button("Keep draft on this revision");
+  // Focus the trigger as soon as the saved details mount, before the next
+  // animation frame. A delayed navigation callback must not reclaim focus.
+  await evaluate(`(() => {
+    const observer = new MutationObserver(() => {
+      const trigger = document.querySelector(".service-removal button");
+      if (!trigger) return;
+      observer.disconnect();
+      trigger.focus();
+      requestAnimationFrame(() => { window.stresswireSmokeDetailsFrame = true; });
+    });
+    observer.observe(document.querySelector("main"), { childList: true, subtree: true });
+  })()`);
   await button("Save changes");
   await contains("saved service timeout", "3s");
-  await evaluate('[...document.querySelectorAll("button")].find(node => node.textContent === "Delete service").focus()');
+  await until("first service details frame", () => evaluate("window.stresswireSmokeDetailsFrame"));
+  if (!await evaluate('document.activeElement?.textContent.trim() === "Delete service"')) {
+    throw new Error("Navigation stole focus from Delete service");
+  }
   await button("Delete service");
   await until("confirmation directs focus to Cancel", () => evaluate('document.activeElement?.textContent.trim() === "Cancel"'));
   await browser.press("Escape");

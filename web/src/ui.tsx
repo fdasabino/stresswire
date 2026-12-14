@@ -97,7 +97,7 @@ export function Pager<T>({ items, render, label }: { items: T[]; render: (visibl
   const last = Math.max(0, Math.ceil(items.length / size) - 1);
   const current = Math.min(page, last);
   return <>{render(items.slice(size * current, size * (current + 1)))}
-    <div className="between table-footer"><span>{items.length} {label}</span>
+    <div className="between table-footer"><span>{items.length} {items.length === 1 ? label.replace(/s$/, "") : label}</span>
       <div className="actions"><Button disabled={current === 0} onClick={() => setPage(current - 1)}>Previous</Button>
         <span>Page {current + 1}</span><Button disabled={current === last} onClick={() => setPage(current + 1)}>Next</Button></div>
     </div>
@@ -138,5 +138,29 @@ export function Outcomes({ request }: { request: RequestEntry["request"] }) {
     {(request.outcome === "forwarded" || request.outcome === "injected" || request.outcome === "upstream_error")
       ? !request.fault && !request.upstream_error && <Badge tone={request.forwarded ? "active" : "neutral"}>{outcomeNames[request.outcome]}</Badge>
       : <Badge>{outcomeNames[request.outcome]}</Badge>}
+  </div>;
+}
+
+export function CopyValue({ value, label }: { value: string; label: string }) {
+  const [result, setResult] = useState("");
+  const code = useRef<HTMLElement>(null);
+  async function copy() {
+    try {
+      await navigator.clipboard.writeText(value);
+      setResult("Copied");
+    } catch {
+      const selection = window.getSelection();
+      if (code.current && selection) selection.selectAllChildren(code.current);
+      setResult("Copy manually");
+    }
+  }
+  return <div className="copy-value">
+    <code className="mono wrap" ref={code}>{value}</code>
+    <button type="button" onClick={() => void copy()} aria-label={label} onBlur={() => setResult("")}>
+      <svg viewBox="0 0 20 20" fill="none" stroke="currentColor" strokeWidth="1.5" aria-hidden="true">
+        <rect x="7" y="7" width="10" height="11" rx="2" /><path d="M4.5 13A2 2 0 0 1 3 11V4a2 2 0 0 1 2-2h6a2 2 0 0 1 2 2v.5" />
+      </svg>
+      <span role="status">{result || "Copy"}</span>
+    </button>
   </div>;
 }

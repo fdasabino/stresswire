@@ -74,3 +74,10 @@ export function advanceWindow(window: EventWindow, received: number): EventWindo
     dropped: Math.max(window.dropped, received - window.capacity),
   };
 }
+
+// Run notifications also consume space in the server ring, even though
+// the console uses those notifications only to refresh resilience data.
+export function retainedEntries(entries: Entry[], earliest: number) {
+  return entries.length && entries[0].sequence < earliest
+    ? entries.filter(entry => entry.sequence >= earliest) : entries;
+}

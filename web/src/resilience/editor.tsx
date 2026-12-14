@@ -117,6 +117,13 @@ function RequestFields({ value, edit, services, selected, select, total, default
   </>;
 }
 
+export function TargetSetup({ target }: { target?: string }) {
+  return <Notice title="Configure an application target">
+    List {target ? <code>{target}</code> : "the app under test"} in <code>targets.yaml</code>. Restart the same managed process with <code>--targets targets.yaml</code> to load it.
+    {" "}<a href="https://github.com/fdasabino/stresswire/blob/main/docs/resilience-testing.md" target="_blank" rel="noreferrer">Target file format ↗</a>
+  </Notice>;
+}
+
 export function TestEditor({ client, record, tag, test, targets, scenarios, services, ready, saved }: {
   client: Client; record: SuiteRecord; tag: string; test?: TestCase; targets: string[];
   scenarios: Scenario[]; services: Service[]; ready: boolean; saved: (id: string) => void;
@@ -195,8 +202,9 @@ export function TestEditor({ client, record, tag, test, targets, scenarios, serv
       </div>
     </Heading>
     {!ready && <Blank>Loading the target allowlist and dependency catalog…</Blank>}
-    {ready && !targets.length && <Notice title="Configure an application target">Add a target to the startup allowlist before saving a test.</Notice>}
-    {ready && !direct && !scenarios.length && <Notice title="Create a dependency scenario">Save a scenario before creating a test.</Notice>}
+    {ready && !targets.length && <TargetSetup />}
+    {ready && !direct && !scenarios.length && <Notice title="Create a dependency scenario">{services.length ? <Link to="/scenarios/create/new">Add a scenario for a saved service</Link> :
+      <Link to="/services/create/new">Add a service first</Link>}.</Notice>}
     {validation && <div ref={alert} tabIndex={-1}><Notice title="Check the test definition" tone="error">{validation}</Notice></div>}
     {!validation && !stale && <Problem title="Could not save test" error={action.error} />}
     <StaleReview client={client} id={id} error={action.error} accept={(latest, latestTag) => {

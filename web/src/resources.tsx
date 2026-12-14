@@ -2,10 +2,13 @@ import { useId, useRef, useState } from "react";
 import type { FormEvent } from "react";
 import { APIError, message } from "./api";
 import type { Client, Fault, Rule, Scenario, Service } from "./api";
+import { LastRequest, ObservationNote, Routing } from "./routing";
+import type { ServiceView } from "./routing";
+import { proxyBase, proxyURL } from "./serviceEvidence";
 import type { Catalog } from "./state";
 import {
-  Badge, Blank, Button, Card, Confirm, faultNames, faultSummary, Field, go, Heading, Link, Notice,
-  Pager, revisionNumber, Rows, scenarioPath, servicePath, Table,
+  Badge, Blank, Button, Card, Confirm, CopyValue, faultNames, faultSummary, Field, go, Heading, Link, Notice,
+  Pager, revisionNumber, scenarioPath, servicePath, Table,
 } from "./ui";
 
 export type ControlProps = { client: Client; catalog: Catalog; refresh: () => Promise<Catalog> };
@@ -81,27 +84,35 @@ function RevisionReview({ issue, refresh, kind, id, onRebase }: {
   </div>;
 }
 
-export function Services({ catalog }: { catalog: Catalog }) {
-  const { services, scenarios } = catalog.config;
+export function Services({ catalog, evidence, connection, gap }: { catalog: Catalog } & ServiceView) {
+  const { services, scenarios, server } = catalog.config;
   const active = new Map(scenarios.filter(scenario => scenario.enabled).map(scenario => [scenario.service, scenario.name]));
   return <>
-    <Heading title="Services" note="Manage the HTTP dependencies routed through Stresswire.">
-      <Link to="/services/create/new" className="button primary">Add service</Link>
+    <Heading title="Services" note="Route application calls to HTTP or HTTPS dependencies.">
+      {services.length > 0 && <Link to="/services/create/new" className="button primary">Add service</Link>}
     </Heading>
-    {!services.length ? <Blank>No services are configured. Add a service to route requests through Stresswire.</Blank> :
+    {!services.length ? <section className="empty-service">
+      <span className="eyebrow">Proxy listener · {server.listen}</span>
+      <h2>No services configured</h2>
+      <p>Give a dependency a route like <code>/bank</code>. Your application will call the proxy instead of the upstream directly.</p>
+      <Link to="/services/create/new" className="button primary">Add service</Link>
+    </section> : <section className="stack-sm">
+      <ObservationNote connection={connection} gap={gap} />
       <Pager items={services} label="services" render={visible =>
-        <Table label="Service catalog" headings={["Service", "Route", "Upstream", "Timeout", "Active scenario", ""]}>
+        <Table label="Service catalog" className="service-table" headings={["Service / route", "Upstream / timeout", "Active scenario", "Last observed", ""]}>
           {visible.map(service => <tr key={service.name}>
-            <td className="mono strong">{service.name}</td><td className="mono">{service.route}</td>
-            <td className="mono wrap">{service.upstream}</td><td className="mono">{service.timeout ?? "10s"}</td>
-            <td><Badge tone={active.has(service.name) ? "active" : "neutral"}>{active.get(service.name) ?? "None"}</Badge></td>
-            <td><Link to={servicePath(service.name)} aria-label={"Open " + service.name}>Open</Link></td>
+            <td><strong className="mono">{service.name}</strong><code>{service.route}</code></td>
+            <td><span className="mono">{service.upstream}</span><small>Timeout {service.timeout ?? "10s"}</small></td>
+            <td><Badge tone={active.has(service.name) ? "active" : "neutral"}>{active.get(service.name) ?? "No active scenario"}</Badge></td>
+            <td><LastRequest observation={evidence.get(service.name)} loading={connection === "connecting"} /></td>
+            <td><Link className="button secondary" to={servicePath(service.name)} aria-label={"Open " + service.name}>Open</Link></td>
           </tr>)}
-        </Table>} />}
+        </Table>} />
+    </section>}
   </>;
 }
 
-export function ServiceDetails({ client, catalog, refresh, service }: ControlProps & { service: Service }) {
+export function ServiceDetails({ client, catalog, refresh, service, evidence, connection, gap }: ControlProps & ServiceView & { service: Service }) {
   const linked = catalog.config.scenarios.filter(scenario => scenario.service === service.name);
   const [confirmed, setConfirmed] = useState<string>();
   const write = useWrite(refresh);
@@ -115,26 +126,43 @@ export function ServiceDetails({ client, catalog, refresh, service }: ControlPro
     finally { setRefreshing(false); }
   }
   return <>
-    <Heading title={service.name} note={"Services / " + service.name}><Link to={path + "/edit"} className="button primary">Edit service</Link></Heading>
-    <Card title="Destination"><Rows values={[
-      ["Route", service.route], ["Upstream", service.upstream], ["Upstream timeout", service.timeout ?? "10s"],
-    ]} /></Card>
+    <Heading title={service.name}><div className="actions">
+      <Link to="/services" className="button secondary">All services</Link>
+      <Link to={path + "/edit"} className="button primary">Edit service</Link>
+    </div></Heading>
+    <div className="service-detail">
+      <section>
+        <Routing listen={catalog.config.server.listen} service={service} />
+        <dl className="route-meta">
+          <div><dt>Proxy route</dt><dd className="mono wrap">{service.route}</dd></div>
+          <div><dt>Timeout</dt><dd className="mono">{service.timeout ?? "10s"}</dd></div>
+        </dl>
+      </section>
+      <section className="stack-sm">
+        <h2>Last observed request</h2>
+        <ObservationNote connection={connection} gap={gap} />
+        <LastRequest observation={evidence.get(service.name)} detail loading={connection === "connecting"} />
+        <Link className="button secondary" to={"/traffic/service/" + encodeURIComponent(service.name)}>View recent traffic</Link>
+      </section>
+    </div>
     <section className="stack-sm"><div className="between"><h2>Referencing scenarios</h2>
-      <Link className="button secondary" to={"/traffic/service/" + encodeURIComponent(service.name)}>View recent traffic</Link></div>
-    {linked.length ? <Table label="Referencing scenarios" headings={["Scenario", "State", "Rules", ""]}>
+      <Link to="/scenarios">View scenarios</Link></div>
+    {linked.length ? <Table className="linked-table" label="Referencing scenarios" headings={["Scenario", "State", "Rules", ""]}>
       {linked.map(scenario => <tr key={scenario.name}><td className="mono">{scenario.name}</td>
         <td><Badge tone={scenario.enabled ? "active" : "neutral"}>{scenario.enabled ? "Active" : "Inactive"}</Badge></td>
-        <td className="mono">{scenario.rules.length}</td><td><Link to={scenarioPath(scenario.name)}>Open scenario</Link></td></tr>)}
-    </Table> : <Blank>No scenarios reference this service.</Blank>}
+        <td>{scenario.rules.length} {scenario.rules.length === 1 ? "rule" : "rules"}</td><td><Link to={scenarioPath(scenario.name)}>Open scenario</Link></td></tr>)}
+    </Table> : <p>No scenarios reference this service. {evidence.get(service.name)?.success ?
+      <>After a successful forward, try a controlled fault or <Link to="/resilience">run a resilience test</Link>.</> :
+      "Observe a normal response before trying a fault."}</p>}
     </section>
-    <Card title="Delete service">
+    <section className="service-removal">
       <p>{linked.length ? "Move or remove the referencing scenarios first. Inactive scenarios also prevent deletion." :
         "Deleting this service removes its proxy route for new requests."}</p>
       <Failure issue={write.issue} />
       {reviewError && <Notice title="Could not refresh" tone="error">{reviewError}</Notice>}
       {write.issue?.stale || write.issue?.conflict ? <Button disabled={refreshing} onClick={() => void review()}>Review latest</Button> :
         <Button tone="danger" disabled={linked.length > 0 || write.busy} onClick={() => setConfirmed(catalog.etag)}>Delete service</Button>}
-    </Card>
+    </section>
     {confirmed && <Confirm title="Delete this service?" note={"Remove " + service.name + " and its proxy route."}
       label="Delete service" close={() => setConfirmed(undefined)} apply={() => {
         setConfirmed(undefined);
@@ -150,44 +178,69 @@ export function ServiceEditor({ client, catalog, refresh, service }: ControlProp
   const path = service ? servicePath(service.name) : "/services";
   const removed = Boolean(service && !catalog.config.services.some(value => value.name === service.name));
 
+  const routeField = useRef<HTMLInputElement>(null);
+  const [routeError, setRouteError] = useState("");
+  const listen = catalog.config.server.listen;
+  const url = proxyURL(listen, draft.route);
+  const preview = !routeError && url;
   const input = (field: keyof Service) => ({
     value: draft[field] ?? "", onChange: (event: FormEvent<HTMLInputElement>) => {
       const value = event.currentTarget.value;
+      if (field === "route") setRouteError("");
       setDraft(old => ({ ...old, [field]: value }));
     },
   });
   function submit(event: FormEvent) {
     event.preventDefault();
+    const conflict = catalog.config.services.find(item => item.name !== service?.name && item.route === draft.route);
+    // Let the server report stale writes before comparing against a newer catalog.
+    const problem = !url ? "Use a path like /bank, without spaces, dot segments or a trailing slash." :
+      conflict && catalog.etag === etag ? "Already used by " + conflict.name + ". Choose a different route." : "";
+    if (problem) {
+      setRouteError(problem);
+      routeField.current?.focus();
+      return;
+    }
     const value = { ...draft, timeout: draft.timeout || undefined };
     void write.run(() => client.json<Service>(path, service ? "PUT" : "POST", value, etag),
-      () => go(service ? path : "/services"));
+      () => go(servicePath(value.name)));
   }
   return <>
-    <Heading title={service ? "Edit service" : "Add service"} note={"Services / " + (service?.name ?? "new dependency")} />
-    <form className="stack" onSubmit={submit}>
-      <Card title="Upstream service">
+    <Heading title={service ? "Edit service" : "Add service"} note="Map a proxy route to one dependency." />
+    <form className="service-editor" onSubmit={submit}>
+      <div className="service-inputs">
         {removed && <Notice title="This service was deleted">Your draft is still available to copy.</Notice>}
-        <fieldset className="field-grid" disabled={write.busy}>
-          <Field label="Service ID" hint={service ? "Existing service IDs are fixed." : "Start with a lowercase letter. Use lowercase letters, digits, hyphens or underscores."}>
-            <input className="mono" {...input("name")} required pattern="[a-z][a-z0-9_\\-]{0,62}" readOnly={Boolean(service)} maxLength={63} />
+        <fieldset className="service-fields" disabled={write.busy}>
+          <Field label="Service ID" hint={service ? "Saved IDs are fixed." : "A permanent name for scenarios and traffic. Start with a lowercase letter, then use a–z, 0–9, - or _."}>
+            <input className="mono" {...input("name")} placeholder="bank" required pattern="[a-z][a-z0-9_\-]{0,62}" readOnly={Boolean(service)} maxLength={63} />
           </Field>
-          <Field label="Proxy route" hint="Use a unique route starting with /.">
-            <input className="mono" {...input("route")} placeholder="/inventory" required maxLength={256} />
+          <Field label="Upstream URL" hint="The HTTP or HTTPS base URL your app calls today. Omit credentials and queries.">
+            <input className="mono" type="url" autoComplete="off" spellCheck={false} {...input("upstream")} placeholder="http://127.0.0.1:8092" required />
           </Field>
-          <Field label="Upstream URL" hint="Use an explicit HTTP or HTTPS URL.">
-            <input className="mono" type="url" {...input("upstream")} placeholder="https://inventory.example.test/v1" required />
+          <Field label="Proxy route" hint="A unique prefix. Stresswire removes it before forwarding.">
+            <input className="mono" {...input("route")} ref={routeField} aria-invalid={Boolean(routeError)}
+              aria-describedby={routeError ? "route-error" : undefined} placeholder="/bank" required maxLength={256} />
+            {routeError && <span className="red" role="alert" id="route-error">{routeError}</span>}
           </Field>
-          <Field label="Timeout" hint="Optional. The default is 10s.">
-            <input className="mono" {...input("timeout")} placeholder="3s" />
+          <Field label="Timeout" hint="Limit for faults and the upstream call together. Defaults to 10s.">
+            <input className="mono" {...input("timeout")} placeholder="10s" />
           </Field>
         </fieldset>
+        <div className="route-preview">
+          <h2>{preview ? "Proxy URL after saving" : "Proxy listener"}</h2>
+          {preview ? <CopyValue key={preview} label="Copy proxy URL" value={preview} /> : <code className="mono wrap">{proxyBase(listen)}</code>}
+          <p>{preview ? "Use this base URL in your app after saving. Keep the rest of the request path." :
+            "Enter a route to preview the URL your application will call."}</p>
+        </div>
+      </div>
+      <div className="service-save stack-sm">
         <RevisionReview issue={write.issue} refresh={refresh} kind="service" id={service?.name}
-          onRebase={latest => { setETag(latest.etag); write.clear(); }} />
+          onRebase={latest => { setETag(latest.etag); setRouteError(""); write.clear(); }} />
         <div className="between"><small className="mono muted">Editing revision {revisionNumber(etag)}</small>
           <div className="actions"><Link className="button secondary" to={path}>Cancel</Link>
             <Button tone="primary" type="submit" disabled={write.busy || write.issue?.stale || removed}>{write.busy ? "Saving…" : service ? "Save changes" : "Create service"}</Button>
           </div></div>
-      </Card>
+      </div>
     </form>
   </>;
 }
