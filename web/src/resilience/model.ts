@@ -328,6 +328,7 @@ export const evidenceReasons: Record<string, string> = {
   progress_write_failed: "Step progress could not be saved.",
   proxy_observation_gap: "The private observation window was incomplete.",
   report_observation_samples_truncated: "Only a bounded sample of attributed requests is shown.",
+  report_size_limit: "The report exceeded the storage limit. Step results may be missing.",
   response_body_limit: "The application response exceeded the inspection limit.",
   running_state_write_failed: "The runner could not save the running state.",
   terminal_state_write_failed_restart_required: "The final state could not be saved. Restart Stresswire to reconcile the record.",
@@ -339,4 +340,44 @@ export function evidenceReason(value: string) {
 
 export function downloadReady(contentType: string | null, kind: "json" | "yaml") {
   return contentType?.split(";")[0].trim() === "application/" + kind;
+}
+
+// The saved suite can change after execution. Only the recorded case intent
+// establishes what a pass means, including for reports predating intent.
+export function intentSummary(cases: Pick<CaseResult, "intent">[]) {
+  const labels = new Set(cases.map(item => caseIntents[item.intent ?? "legacy"]));
+  if (labels.size > 1) return "Mixed intents";
+  return [...labels][0] ?? "Intent unavailable";
+}
+
+export function passMeaning(test: CaseResult) {
+  if (test.state !== "passed") return;
+  switch (test.intent) {
+    case "verified": return "Application checks, the intended fault and recovery were verified.";
+    case "application_only": return "Only application behaviour was checked.";
+    default: return "Legacy checks passed. Verified resilience was not established.";
+  }
+}
+
+type Diagnostic = Schema["TestObservationDiagnostic"];
+
+export function captureSummary({ correlated, observations, capture }: Schema["TestEvidence"]) {
+  const count = observations.length;
+  const samples = count + (count === 1 ? " sample" : " samples");
+  const gap = capture ? " · " + (capture.overflow ?? 0) + " over limit · " + (capture.pending ?? 0) + " pending at close" : "";
+  return correlated + " captured · " + samples + gap;
+}
+
+// Group troubleshooting advice once per diagnostic code. Keep the facts from
+// each affected step, and never infer an incident from the help catalogue.
+export function diagnosticGroups(test: CaseResult) {
+  const groups = new Map<Diagnostic["code"], { index: number; item: Diagnostic }[]>();
+  for (const step of test.steps) {
+    for (const item of step.evidence?.diagnostics ?? []) {
+      const facts = groups.get(item.code) ?? [];
+      facts.push({ index: step.index, item });
+      groups.set(item.code, facts);
+    }
+  }
+  return groups;
 }

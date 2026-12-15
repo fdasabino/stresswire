@@ -1,17 +1,14 @@
 import type { Client, Config } from "../api";
 import type { Connection } from "../state";
 import { Blank, Heading, Link } from "../ui";
-import { suiteList, useLatestRun } from "./data";
+import { suiteList } from "./data";
 import { identifiers } from "./model";
 import { History, RunDetails } from "./runs";
-import { ResilienceSummary, Suites, SuiteWorkspace } from "./suites";
+import { Suites, SuiteWorkspace } from "./suites";
 import type { SuiteView } from "./suites";
 import { Transfer } from "./transfer";
 
-export function ResilienceOverview({ client, hint }: { client: Client; hint: number }) {
-  const recent = useLatestRun(client, hint);
-  return <ResilienceSummary latest={recent.latest} error={recent.error} loading={recent.loading} />;
-}
+export { ResilienceOverview } from "./runs";
 
 export function Resilience({ client, path, config, catalogTag, hint, connection, reset }: {
   client: Client; path: string; config?: Config; catalogTag?: string; hint: number; connection: Connection; reset: string;

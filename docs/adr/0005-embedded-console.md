@@ -21,3 +21,9 @@ Derive first-use guidance and service observations from the catalog and this sam
 ## Guided authoring
 
 Use the generated version 1 test case as the single in-memory draft for guided and advanced editing. Require an explicit [case intent](0006-isolated-resilience-runs.md#e1-case-intent-and-compatibility) for new cases and preserve existing intent on edit. Presets populate existing fields. The console sends the selected cases as a YAML flow document to the existing non-writing validation endpoint before confirmation. Saving and starting remain separate explicit operations with suite revision preconditions. A catalog revision change observed during confirmation requires fresh review. The admission API still captures the current catalog and does not pin it to the browser’s preview.
+
+## Results and evidence
+
+Read case intent, definition, state and step results from the persisted run. The summary endpoint omits intent, so the overview and paginated history use bounded detail reads. Show unavailable intent when the read fails. Only a retrieved historical case without an intent uses the legacy interpretation. Keep the aggregate run outcome separate from the selected case in mixed suites.
+
+Display the [recorded assertions](0006-isolated-resilience-runs.md) independently of retained observation samples. Group diagnostic facts by code and show guidance only for codes present on the case. Keep sample size, captured completions, overflow and pending counts separate. The browser does not recompute verdicts or retrieve response contents.
