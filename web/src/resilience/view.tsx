@@ -1,4 +1,4 @@
-import { useId, useState } from "react";
+import { useId, useLayoutEffect, useState } from "react";
 import type { ReactNode } from "react";
 import type { Client } from "../api";
 import { APIError, message } from "../api";
@@ -49,12 +49,19 @@ export function AdaptiveTable({ label, headings, rows }: { label: string; headin
   </>;
 }
 
-export function ReviewDialog({ title, children, close }: { title: string; children: ReactNode; close: () => void }) {
+export function ReviewDialog({ title, children, close, focusTitle = false }: {
+  title: string; children: ReactNode; close: () => void; focusTitle?: boolean;
+}) {
   const box = useModal();
   const titleID = useId();
+  useLayoutEffect(() => {
+    if (!focusTitle || !box.current) return;
+    box.current.querySelector("h2")?.focus({ preventScroll: true });
+    box.current.scrollTop = 0;
+  }, [box, focusTitle]);
   return <dialog ref={box} aria-labelledby={titleID} className="resilience-dialog"
     onCancel={event => { event.preventDefault(); close(); }}>
-    <h2 id={titleID}>{title}</h2>
+    <h2 id={titleID} tabIndex={focusTitle ? -1 : undefined}>{title}</h2>
     <div className="stack-sm">{children}</div>
   </dialog>;
 }

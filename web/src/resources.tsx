@@ -298,7 +298,7 @@ export function Scenarios({ client, catalog, refresh, chosen }: ControlProps & {
   </>;
 
   return <>
-    <Heading title="Scenarios" note="Saved fault rules and activation for each service.">
+    <Heading title="Scenarios" note="Activate changes live traffic immediately. Resilience tests activate rules privately.">
       {services.length ? <Link className="button primary" to="/scenarios/create/new">New scenario</Link> :
         <Link className="button secondary" to="/services/create/new">Add a service first</Link>}
     </Heading>
@@ -328,6 +328,13 @@ export function Scenarios({ client, catalog, refresh, chosen }: ControlProps & {
 
 const defaultRule: Rule = { fault: { type: "http_error", status: 503, probability: 1 } };
 
+const presets: { name: string; note: string; fault: Fault }[] = [
+  { name: "Service outage", note: "Return HTTP 503", fault: defaultRule.fault },
+  { name: "Slow dependency", note: "Delay forwarding by 2s", fault: { type: "latency", duration: "2s", probability: 1 } },
+  { name: "Rate limit", note: "HTTP 429 · Retry-After 7s", fault: { type: "rate_limit", retry_after: 7, probability: 1 } },
+  { name: "Malformed JSON", note: "Return invalid JSON", fault: { type: "malformed_json", probability: 1 } },
+];
+
 function newFault(type: Fault["type"], probability: number): Fault {
   switch (type) {
     case "http_error": return { type, probability, status: 503 };
@@ -353,6 +360,7 @@ function RuleEditor({ value, change, index, length, move, remove, disabled }: {
         <Button tone="text-button" onClick={remove} disabled={disabled || length <= 1}>Remove</Button>
       </div>
     </div>
+    <p className="wrap">Match {value.match?.method || "any method"} on {value.match?.path ? <code>{value.match.path}</code> : "any path"}. Paths are exact, relative to the service route. Blank fields match any value.</p>
     <fieldset className="rule-grid" disabled={disabled}>
       <Field label="Method">
         <input className="mono" list={id} placeholder="Any method" maxLength={32} value={value.match?.method ?? ""}
@@ -386,6 +394,9 @@ function RuleEditor({ value, change, index, length, move, remove, disabled }: {
           onChange={event => update({ ...fault, body: event.target.value })} /></label>
       </>}
     </fieldset>
+    <p>{fault.type === "latency" ? "Wait before forwarding. A caller may time out during the delay." :
+      "Return a synthetic response without contacting the upstream."}
+      {fault.type === "rate_limit" && " Retry-After suggests a delay. A 429 alone cannot prove retry timing or backoff."}</p>
   </Card>;
 }
 
@@ -416,6 +427,18 @@ export function ScenarioEditor({ client, catalog, refresh, scenario }: ControlPr
     {catalog.config.services.length === 0 && <Notice title="A target service is required"><Link to="/services/create/new">Add a service</Link> before saving this scenario.</Notice>}
     {removed && <Notice title="This scenario was deleted">Your draft is still available to copy.</Notice>}
     <form className="stack" onSubmit={submit}>
+      {!scenario && <Card title="Start with a fault">
+        <p>Set the first rule’s fault and parameters. Matching, probability and other rules stay as you set them.</p>
+        <div className="author-options presets">
+          {presets.map(({ name, note, fault }) => <button key={name} type="button" disabled={write.busy}
+            aria-pressed={Object.entries(fault).every(([key, value]) => key === "probability" || Reflect.get(rules[0].value.fault, key) === value)}
+            onClick={() => setRules(rules.map((item, index) => index ? item : {
+              ...item, value: { ...item.value, fault: { ...fault, probability: item.value.fault.probability } },
+            }))}>
+            <strong>{name}</strong><span>{note}</span>
+          </button>)}
+        </div>
+      </Card>}
       <Card><div className="between"><h2>Scenario settings</h2>
         {scenario && <Badge tone={scenario.enabled ? "active" : "neutral"}>{scenario.enabled ? "Active" : "Inactive"}</Badge>}
       </div>
@@ -430,21 +453,24 @@ export function ScenarioEditor({ client, catalog, refresh, scenario }: ControlPr
           <Field label="Seed"><input className="mono" value={draft.seed ?? ""} pattern="-?[0-9]+" maxLength={20} placeholder="Optional"
             onChange={event => setDraft({ ...draft, seed: event.target.value })} /></Field>
         </fieldset>
+        <p>{draft.enabled ? "Saving changes this active scenario for new live requests." :
+          "Saved inactive. Activate from Scenarios to affect live traffic, or select it in a test for an isolated run."}</p>
+        <details><summary>How does a seed work?</summary><p>A seed repeats probability choices for the same ordered inputs from a fresh start. Concurrent calls may arrive in a different order.</p></details>
       </Card>
-      <div className="between"><div><h2>Rules</h2><p>The first matching rule controls injection. If its probability check misses, the request proceeds upstream.</p></div>
+      <div className="between"><div><h2>Rules</h2><p>First match wins. At 100% the fault always applies. A probability miss forwards upstream and skips all later rules.</p></div>
         <Button disabled={rules.length >= 256 || write.busy} onClick={() => setRules([...rules, { index: next.current++, value: defaultRule }])}>Add rule</Button>
       </div>
       {rules.map((rule, index) => <RuleEditor key={rule.index} value={rule.value} index={index} length={rules.length}
         change={value => setRules(rules.map(item => item.index === rule.index ? { ...item, value } : item))}
         move={offset => move(index, offset)} remove={() => setRules(rules.filter(item => item.index !== rule.index))} disabled={write.busy} />)}
-      <small className="muted">Leave method or path blank to match any value. Match paths are exact within the service.</small>
+
       <RevisionReview issue={write.issue} refresh={refresh} kind="scenario" id={scenario?.name}
         onRebase={latest => {
           setETag(latest.etag);
-          setDraft(old => ({ ...old, enabled: latest.config.scenarios.find(item => item.name === old.name)?.enabled ?? false }));
+          setDraft(old => ({ ...old, enabled: Boolean(scenario && latest.config.scenarios.find(item => item.name === old.name)?.enabled) }));
           write.clear();
         }} />
-      <div className="between">
+      <div className="between author-footer scenario-footer">
         {scenario ? <small className="mono muted">Editing revision {revisionNumber(etag)}</small> : <Badge>Creates as inactive</Badge>}
         <div className="actions"><Link className="button secondary" to="/scenarios">Cancel</Link>
           <Button tone="primary" type="submit" disabled={write.busy || write.issue?.stale || removed || !catalog.config.services.length}>

@@ -2,7 +2,7 @@ import { useState } from "react";
 import type { Client } from "../api";
 import { Blank, Button, Card, Field, go, Heading, Link, Notice } from "../ui";
 import { download, isStatus, saveBlob, savedSuite, suiteList, useAction, useRead, yamlRequest } from "./data";
-import { maxDefinitionBytes, suiteAPI, suiteRoute } from "./model";
+import { caseIntents, maxDefinitionBytes, suiteAPI, suiteRoute } from "./model";
 import type { SuiteRecord } from "./model";
 import { Problem, ReviewDialog } from "./view";
 import example from "../../../examples/resilience/README.md?raw";
@@ -139,9 +139,10 @@ export function Transfer({ client }: { client: Client }) {
     {review && <ReviewDialog title="Replace saved definition?" close={() => setReview(undefined)}>
       <p>Replace <strong>{review.record.suite.id}</strong> at revision {review.record.revision}. This replaces the following saved cases.</p>
       {review.record.suite.tests.length ? <ol className="resilience-order-preview">
-        {review.record.suite.tests.map(test => <li key={test.id} className="mono">{test.id}</li>)}
+        {review.record.suite.tests.map(test => <li key={test.id} className="mono">{test.id} · {caseIntents[test.intent ?? "legacy"]}</li>)}
       </ol> : <p>The existing suite is empty.</p>}
-      <p>Retained run reports keep their original definitions.</p>
+      <details><summary>Review incoming YAML and case intents</summary><pre className="code">{value}</pre></details>
+      <p>Omitting intent preserves legacy rules. Check any intent changes before replacing. Retained run reports keep their original definitions.</p>
       <div className="actions"><Button autoFocus onClick={() => setReview(undefined)}>Cancel</Button>
         <Button tone="primary" onClick={() => commit(review.tag)}>Replace suite</Button></div>
     </ReviewDialog>}

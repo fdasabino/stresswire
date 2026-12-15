@@ -136,6 +136,12 @@ Keep credentials out of fixtures and browser logs. Compare only documented appli
 - Run `actionlint` from the repository root before pushing workflow changes. The [release platform matrix](../.github/workflows/platforms.yml) verifies native Go tests and onboarding on five runner labels. Its Linux amd64 job builds all five release archives from the checkout and verifies `SHA256SUMS`.
 - Review hosted job allocation and execution against the actual commit SHA. See the [Checkpoint G1 report](checkpoint-g1-report.md) for observed runs, local commands and pending approval.
 
+## Guided authoring browser coverage
+
+After `make build` and the browser harness installation above, run `node tests/browser/authoring.mjs` with Chrome and Go installed. It exercises both 1440 × 960 and 390 × 844 layouts with disposable state and the synthetic banking application. It compares all three saved example definitions with imported E4 YAML, exercises negative controls and a direct application case, and checks invalid evidence, private activation and request counts. The existing `make smoke-browser` journey covers legacy editing, conflicts, YAML transfer, cancellation and restart.
+
+Set `STRESSWIRE_CAPTURE_DIR=dist/u2/review/after` to capture screenshots. For comparison, pass `--baseline` and set `STRESSWIRE_BINARY` to a separate pre-U2 executable and a different capture directory. The baseline intentionally records the old status-only workflow. For pages with sticky actions, the harness also captures the actual viewport before extending the height to show all fields.
+
 ## Release candidates after v0.1.0
 
 - Push a stabilization or release branch to run standard CI and the native release verification workflow. The native workflow also supports manual dispatch with an optional candidate version.
