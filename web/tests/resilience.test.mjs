@@ -2,7 +2,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import {
   active, bankingRecipe, recipeSteps, canDownload, caseProblem, draftCase, downloadReady, expectation, move, newAssertion,
-  observation, planProgress, states, summarizeAssertions,
+  captureSummary, diagnosticGroups, intentSummary, observation, passMeaning, phaseName, planProgress, states, summarizeAssertions,
 } from "../src/resilience/model.ts";
 
 test("application and proxy expectations follow their schema and author privacy", () => {
@@ -84,4 +84,41 @@ test("banking suggestions require the fixture target, matching rule and paramete
     rule.fault.probability = 0;
     assert.equal(bankingRecipe(target, scenario), undefined);
   }
+});
+
+test("only a recorded verified case pass establishes resilience", () => {
+  const historical = { state: "passed", definition: { intent: "verified" } };
+  const verified = { state: "passed", intent: "verified" };
+  assert.equal(intentSummary([historical]), "Legacy");
+  assert.match(passMeaning(historical), /Legacy/);
+  assert.match(passMeaning(verified), /recovery were verified/);
+  assert.match(passMeaning({ ...verified, intent: "application_only" }), /Only application/);
+  assert.equal(intentSummary([verified, verified]), "Verified resilience");
+  assert.equal(intentSummary([historical, verified]), "Mixed intents");
+  assert.equal(intentSummary([]), "Intent unavailable");
+  for (const state of Object.keys(states).filter(value => value !== "passed")) {
+    assert.equal(passMeaning({ ...verified, state }), undefined);
+  }
+  assert.equal(phaseName({ intent: "application_only" }, { kind: "request" }), "Application request");
+  assert.equal(phaseName({ intent: "application_only", scenario: "outage" }, { kind: "request" }), "Request under fault");
+});
+
+test("capture totals, samples and unfinished or dropped requests remain distinct", () => {
+  const reduced = { correlated: 17, observations: [{}] };
+  assert.equal(captureSummary(reduced), "17 captured · 1 sample");
+  assert.equal(captureSummary({ ...reduced, observations: [] }), "17 captured · 0 samples");
+  assert.equal(captureSummary({ ...reduced, capture: { overflow: 3, pending: 2 } }),
+    "17 captured · 1 sample · 3 over limit · 2 pending at close");
+});
+
+test("diagnostics are grouped by recorded code with each step and service preserved", () => {
+  const first = { code: "no_correlated_service_requests", expected_service: "one", expected_service_observations: 0 };
+  const other = { ...first, expected_service: "two" };
+  const test = { steps: [{ index: 0 }, { index: 1, evidence: { limitations: [] } }] };
+  assert.equal(diagnosticGroups(test).size, 0);
+  test.steps.push({ index: 3, evidence: { diagnostics: [first, other] } },
+    { index: 5, evidence: { diagnostics: [first, { code: "missing_fault_or_restored_dependency_evidence" }] } });
+  const grouped = diagnosticGroups(test);
+  assert.equal(grouped.size, 2);
+  assert.deepEqual(grouped.get(first.code), [{ index: 3, item: first }, { index: 3, item: other }, { index: 5, item: first }]);
 });

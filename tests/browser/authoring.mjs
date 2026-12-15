@@ -1,5 +1,6 @@
 // Build the embedded console and install tests/browser/compat first. Use
-// --baseline with STRESSWIRE_BINARY for a comparison against pre-U2 main.
+// --baseline for pre-U2 authoring or --before-results for U2 reports,
+// with STRESSWIRE_BINARY set to the comparison build.
 import assert from "node:assert/strict";
 import { execFile, spawn } from "node:child_process";
 import { once } from "node:events";
@@ -15,6 +16,7 @@ const { chromium } = createRequire(new URL("./compat/package.json", import.meta.
 const run = promisify(execFile);
 const binary = process.env.STRESSWIRE_BINARY || "./bin/stresswire";
 const capture = process.env.STRESSWIRE_CAPTURE_DIR;
+const beforeResults = process.argv.includes("--before-results");
 const before = process.argv.includes("--baseline");
 const root = await mkdtemp(join(tmpdir(), "stresswire-authoring-"));
 const example = join(root, "fixture");
@@ -190,6 +192,12 @@ async function journey(browser, width, height, layout) {
       await page.getByRole("checkbox").check();
       await btn(label).click();
     }
+    async function checkDownload(report) {
+      const downloading = page.waitForEvent("download");
+      await btn("Download JSON").click();
+      const download = await downloading;
+      assert.deepEqual(JSON.parse(await readFile(await download.path(), "utf8")), report);
+    }
     async function execute(id, state, keyboardOnly = false) {
       await text("Execution plan");
       const click = locator => keyboardOnly ? keyboard(locator) : locator.click();
@@ -213,8 +221,66 @@ async function journey(browser, width, height, layout) {
       assert.equal(report.cleanup, "released");
       const [result] = report.tests;
       assert.equal(result.definition.id, id);
-      assert.equal(result.intent, id === "direct" ? "application_only" : "verified");
+      const intent = id === "direct" ? "application_only" : id === "original" ? "legacy" : "verified";
+      assert.equal(result.intent, intent);
       console.log(layout, id, result.state, report.cleanup);
+      await shot("result-" + id);
+      if (!beforeResults) {
+        const card = page.locator(".case-evidence");
+        const overview = await page.locator(".run-overview").innerText();
+        assert(overview.includes({ application_only: "Application only", legacy: "Legacy", verified: "Verified resilience" }[intent]));
+        assert(overview.includes("Cleanup · Released"));
+        const visible = await card.innerText();
+        assert.equal(await card.locator("details[open]").count(), 0);
+        if (intent === "application_only") {
+          assert.match(visible, /Application request/);
+          assert.doesNotMatch(visible, /under fault|Recovery verification/);
+        } else {
+          assert.match(visible, /Recovery verification/);
+        }
+        if (id === "original") assert.match(visible, /Legacy checks passed/);
+        if (id === "missing-context") {
+          assert.equal(visible.split("The cause is unknown.").length, 2);
+          assert.match(visible, /proxy route, test context forwarding, and observation window/);
+          assert.match(visible, /Recovery evidence is incomplete/);
+        }
+        if (id === "absent-fault") assert.match(visible, /without the expected fault/);
+        for (const step of result.steps.filter(s => s.evidence)) {
+          const row = card.locator("ol > li").nth(step.index);
+          const summary = await row.locator("summary").innerText();
+          const evidence = step.evidence;
+          assert(summary.includes("Observed HTTP " + evidence.status));
+          assert(summary.includes(evidence.correlated + " captured · " + evidence.observations.length + " sample"));
+          assert(summary.toLowerCase().includes(step.state));
+          if (step.kind !== "request") continue;
+          if (id === "wrong-status") assert.match(summary, /Expected HTTP 503/);
+          const sample = evidence.observations[0];
+          if (sample) {
+            assert(summary.includes(sample.forwarded ? "Forwarded" : "Not forwarded"));
+            if (sample.outcome === "cancelled") assert(summary.includes("Cancelled"));
+            console.log(layout, id, sample.outcome, "forwarded", sample.forwarded);
+          }
+          await keyboard(row.locator("summary"));
+          const expanded = row.locator(".evidence-details");
+          await expanded.waitFor();
+          const lines = expanded.locator("section").first().locator("li");
+          assert.equal(await lines.count(), step.assertions.length);
+          for (const [index, check] of step.assertions.entries()) {
+            const line = await lines.nth(index).innerText();
+            assert(line.toLowerCase().includes(check.state));
+            if (check.observed_status !== undefined) assert(line.includes("Observed HTTP " + check.observed_status));
+            if (check.observed_count !== undefined) assert(line.includes("Observed " + check.observed_count + " attributed"));
+          }
+          if (id === "rate-limit") {
+            assert.match(await expanded.innerText(), /retry_after = 7/);
+            assert.match(await expanded.innerText(), /cannot establish retry timing or backoff/);
+          }
+          if (id === "outage" || id === "rate-limit") await shot("result-" + id + "-details");
+          await page.keyboard.press("Enter");
+          await expanded.waitFor({ state: "hidden" });
+        }
+        await checkDownload(report);
+      }
       return result.steps;
     }
     await text("What do you want to prove?");
@@ -297,6 +363,60 @@ async function journey(browser, width, height, layout) {
     await save();
     await execute("direct", "passed");
     assert.equal((await saved()).at(-1).scenario, undefined);
+    // A real retained suite with all three intents. Creating the old definition
+    // through the API also keeps the normal authoring path explicit.
+    const tests = await saved();
+    const legacy = { ...tests[0], id: "original" };
+    delete legacy.intent;
+    await api("/test-suites", "POST", { id: "mixed", version: 1, tests: [tests[0], tests.at(-1), legacy] });
+    await nav("/resilience");
+    await link("/resilience/suites/mixed");
+    await text("Saved definition");
+    await shot("result-suite");
+    if (!beforeResults) {
+      const suiteText = await page.locator("main").innerText();
+      for (const name of ["Application only", "Legacy", "Verified resilience"]) assert(suiteText.includes(name));
+    }
+    await link("/resilience/suites/mixed/tests/original");
+    await execute("original", "passed");
+    await nav("/resilience");
+    await link("/resilience/suites/mixed");
+    await btn("Review and run").click();
+    await btn("Run suite").click();
+    await page.locator('[aria-label="Run state"]').filter({ hasText: "Passed" }).waitFor();
+    const mixed = (await api("/test-runs/" + page.url().split("/").at(-1) + "/report")).data;
+    assert.deepEqual(mixed.tests.map(item => [item.intent, item.state]),
+      [["verified", "passed"], ["application_only", "passed"], ["legacy", "passed"]]);
+    for (const [index, description] of ["the intended fault and recovery were verified", "Only application behaviour", "Legacy checks passed"].entries()) {
+      await field("Recorded test case").selectOption(String(index));
+      if (!beforeResults) {
+        await text("Mixed intents");
+        assert((await page.locator(".case-evidence").innerText()).includes(description));
+      }
+    }
+    await shot("result-mixed");
+    if (!beforeResults) await checkDownload(mixed);
+    await link("/resilience/history");
+    await page.locator("main").getByText("guided / deadline", { exact: true }).filter({ visible: true }).waitFor();
+    if (!beforeResults) {
+      for (const [id, label] of [[9, "Mixed intents"], [8, "Legacy"], [7, "Application only"], [2, "Verified resilience"]]) {
+        const row = page.getByRole("link", { name: "Open run " + id, exact: true }).locator("xpath=ancestor::tr | ancestor::li");
+        assert((await row.innerText()).includes(label));
+      }
+    }
+    await shot("result-history");
+    await btn("Older runs").click();
+    await page.locator("main").getByText("guided / outage", { exact: true }).filter({ visible: true }).waitFor();
+    await link("/resilience/runs/1");
+    await text("Download JSON");
+    if (!beforeResults) {
+      await text("the intended fault and recovery were verified");
+      await keyboard(page.locator(".run-overview summary"));
+      const details = await page.locator(".run-overview").innerText();
+      assert.match(details, /Definition revision 2/);
+      assert.match(details, /Catalog revision/);
+      assert.match(details, /Finished/);
+    }
     await edit("incomplete", "outage", true);
     await steps(2);
     await page.locator(".assertion-list button").filter({ hasText: "Expected fault injected" }).click();
@@ -314,12 +434,12 @@ async function journey(browser, width, height, layout) {
     await btn("Review test").click();
     await text("Add Dependency recovery in Verify recovery");
     assert.equal((await saved()).length, 7);
-    assert.equal(writes.filter(path => path.endsWith("/run")).length, 7);
-    assert.equal((await api("/metrics")).data.total_requests, 19);
+    assert.equal(writes.filter(path => path.endsWith("/run")).length, 9);
+    assert.equal((await api("/metrics")).data.total_requests, 29);
     assert(!writes.some(path => path.endsWith("/activate")));
     assert((await api("/config")).data.scenarios.every(s => !s.enabled));
     assert.deepEqual(errors, []);
-    console.log(layout, "PASS · E4 definitions, three controls, direct, invalid evidence and activation checks");
+    console.log(layout, "PASS · E4 definitions, three controls, direct, mixed intents, history, invalid evidence and activation checks");
   } finally {
     await ctx.close();
     for (const child of [proc, fixture]) {

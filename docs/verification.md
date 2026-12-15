@@ -142,6 +142,12 @@ After `make build` and the browser harness installation above, run `node tests/b
 
 Set `STRESSWIRE_CAPTURE_DIR=dist/u2/review/after` to capture screenshots. For comparison, pass `--baseline` and set `STRESSWIRE_BINARY` to a separate pre-U2 executable and a different capture directory. The baseline intentionally records the old status-only workflow. For pages with sticky actions, the harness also captures the actual viewport before extending the height to show all fields.
 
+## Results and evidence browser coverage
+
+The same authoring journey runs nine experiments per viewport, including an intent-free legacy definition and a mixed suite. It checks the visible status, fault, dispatch and recovery evidence against the stored results, expands steps with the keyboard, compares JSON downloads with the report API and follows paged history back to an earlier revision. Use `STRESSWIRE_CAPTURE_DIR=dist/u3/after` for screenshots. Repeat with `--before-results`, a U2 executable in `STRESSWIRE_BINARY` and a separate capture directory for comparison. That switch skips U3 presentation checks on the earlier console.
+
+Use `make smoke-browser` for cancellation, stream reconnect, restart retention and editing regressions. Use `CGO_ENABLED=0 make smoke-cli` to check the E4 controls against JSON, JUnit and command exit codes. The Go verified-intent tests exercise pending requests, sampling and capture overflow.
+
 ## Release candidates after v0.1.0
 
 - Push a stabilization or release branch to run standard CI and the native release verification workflow. The native workflow also supports manual dispatch with an optional candidate version.

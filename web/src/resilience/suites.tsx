@@ -5,11 +5,11 @@ import { APIError } from "../api";
 import { Blank, Button, Card, Confirm, Field, go, Heading, Link, Notice, Rows } from "../ui";
 import { download, historyRoute, isStatus, suiteETag, suiteList, useAction, useLatestRun, useRead } from "./data";
 import {
-  assertionNames, caseAPI, caseIntents, caseRoute, directApplicationCase, expectation, identifierPattern, isRequest, move,
+  assertionNames, caseAPI, caseIntents, caseRoute, directApplicationCase, expectation, identifierPattern, intentSummary, isRequest, move,
   root, runRoute, phaseName, suiteAPI, suiteRoute,
 } from "./model";
 import type { RunSummary, Step, SuiteRecord, TestCase } from "./model";
-import { AdaptiveTable, Problem, ReviewDialog, RunStatus, Sections, StaleReview } from "./view";
+import { AdaptiveTable, Problem, ReviewDialog, Sections, StaleReview } from "./view";
 import { Experiment, Outcomes, validatePlan } from "./experiment";
 import { TargetSetup, TestEditor } from "./editor";
 
@@ -32,10 +32,10 @@ export function Suites({ client }: { client: Client }) {
     {list.loading && <Blank>Loading suites…</Blank>}
     <Problem title="Could not load suites" error={list.error} retry={list.reload} />
     {list.value && (list.value.data.length ? <AdaptiveTable label="Test suites"
-      headings={["Suite", "Cases", "Definition revision", ""]}
+      headings={["Suite", "Cases", "Intent", "Definition revision", ""]}
       rows={list.value.data.map(({ suite, revision }) => ({
         key: suite.id, cells: [
-          <Link className="mono wrap" to={suiteRoute(suite.id)}>{suite.id}</Link>, suite.tests.length, revision,
+          <Link className="mono wrap" to={suiteRoute(suite.id)}>{suite.id}</Link>, suite.tests.length, suite.tests.length ? intentSummary(suite.tests) : "—", revision,
           <Link to={suiteRoute(suite.id)} aria-label={"Open suite " + suite.id}>Open suite</Link>,
         ],
       }))} /> : <Blank>No saved suites. Create a suite or import a YAML definition.</Blank>)}
@@ -67,20 +67,6 @@ function NewSuite({ client, close }: { client: Client; close: () => void }) {
       </div>
     </form>
   </ReviewDialog>;
-}
-
-export function ResilienceSummary({ latest, error, loading }: { latest?: RunSummary; error?: unknown; loading: boolean }) {
-  return <Card title="Resilience testing">
-    <div className="between">
-      <div className="actions">
-        {latest ? <><Link className="mono wrap" to={runRoute(latest.id)}>Run #{latest.id} · {latest.suite}</Link>
-          <RunStatus state={latest.state} /></> :
-          <p>{error ? "Run history is currently unavailable." : loading ? "Loading recent runs…" :
-            <>No recent run to show. <Link to={root}>Test fallback and recovery in an isolated suite</Link>.</>}</p>}
-      </div>
-      <Link to={historyRoute} className="button secondary">View run history</Link>
-    </div>
-  </Card>;
 }
 
 export function StartButton({ client, api, tag, label, occupied, unavailable, refresh, recheck, id, tests, scenarios, catalogTag }: {
@@ -227,10 +213,10 @@ function SuiteDetails({ client, record, tag, start, refresh }: {
         {tests.length < 8 ? <Link className="button secondary" to={newTestRoute(id)}>New test</Link> : <p>8-case limit reached</p>}
       </div>
       {tests.length ? <AdaptiveTable label="Test cases"
-        headings={["Test case", "Application under test", "Scenario", "Steps", ""]}
+        headings={["Test case", "Intent", "Application under test", "Scenario", "Steps", ""]}
         rows={tests.map(test => ({ key: test.id, cells: [
-          <Link className="mono wrap" to={caseRoute(id, test.id)}>{test.id}</Link>,
-          <span className="mono wrap">{test.target}</span>, <span className="mono wrap">{test.scenario}</span>, test.steps.length,
+          <Link className="mono wrap" to={caseRoute(id, test.id)}>{test.id}</Link>, caseIntents[test.intent ?? "legacy"],
+          <span className="mono wrap">{test.target}</span>, <span className="mono wrap">{test.scenario ?? "—"}</span>, test.steps.length,
           <div className="actions"><Link to={caseRoute(id, test.id)}>Open test</Link>
             <Button tone="text-button" disabled={action.busy || stale} onClick={() => setRemove(test.id)}
               aria-label={"Delete test " + test.id}>Delete</Button></div>,

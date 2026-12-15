@@ -186,12 +186,14 @@ export async function exerciseResilience({
   await button("Review and run");
   await button("Run test");
   await status("Passed");
-  await contains("application-only run intent", "Application only");
+  await contains("application-only run intent", "Application only", ".run-overview");
+  await contains("direct request is accurately labelled", "Application request", ".case-evidence ol summary");
   await click(`nav a[href="${app}"]`);
   await click(`a[href="${suite}"]`);
 
   const passed = await runCase("fallback-and-recovery", "Passed");
-  await contains("verified run intent", "Verified resilience");
+  await contains("verified run intent", "Verified resilience", ".run-overview");
+  await contains("verified pass explained", "the intended fault and recovery were verified", ".case-evidence");
   await contains("recovery assertion", "Recovery verification");
   await click(`nav a[href="${app}"]`);
   await click(`a[href="${suite}"]`);
@@ -216,6 +218,7 @@ export async function exerciseResilience({
   await button("Run suite");
   await status("Failed");
   await contains("suite case selection", "Recorded test case");
+  await contains("suite includes multiple intents", "Mixed intents", ".run-overview");
 
   const current = await readSuite();
   const base = current.suite.tests[0];
@@ -264,6 +267,7 @@ export async function exerciseResilience({
   await button("Cancel run");
   await button("Request cancellation");
   await status("Cancelled");
+  await contains("cancelled run released scope", "Cleanup · Released", ".run-overview");
   const cancelled = await currentID();
 
   await click(`a[href="${app}/history"]`);
@@ -277,6 +281,7 @@ export async function exerciseResilience({
   await status("Inconclusive");
   await click('nav a[href="/app/"]');
   await contains("overview shows a persisted run", "Run #" + cancelled);
+  await contains("overview includes the recorded intent", "Verified resilience");
   await click(`nav a[href="${app}"]`);
   await click(`a[href="${suite}"]`);
   await click(`a[href="${suite}/tests/fallback-and-recovery"]`);

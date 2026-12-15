@@ -74,6 +74,16 @@ Use the session instructions above with the token file in that new directory. Ke
 
 Legacy cases retain their original semantics when edited. For an intentional conversion, export the suite, set the new intent and appropriate assertions explicitly in YAML, validate the file and review the replacement before confirming. Historical reports keep their original definitions. Use only synthetic, non-secret expectations. Drafts are held in memory while editing. Leaving the editor, reloading the tab or ending the session can discard unsaved changes.
 
+## Reading a resilience run
+
+Open **Run history** and choose a run. The outcome appears beside the recorded intent. Only a **Passed** case with **Verified resilience** intent proves the application checks, intended fault and recovery. An application-only pass covers application assertions. Legacy cases keep their original rules, including reports recorded before intent existed. For **Mixed intents**, use **Recorded test case** to inspect each outcome independently.
+
+Read the application response and dependency evidence together under **Execution steps**. Expand a request with Enter or Space for the individual expectations, recorded values and proxy samples. A selected delay can end in cancellation before forwarding. Sample counts can be smaller than the number of captured completions. Overflow and calls still pending at close are separate gaps. A Retry-After check cannot establish when a client retried.
+
+For missing attribution, check the dependency route through Stresswire, test context forwarding and the observation window. The report cannot determine the cause from missing calls. A later successful response alone cannot establish recovery. A complete forward without the expected fault can fail the case even when the application responds as expected. Check **Cleanup** independently of that outcome.
+
+**Run details** shows revisions and timestamps. **Download JSON** retrieves the [recorded report](reports.md) with its authored definition. Protect it as a project artifact.
+
 ## Credential and policy contract
 
 | Credential | Transport | Lifetime and invalidation |
