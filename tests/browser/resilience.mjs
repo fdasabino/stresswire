@@ -20,7 +20,15 @@ export async function exerciseResilience({
   async function readSuite(id = "account-resilience") {
     const response = await api("/test-suites/" + id);
     assert.equal(response.status, 200);
-    return { suite: JSON.parse(response.body).data.suite, etag: response.headers.etag };
+    return { ...JSON.parse(response.body).data, etag: response.headers.etag };
+  }
+
+  // The write can be visible through the API before the console finishes
+  // reloading. The next edit or run must use the revision on screen.
+  async function displayedRevision(revision) {
+    await until("displayed definition revision " + revision, () => evaluate(
+      `Array.from(document.querySelectorAll("main .rows dt")).some(term =>
+        term.textContent === "Definition revision" && term.nextElementSibling.textContent === "${revision}")`));
   }
 
   async function replaceSuite(current) {
@@ -134,6 +142,7 @@ export async function exerciseResilience({
   await button("Save case order");
   await until("saved suite order", async () =>
     (await readSuite()).suite.tests[0].id === "deliberately-wrong-contract");
+  await displayedRevision((await readSuite()).revision);
   await click(`a[href="${suite}/edit"]`);
   await click('button[aria-label="Move fallback-and-recovery up"]');
   await button("Save case order");
@@ -141,6 +150,7 @@ export async function exerciseResilience({
     (await readSuite()).suite.tests[0].id === "fallback-and-recovery");
 
   const legacy = await readSuite();
+  await displayedRevision(legacy.revision);
   await click(`a[href="${suite}/tests/fallback-and-recovery"]`);
   await contains("legacy detail", "Legacy");
   await click(`a[href="${suite}/tests/fallback-and-recovery/edit"]`);
@@ -165,8 +175,14 @@ export async function exerciseResilience({
   await click(`a[href="${suite}"]`);
   await click(`a[href="${suite}/tests/application-only"]`);
   await click(`a[href="${suite}/tests/application-only/edit"]`);
+  const beforeEdit = await readSuite();
   await saveTest("Save changes");
-  await contains("application-only case details", "Application only");
+  const edited = await until("application-only save", async () => {
+    const latest = await readSuite();
+    return latest.etag !== beforeEdit.etag && latest;
+  });
+  await displayedRevision(edited.revision);
+  await contains("application-only case details", "Application only", "main .rows");
   await button("Review and run");
   await button("Run test");
   await status("Passed");
