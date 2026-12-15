@@ -445,3 +445,63 @@ dialog .actions { justify-content: flex-end; }
   .topbar { font-size: 11px; gap: 4px; }
   .topbar div:first-child > span:first-child { margin: 0 3px; }
 }
+
+/* Scenario presets and test authoring */
+.author-options {
+  display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px;
+}
+.author-options.presets { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+.author-options button {
+  display: grid; align-content: start; gap: 5px; background: var(--white); text-align: left;
+  border: 1px solid var(--border); border-radius: 7px; padding: 16px; cursor: pointer;
+}
+.author-options strong { font-size: 16px; font-weight: 600; }
+.author-options span { color: var(--muted); font-size: 13px; }
+.author-options b { font-size: 12px; color: var(--primary); }
+.author-options button:hover, .assertion-list button:hover { background: var(--soft); border-color: var(--quiet); }
+.author-options button[aria-pressed=true], .assertion-list button[aria-pressed=true] {
+  border-color: var(--primary); background: var(--primary-soft);
+}
+.author-anchor:focus { outline: none; }
+.author-anchor, .resilience-editor :is(input, select, button, summary) { scroll-margin-block: 18px 98px; }
+.author-footer {
+  position: sticky; bottom: 0; background: var(--white); border-top: 1px solid var(--border);
+  padding-block: 12px;
+}
+.resilience-editor > .author-footer, .scenario-footer { padding-inline: 16px; border: 1px solid var(--border); border-radius: 7px; }
+.resilience-dialog h2[tabindex="-1"]:focus { outline: none; }
+.rule :is(input, select, textarea) { scroll-margin-block-end: 88px; }
+.author-confirm { display: flex; align-items: flex-start; gap: 9px; font-weight: 500; cursor: pointer; }
+.author-confirm input { margin-top: 3px; min-height: 16px; min-width: 16px; accent-color: var(--primary); }
+.resilience-editor, .resilience-editor fieldset, .experiment, .rule, .match-preview { min-width: 0; overflow-wrap: anywhere; }
+.match-preview ol { list-style: decimal; padding-inline-start: 20px; }
+.match-preview, .experiment, .outcomes { font-size: 13px; }
+.match-preview summary, .card details > summary { cursor: pointer; color: var(--primary); font-weight: 500; }
+.resilience-dialog:has(.experiment) { width: min(680px, calc(100vw - 28px)); padding-bottom: 0; scroll-padding-block-end: 72px; }
+.resilience-dialog .experiment p, .resilience-dialog .outcomes p { padding: 0; }
+.experiment + .experiment, .outcomes { border-top: 1px solid var(--border); padding-top: 10px; }
+.experiment h3 { font-size: 16px; }
+.experiment dl > div { display: grid; grid-template-columns: 175px 1fr; gap: 6px; }
+.experiment dt { color: var(--muted); }
+.experiment dd { font-family: var(--font-mono); font-size: 12px; }
+.assertion-list { display: grid; gap: 12px; }
+.assertion-list h3 { font-size: 13px; color: var(--muted); margin-bottom: 3px; }
+.assertion-list button {
+  display: flex; justify-content: space-between; gap: 8px; align-items: center; text-align: left; width: 100%;
+  border: 1px solid transparent; border-bottom-color: var(--border); padding: 7px 10px; font-size: 13px; cursor: pointer;
+}
+.assertion-list code { text-align: right; font-size: 12px; }
+@media (max-width: 1100px) {
+  .author-options.presets { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}
+@media (max-width: 760px) {
+  .author-options { grid-template-columns: minmax(0, 1fr); gap: 8px; }
+  .author-options.presets button { padding: 10px; }
+  .author-options.presets strong { font-size: 14px; }
+  .experiment dl > div { grid-template-columns: minmax(0, 1fr); gap: 0; margin-top: 4px; }
+  .resilience-editor > .author-footer, .scenario-footer { padding: 9px; gap: 6px; }
+  .resilience-editor > .author-footer .actions { margin-left: auto; }
+  .resilience-dialog:has(.experiment) { padding-inline: 15px; }
+  .resilience-editor .card { padding: 14px; }
+  .resilience-editor .resilience-request-fields { grid-template-columns: minmax(90px, .75fr) minmax(0, 1.5fr); }
+}

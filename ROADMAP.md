@@ -22,3 +22,14 @@ Milestone closed on 14 December 2026. The [publication record](docs/release-publ
 | E2 · Propagation diagnostics | Complete | [Step diagnostics and capture limits](docs/resilience-testing.md#dependency-diagnostics) |
 | E3 | Deferred | Outside the approved v0.2.0 scope |
 | E4 · Deterministic recipes | Complete | [Repeatability, three fault cases and three negative controls](docs/checkpoint-e4-report.md) |
+
+## v0.3.0 console · U4 backlog
+
+The U2 functional and visual review accepted guided authoring. These refinements are deferred to U4 and require separate approval.
+
+- Strengthen the visual hierarchy of primary actions and supporting information.
+- Make better use of available desktop space.
+- Make mobile navigation more compact.
+- Reduce the density of the assertion editor.
+- Improve the typographic hierarchy of headings, labels and supporting text.
+- Make progress through the workflow clearer.

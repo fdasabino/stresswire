@@ -144,7 +144,7 @@ function App({ session, cleared }: { session: Session; cleared: (expired: boolea
   const lost = <><Heading title="Page unavailable" /><Blank>This page or resource could not be found. <Link to="/">Go to overview</Link></Blank></>;
   let content = lost;
   if (!view) content = <><Overview operator={operator} traffic={traffic} evidence={evidence} /><ResilienceOverview client={client} hint={traffic.runHint} /></>;
-  else if (view === "resilience") content = <Resilience client={client} path={pathname} config={catalog?.config}
+  else if (view === "resilience") content = <Resilience client={client} path={pathname} config={catalog?.config} catalogTag={catalog?.etag}
     hint={traffic.runHint} connection={traffic.connection} reset={traffic.reset} />;
   else if (view === "traffic") {
     const sequence = first && /^[1-9][0-9]*$/.test(first) ? Number(first) : undefined;

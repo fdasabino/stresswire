@@ -1,15 +1,16 @@
 import { useState } from "react";
 import type { FormEvent, ReactNode } from "react";
-import type { Client, Config } from "../api";
+import type { Client, Config, Scenario } from "../api";
 import { APIError } from "../api";
 import { Blank, Button, Card, Confirm, Field, go, Heading, Link, Notice, Rows } from "../ui";
 import { download, historyRoute, isStatus, suiteETag, suiteList, useAction, useLatestRun, useRead } from "./data";
 import {
   assertionNames, caseAPI, caseIntents, caseRoute, directApplicationCase, expectation, identifierPattern, isRequest, move,
-  root, runRoute, stepNames, suiteAPI, suiteRoute,
+  root, runRoute, phaseName, suiteAPI, suiteRoute,
 } from "./model";
 import type { RunSummary, Step, SuiteRecord, TestCase } from "./model";
 import { AdaptiveTable, Problem, ReviewDialog, RunStatus, Sections, StaleReview } from "./view";
+import { Experiment, Outcomes, validatePlan } from "./experiment";
 import { TargetSetup, TestEditor } from "./editor";
 
 export type SuiteView = "suite" | "order" | "case" | "new-test" | "edit-test";
@@ -82,24 +83,40 @@ export function ResilienceSummary({ latest, error, loading }: { latest?: RunSumm
   </Card>;
 }
 
-export function StartButton({ client, api, tag, label, occupied, unavailable, refresh, recheck }: {
+export function StartButton({ client, api, tag, label, occupied, unavailable, refresh, recheck, id, tests, scenarios, catalogTag }: {
   client: Client; api: string; tag: string; label: string; occupied?: RunSummary; unavailable?: string;
-  refresh: () => void; recheck: () => void;
+  refresh: () => void; recheck: () => void; id: string; tests: TestCase[]; scenarios: Scenario[]; catalogTag: string;
 }) {
   const action = useAction();
+  const [review, setReview] = useState<string>();
   const [uncertain, setUncertain] = useState(false);
   const stale = isStatus(action.error, 412);
   return <div className="resilience-start stack-sm">
     <Button tone="primary" disabled={action.busy || Boolean(occupied) || Boolean(unavailable) || stale || uncertain}
       onClick={() => void action.perform(async () => {
-        const { data } = await client.data<{ id: number }>(api + "/run", {
-          method: "POST", headers: { "If-Match": tag },
-        });
-        go(runRoute(data.id));
-      }, error => {
-        recheck();
-        if (!(error instanceof APIError) || error.status >= 500) setUncertain(true);
-      })}>{action.busy ? "Starting…" : label}</Button>
+        await validatePlan(client, id, tests);
+        setReview(catalogTag);
+      })}>{action.busy ? "Checking…" : "Review and run"}</Button>
+    {review === catalogTag && <ReviewDialog focusTitle title={label + "?"} close={() => setReview(undefined)}>
+      {tests.map(test => <Experiment key={test.id} test={test} scenarios={scenarios} />)}
+      <Outcomes />
+      <div className="actions author-footer">
+        <Button onClick={() => setReview(undefined)}>Back</Button>
+        <Button tone="primary" disabled={action.busy || Boolean(occupied || unavailable)} onClick={() => {
+          setReview(undefined);
+          void action.perform(async () => {
+            const { data } = await client.data<{ id: number }>(api + "/run", {
+              method: "POST", headers: { "If-Match": tag },
+            });
+            go(runRoute(data.id));
+          }, error => {
+            recheck();
+            if (!(error instanceof APIError) || error.status >= 500) setUncertain(true);
+          });
+        }}>{label}</Button>
+      </div>
+    </ReviewDialog>}
+    {review && review !== catalogTag && <Notice title="Catalog changed">Review the current rules again before starting.</Notice>}
     {occupied ? <p className="small">One run at a time. <Link to={runRoute(occupied.id)}>View active run</Link></p> : unavailable && <p className="small">{unavailable}</p>}
     {stale && <Notice title="The saved revision changed">Review it before starting.
       <div><Button onClick={() => { refresh(); action.clear(); }}>Reload saved definition</Button></div>
@@ -134,7 +151,7 @@ function CaseDetails({ record, test, start, scenarioService }: {
       <ol className="resilience-plan-card card">
         {test.steps.map((step, index) => <li key={index}>
           <details>
-            <summary><span className="mono muted">{index + 1}.</span> {stepNames[step.kind]} <span className="mono muted">{stepSettings(step, test.scenario)}</span>
+            <summary><span className="mono muted">{index + 1}.</span> {phaseName(test, step)} <span className="mono muted">{stepSettings(step, test.scenario)}</span>
               {isRequest(step) && <span className="muted small">{step.assertions.length} assertions</span>}
             </summary>
             {isRequest(step) ? <div className="stack-sm">
@@ -243,8 +260,8 @@ function SuiteDetails({ client, record, tag, start, refresh }: {
 }
 
 
-export function SuiteWorkspace({ client, id, testID, view, config, hint }: {
-  client: Client; id: string; testID?: string; view: SuiteView; config?: Config; hint: number;
+export function SuiteWorkspace({ client, id, testID, view, config, catalogTag = "", hint }: {
+  client: Client; id: string; testID?: string; view: SuiteView; config?: Config; catalogTag?: string; hint: number;
 }) {
   const data = useRead<SuiteRecord>(client, suiteAPI(id));
   const targetData = useRead<string[]>(client, "/test-targets");
@@ -268,7 +285,7 @@ export function SuiteWorkspace({ client, id, testID, view, config, hint }: {
     missingTarget ? "Target " + missingTarget.target + " is missing from the startup allowlist." :
     missingScenario ? "Dependency scenario " + missingScenario.scenario + " is missing." : undefined;
   const start = <StartButton key={tag + (test?.id ?? "")} client={client} api={test ? caseAPI(id, test.id) : suiteAPI(id)}
-    tag={tag} label={test ? "Run test" : "Run suite"} occupied={recent.occupied} unavailable={unavailable}
+    tag={tag} id={id} tests={selectedTests} scenarios={scenarios} catalogTag={catalogTag} label={test ? "Run test" : "Run suite"} occupied={recent.occupied} unavailable={unavailable}
     refresh={data.reload} recheck={recent.reload} />;
   const back = () => { data.reload(); go(test ? caseRoute(id, test.id) : suiteRoute(id)); };
   return <>
@@ -281,7 +298,7 @@ export function SuiteWorkspace({ client, id, testID, view, config, hint }: {
     {view === "case" && test && <CaseDetails record={record} test={test} start={start}
       scenarioService={scenarios.find(item => item.name === test.scenario)?.service} />}
     {(view === "edit-test" && test || view === "new-test") && <TestEditor key={test?.id ?? "/new"} client={client} record={record} tag={tag} test={test}
-      targets={targets} scenarios={scenarios} services={services} ready={Boolean(config && targetData.value)} saved={saved => {
+      targets={targets} scenarios={scenarios} catalogTag={catalogTag} services={services} ready={Boolean(config && targetData.value)} saved={saved => {
         data.reload();
         go(caseRoute(id, saved));
       }} />}

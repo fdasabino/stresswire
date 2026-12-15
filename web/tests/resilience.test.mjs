@@ -1,7 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import {
-  active, canDownload, caseProblem, draftCase, downloadReady, expectation, move, newAssertion,
+  active, bankingRecipe, recipeSteps, canDownload, caseProblem, draftCase, downloadReady, expectation, move, newAssertion,
   observation, planProgress, states, summarizeAssertions,
 } from "../src/resilience/model.ts";
 
@@ -18,8 +18,14 @@ test("application and proxy expectations follow their schema and author privacy"
 });
 
 test("phase order, typed assertions and context errors stay explicit", () => {
-  const draft = { ...draftCase("local-app", "banking-outage"), id: "sample" };
+  const draft = { ...draftCase("verified", "local-app", {
+    name: "banking-outage", service: "bank", rules: [{ fault: { type: "http_error" } }],
+  }), id: "sample" };
   assert.deepEqual(draft.steps.map(step => step.kind), ["baseline", "activate", "request", "deactivate", "verify"]);
+  assert.equal(draft.intent, "verified");
+  assert.match(caseProblem(draft, ["local-app"], ["banking-outage"], ["bank"]).message, /status/);
+  draft.steps[0].assertions[0].status = draft.steps[2].assertions[0].status = 200;
+  draft.steps[4].assertions[0].statuses = [200];
   assert.equal(caseProblem(draft, ["local-app"], ["banking-outage"], ["bank"]), undefined);
   assert.match(caseProblem(draft, [], ["banking-outage"], ["bank"]).message, /allowlist/);
   const request = draft.steps[2];
@@ -33,7 +39,7 @@ test("phase order, typed assertions and context errors stay explicit", () => {
 
 test("application-only cases are editable without a dependency scenario", () => {
   const direct = {
-    ...draftCase("local-app"), id: "sample", intent: "application_only",
+    ...draftCase("application_only", "local-app"), id: "sample", intent: "application_only",
     steps: [{ kind: "request", method: "GET", path: "/", timeout: "1s", assertions: [{ type: "status_equals", status: 200 }] }],
   };
   assert.equal(caseProblem(direct, ["local-app"], [], []), undefined);
@@ -45,7 +51,7 @@ test("application-only cases are editable without a dependency scenario", () => 
 test("progress uses persisted steps and treats report readiness separately", () => {
   const example = {
     state: "running",
-    definition: draftCase(),
+    definition: draftCase("verified"),
     steps: [{ index: 0, assertions: [{ state: "passed" }] }, { index: 2, assertions: [{ state: "inconclusive" }] }],
   };
   assert.deepEqual(planProgress(example), { saved: 2, planned: 5, next: 1 });
@@ -59,4 +65,23 @@ test("progress uses persisted steps and treats report readiness separately", () 
   assert.equal(downloadReady("application/json; charset=utf-8", "json"), true);
   assert.equal(downloadReady("application/yaml", "yaml"), true);
   assert.equal(downloadReady("text/html", "json"), false);
+});
+
+test("banking suggestions require the fixture target, matching rule and parameters", () => {
+  for (const [type, params, reason] of [
+    ["http_error", { status: 503 }, "unavailable"], ["latency", { duration: "2s" }, "deadline"],
+    ["rate_limit", { retry_after: 7 }, "rate_limited"],
+  ]) {
+    const target = "account-application";
+    const rule = { match: { method: "GET", path: "/balance" }, fault: { type, probability: 1, ...params } };
+    const scenario = { name: "example", service: "bank", rules: [rule] };
+    assert.equal(bankingRecipe(target, scenario), reason);
+    assert.equal(bankingRecipe("other", scenario), undefined);
+    assert.equal(bankingRecipe(target, { ...scenario, rules: [rule, rule] }), undefined);
+    const steps = recipeSteps(target, scenario);
+    assert.deepEqual(steps[2].assertions.find(a => a.type === "fault_injected"), { type: "fault_injected", service: "bank", fault: type });
+    assert.equal(steps[4].assertions[0].type, "recovered");
+    rule.fault.probability = 0;
+    assert.equal(bankingRecipe(target, scenario), undefined);
+  }
 });

@@ -39,8 +39,15 @@ export async function exerciseResilience({
     return await evaluate("Number(location.pathname.split('/').at(-1))");
   }
 
+  async function saveTest(label) {
+    await button("Review test");
+    await click("dialog input[type=checkbox]");
+    await button(label);
+  }
+
   async function runCase(id, expected) {
     await click(`a[href="${suite}/tests/${id}"]`);
+    await button("Review and run");
     await button("Run test");
     await status(expected);
     return currentID();
@@ -56,24 +63,33 @@ export async function exerciseResilience({
   await button("Create suite");
   await contains("empty authored suite", "This suite is empty");
   await click(`a[href="${draft}/new-test"]`);
+  await click(".author-options button");
   await set("Test ID", "case-one");
   await select("Application under test", "account-application");
   await select("Dependency scenario", "banking-outage");
+  await button("Configure requests");
+  await set("Expected status", "200");
+  await button("Next step");
+  await button("Next step");
+  await set("Expected status", "200");
+  await button("Next step");
+  await button("Next step");
+  await set("Allowed status codes", "200");
   await set("Application path", "/balance?secret=synthetic-secret");
-  await button("Create test");
+  await button("Review test");
   await contains("invalid application path", "canonical application path");
   await set("Application path", "/balance");
-  await button("Create test");
+  await saveTest("Create test");
   await contains("created test plan", "Execution plan");
   await click(`a[href="${draft}/tests/case-one/edit"]`);
   await set("Test timeout", "4s");
   await replaceSuite(await readSuite("browser-draft"));
-  await button("Save changes");
+  await saveTest("Save changes");
   await contains("case revision conflict", "The suite revision changed");
   assert.equal(await evaluate('[...document.querySelectorAll("label")].find(n => n.firstChild.textContent.trim() === "Test timeout").querySelector("input").value'), "4s");
   await button("Review latest revision");
   await button("Reapply draft to revised suite");
-  await button("Save changes");
+  await saveTest("Save changes");
   await contains("case draft preserved", "4s");
   const updated = await readSuite("browser-draft");
   assert.equal(updated.suite.tests[0].timeout, "4s");
@@ -124,6 +140,19 @@ export async function exerciseResilience({
   await until("restored suite order", async () =>
     (await readSuite()).suite.tests[0].id === "fallback-and-recovery");
 
+  const legacy = await readSuite();
+  await click(`a[href="${suite}/tests/fallback-and-recovery"]`);
+  await contains("legacy detail", "Legacy");
+  await click(`a[href="${suite}/tests/fallback-and-recovery/edit"]`);
+  await contains("legacy compatibility", "Legacy test");
+  await button("Guided editor");
+  await button("Advanced editor");
+  await set("Test timeout", "6s");
+  await saveTest("Save changes");
+  await contains("legacy saved at the new revision", "6s", "main .rows");
+  const editedLegacy = await readSuite();
+  assert.deepEqual(editedLegacy.suite.tests[0], { ...legacy.suite.tests[0], timeout: "6s" });
+  assert.equal(editedLegacy.suite.tests[0].intent, undefined);
   const withIntent = await readSuite();
   const verified = withIntent.suite.tests[0];
   verified.intent = "verified";
@@ -136,8 +165,9 @@ export async function exerciseResilience({
   await click(`a[href="${suite}"]`);
   await click(`a[href="${suite}/tests/application-only"]`);
   await click(`a[href="${suite}/tests/application-only/edit"]`);
-  await button("Save changes");
+  await saveTest("Save changes");
   await contains("application-only case details", "Application only");
+  await button("Review and run");
   await button("Run test");
   await status("Passed");
   await contains("application-only run intent", "Application only");
@@ -166,6 +196,7 @@ export async function exerciseResilience({
 
   await click(`nav a[href="${app}"]`);
   await click(`a[href="${suite}"]`);
+  await button("Review and run");
   await button("Run suite");
   await status("Failed");
   await contains("suite case selection", "Recorded test case");
@@ -200,6 +231,7 @@ export async function exerciseResilience({
   await click(`nav a[href="${app}"]`);
   await click(`a[href="${suite}"]`);
   await click(`a[href="${suite}/tests/${slow.id}"]`);
+  await button("Review and run");
   await button("Run test");
   await status("Running");
   await contains("persisted progress", "steps saved");

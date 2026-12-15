@@ -3,14 +3,15 @@ import type { FormEvent } from "react";
 import { APIError } from "../api";
 import type { Client, Scenario, Service } from "../api";
 import { Blank, Button, Card, faultNames, Field, Heading, Link, Notice, Rows } from "../ui";
+import { Experiment, MatchPreview, authoredExpectation, validatePlan } from "./experiment";
 import { isStatus, useAction } from "./data";
 import {
-  allowedHeaders, applicationAssertion, assertionNames, caseAPI, caseProblem, caseRoute, directApplicationCase, draftCase, expectation, identifierPattern,
-  isRequest, move, newAssertion, newRequest, stepNames, suiteAPI, suiteRoute,
+  allowedHeaders, applicationAssertion, assertionGroups, assertionNames, bankingRecipe, caseAPI, caseIntents, caseProblem, caseRoute, directApplicationCase, draftCase, expectation, identifierPattern,
+  isRequest, move, newAssertion, newRequest, phaseName, purpose, recipeSteps, suiteAPI, suiteRoute,
 } from "./model";
 import type { Assertion, RequestStep, Step, SuiteRecord, TestCase } from "./model";
 import { IntegrationExample } from "./transfer";
-import { Problem, StaleReview } from "./view";
+import { Problem, ReviewDialog, StaleReview } from "./view";
 
 function SelectID({ label, value, options, onChange }: {
   label: string; value: string; options: { id: string; text?: string }[]; onChange: (value: string) => void;
@@ -70,11 +71,16 @@ function AssertionFields({ value, edit, services }: {
   </>;
 }
 
-function RequestFields({ value, edit, services, selected, select, total, defaultService, applicationOnly }: {
+function RequestFields({ value, edit, services, selected, select, total, defaultService, applicationOnly, guided }: {
   value: RequestStep; edit: (value: RequestStep) => void; services: Service[]; selected: number;
-  select: (index: number) => void; total: number; defaultService: string; applicationOnly: boolean;
+  select: (index: number) => void; total: number; defaultService: string; applicationOnly: boolean; guided: boolean;
 }) {
   const assertion = value.assertions[selected];
+  const fields = useRef<HTMLDivElement>(null);
+  function editAssertion(index: number) {
+    select(index);
+    requestAnimationFrame(() => fields.current?.querySelector("select")?.focus());
+  }
   function patch(changed: Assertion) {
     edit({ ...value, assertions: value.assertions.map((item, index) => index === selected ? changed : item) });
   }
@@ -92,20 +98,35 @@ function RequestFields({ value, edit, services, selected, select, total, default
     <div className="between resilience-rule"><h3>Assertions</h3>
       <Button disabled={value.assertions.length >= 8 || total >= 32} onClick={() => {
         edit({ ...value, assertions: [...value.assertions, newAssertion("status_equals", defaultService)] });
-        select(value.assertions.length);
+        editAssertion(value.assertions.length);
       }}>Add assertion</Button>
     </div>
-    {value.assertions.length > 1 && <Field label="Selected assertion">
+    {guided && <div className="assertion-list">
+      {Array.from(new Set(value.assertions.map(item => purpose(item.type)))).map(group =>
+        <div key={group}>
+          <h3>{group}</h3>
+          {value.assertions.map((item, index) => purpose(item.type) === group &&
+            <button type="button" aria-pressed={selected === index} key={index} onClick={() => editAssertion(index)}>
+              <span>{assertionNames[item.type]}</span><code>{authoredExpectation(item)}</code>
+            </button>)}
+        </div>)}
+    </div>}
+    {!guided && value.assertions.length > 1 && <Field label="Selected assertion">
       <select value={selected} onChange={event => select(Number(event.target.value))}>
         {value.assertions.map(({ type }, index) => <option key={index} value={index}>{index + 1}. {assertionNames[type]}</option>)}
       </select>
     </Field>}
     {assertion && <>
-      <div className="resilience-assertion-fields" key={selected + ":" + assertion.type}>
+      <div ref={fields} className="resilience-assertion-fields" key={selected + ":" + assertion.type}>
         <Field label="Assertion type"><select value={assertion.type}
           onChange={e => patch(newAssertion(e.target.value as Assertion["type"], defaultService))}>
-          {Object.entries(assertionNames).filter(([type]) => applicationOnly ? applicationAssertion(type) : type !== "recovered" || value.kind === "verify")
-            .map(([type, name]) => <option key={type} value={type}>{name}</option>)}
+          {assertionGroups.map(group => {
+            const options = (Object.keys(assertionNames) as Assertion["type"][]).filter(type => purpose(type) === group &&
+              (applicationOnly ? applicationAssertion(type) : type !== "recovered" || value.kind === "verify"));
+            return options.length > 0 && <optgroup key={group} label={group}>
+              {options.map(type => <option key={type} value={type}>{assertionNames[type]}</option>)}
+            </optgroup>;
+          })}
         </select></Field>
         <AssertionFields value={assertion} edit={patch} services={services} />
       </div>
@@ -124,11 +145,46 @@ export function TargetSetup({ target }: { target?: string }) {
   </Notice>;
 }
 
-export function TestEditor({ client, record, tag, test, targets, scenarios, services, ready, saved }: {
+type EditorProps = {
   client: Client; record: SuiteRecord; tag: string; test?: TestCase; targets: string[];
-  scenarios: Scenario[]; services: Service[]; ready: boolean; saved: (id: string) => void;
-}) {
-  const [draft, setDraft] = useState(() => test ?? draftCase(targets[0], scenarios[0]?.name));
+  scenarios: Scenario[]; catalogTag: string; services: Service[]; ready: boolean; saved: (id: string) => void;
+};
+
+export function TestEditor(props: EditorProps) {
+  const { test, targets, record, ready } = props;
+  const [initial, setInitial] = useState(test);
+  if (initial) return <DraftEditor {...props} initial={initial} />;
+  return <>
+    <Heading title="New test" note={record.suite.id}>
+      <Link to={suiteRoute(record.suite.id)} className="button secondary">Cancel</Link>
+    </Heading>
+    {!ready ? <Blank>Loading the target allowlist and dependency catalog…</Blank> : !targets.length ? <TargetSetup /> :
+      <Card title="What do you want to prove?">
+        <div className="author-options">
+          <button type="button" onClick={() => setInitial(draftCase("verified", targets[0]))}>
+            <strong>Verified resilience</strong><span>Verify the intended fault, the application response and recovery on the same dependency.</span>
+            <b>Recommended</b>
+          </button>
+          <button type="button" onClick={() => setInitial(draftCase("application_only", targets[0]))}>
+            <strong>Application only</strong><span>Check what the application returns. No scenario is needed. A pass cannot prove a dependency fault or recovery.</span>
+          </button>
+        </div>
+        <p>Saving a test sends no application requests. You review the experiment before starting a run.</p>
+      </Card>}
+  </>;
+}
+
+function DraftEditor({ client, record, tag, test, targets, scenarios, catalogTag, services, ready, saved, initial }: EditorProps & { initial: TestCase }) {
+  const [draft, setDraft] = useState(initial);
+  const [mode, setMode] = useState<"setup" | "guided" | "advanced">(test ? "advanced" : "setup");
+  const [started, setStarted] = useState(Boolean(test));
+  const [review, setReview] = useState<string>();
+  const [confirmed, setConfirmed] = useState(false);
+  const guided = mode === "guided";
+  const setup = mode === "setup";
+  const scenario = scenarios.find(item => item.name === draft.scenario);
+  const recipe = !started && draft.intent === "verified" && bankingRecipe(draft.target, scenario);
+  const anchor = useRef<HTMLDivElement>(null);
   const [basis, setBasis] = useState({ revision: record.revision, tag });
   const [stepIndex, setStepIndex] = useState(0);
   const [assertionIndex, setAssertionIndex] = useState(0);
@@ -138,15 +194,33 @@ export function TestEditor({ client, record, tag, test, targets, scenarios, serv
   const id = record.suite.id;
   const path = test ? caseRoute(id, test.id) : suiteRoute(id);
   const stale = isStatus(action.error, 412);
-  const direct = directApplicationCase(draft);
-  const targetService = scenarios.find(scenario => scenario.name === draft.scenario)?.service ?? services[0]?.name ?? "";
+  const direct = directApplicationCase(draft) && draft.steps.every(step => step.kind === "request");
+  const targetService = scenario?.service ?? services[0]?.name ?? "";
   const maxSteps = draft.steps.length >= 16;
   const current = draft.steps[stepIndex];
   const count = draft.steps.filter(step => step.kind === "request").length;
   const total = draft.steps.reduce((n, step) => n + (isRequest(step) ? step.assertions.length : 0), 0);
+  function changeMode(next: typeof mode, index = stepIndex) {
+    setMode(next);
+    if (index !== stepIndex) select(index);
+    requestAnimationFrame(() => anchor.current?.focus());
+  }
+  function begin(useRecipe: boolean) {
+    if (!started) {
+      if (draft.intent !== "verified" && draft.intent !== "application_only") return;
+      const steps = useRecipe && scenario ? recipeSteps(draft.target, scenario) :
+        draftCase(draft.intent, draft.target, scenario).steps;
+      update({ steps });
+      setStarted(true);
+    }
+    changeMode("guided", 0);
+  }
   function update(patch: Partial<TestCase>) {
     setDraft(old => ({ ...old, ...patch }));
     setValidation("");
+    if (!stale) action.clear();
+    setConfirmed(false);
+    setReview(undefined);
   }
   function select(index: number) {
     setStepIndex(index);
@@ -172,35 +246,74 @@ export function TestEditor({ client, record, tag, test, targets, scenarios, serv
       select(error.stepIndex);
       if (error.assertionIndex !== undefined) setAssertionIndex(error.assertionIndex);
     }
+    if (error.stepIndex === undefined && guided) setMode("setup");
     setValidation(error.message);
     requestAnimationFrame(() => alert.current?.focus());
   }
+  function failed(error: unknown) {
+    if (!(error instanceof APIError) || error.status !== 422) return;
+    const step = /steps\[(\d+)\]/.exec(error.message);
+    const assertion = /assertions\[(\d+)\]/.exec(error.message);
+    if (error.message.includes("require fault_injected")) {
+      displayValidation({ stepIndex: draft.steps.findIndex(item => item.kind === "request"),
+        message: "Add Expected fault injected alongside an application check in the same Request under fault step." });
+      return;
+    }
+    if (error.message.includes("require a recovered")) {
+      displayValidation({ stepIndex: draft.steps.length - 1,
+        message: "Add Dependency recovery in Verify recovery and enter the allowed application statuses." });
+      return;
+    }
+    displayValidation({
+      message: error.message, stepIndex: step ? Number(step[1]) : undefined,
+      assertionIndex: assertion ? Number(assertion[1]) : undefined,
+    });
+  }
   function submit(e: FormEvent) {
     e.preventDefault();
+    if (!started || stale || action.busy || setup || review === catalogTag) return;
+    if (!test && draft.intent !== "verified" && draft.intent !== "application_only") return;
     const problem = caseProblem(draft, targets, scenarios.map(item => item.name), services.map(item => item.name));
     if (problem) { displayValidation(problem); return; }
+    setValidation("");
+    setConfirmed(false);
+    void action.perform(async () => {
+      await validatePlan(client, id, [draft]);
+      setReview(catalogTag);
+    }, failed);
+  }
+  function save() {
+    if (!confirmed || review !== catalogTag || stale) return;
+    setReview(undefined);
     void action.perform(async () => {
       await client.json<SuiteRecord>(test ? caseAPI(id, test.id) : suiteAPI(id) + "/tests", test ? "PUT" : "POST", draft, basis.tag);
       saved(draft.id);
-    }, error => {
-      if (!(error instanceof APIError) || error.status !== 422) return;
-      const step = /steps\[(\d+)\]/.exec(error.message);
-      const assertion = /assertions\[(\d+)\]/.exec(error.message);
-      displayValidation({
-        message: error.message, stepIndex: step ? Number(step[1]) : undefined,
-        assertionIndex: assertion ? Number(assertion[1]) : undefined,
-      });
-    });
+    }, failed);
   }
   return <form className="stack resilience-editor" onSubmit={submit} noValidate>
-    <Heading title={test ? "Edit test" : "New test"} note={id + (test ? " / " + test.id : "")}>
-      <div className="actions">
-        <Link className="button secondary" to={path}>Cancel</Link>
-        <Button type="submit" tone="primary" disabled={action.busy || stale || !ready || !targets.length || (!direct && !scenarios.length)}>
-          {action.busy ? "Saving…" : test ? "Save changes" : "Create test"}
-        </Button>
+    <div tabIndex={-1} ref={anchor} className="author-anchor">
+      <Heading title={test ? "Edit test" : "New test"} note={id + (test ? " / " + test.id : "") + " · " + caseIntents[draft.intent ?? "legacy"]}>
+        <div className="actions">
+          <Link className="button secondary" to={path}>Cancel</Link>
+          {started && <Button disabled={action.busy} onClick={() => changeMode(mode === "advanced" ? "guided" : "advanced")}>
+            {mode === "advanced" ? "Guided editor" : "Advanced editor"}
+          </Button>}
+        </div>
+      </Heading>
+    </div>
+    {(!draft.intent || draft.intent === "legacy") && <Notice title="Legacy test" tone="neutral">
+      Edits keep the original intent and assertions. To change the contract, review and import an explicitly updated YAML definition.
+    </Notice>}
+    {review && review !== catalogTag && <Notice title="Catalog changed">Review the current rules again before saving.</Notice>}
+    {review === catalogTag && <ReviewDialog focusTitle title="Review test" close={() => setReview(undefined)}>
+      <Experiment test={draft} scenarios={scenarios} />
+      <label className="author-confirm"><input type="checkbox" checked={confirmed} onChange={event => setConfirmed(event.target.checked)} />
+        I confirm these requests and expectations apply to my application.</label>
+      <div className="actions author-footer">
+        <Button onClick={() => setReview(undefined)}>Back to editing</Button>
+        <Button tone="primary" disabled={!confirmed || action.busy || stale} onClick={save}>{test ? "Save changes" : "Create test"}</Button>
       </div>
-    </Heading>
+    </ReviewDialog>}
     {!ready && <Blank>Loading the target allowlist and dependency catalog…</Blank>}
     {ready && !targets.length && <TargetSetup />}
     {ready && !direct && !scenarios.length && <Notice title="Create a dependency scenario">{services.length ? <Link to="/scenarios/create/new">Add a scenario for a saved service</Link> :
@@ -215,53 +328,75 @@ export function TestEditor({ client, record, tag, test, targets, scenarios, serv
     }} render={latest => {
       const current = latest.suite.tests.find(item => item.id === test?.id);
       return current ? <>
-        <Rows values={[["Application", current.target], ["Dependency scenario", current.scenario], ["Test timeout", current.timeout]]} />
+        <Rows values={[["Intent", caseIntents[current.intent ?? "legacy"]], ["Application", current.target], ["Dependency scenario", current.scenario], ["Test timeout", current.timeout]]} />
         <ol className="resilience-order-preview">{current.steps.map((step, index) => <li key={index}>
-          {stepNames[step.kind]}{isRequest(step) && <> · {step.method} {step.path} · Timeout {step.timeout}
+          {phaseName(current, step)}{isRequest(step) && <> · {step.method} {step.path} · Timeout {step.timeout}
             <ul>{step.assertions.map((assertion, item) => <li key={item}>{assertionNames[assertion.type]} · {expectation(assertion)}</li>)}</ul></>}
         </li>)}</ol>
       </> : <p>{test ? "This case is missing from the latest suite." : latest.suite.tests.length + " saved cases in this revision."}</p>;
     }} />
     <fieldset className="stack" disabled={action.busy}>
-      <Card title="Test configuration">
+      {!guided && <Card title="Test configuration">
         {!test && <Field label="Test ID"><input className="mono" pattern={identifierPattern} maxLength={63} value={draft.id}
           onChange={e => update({ id: e.target.value })} /></Field>}
         <div className="resilience-case-fields">
           <SelectID label="Application under test" value={draft.target} options={targets.map(id => ({ id }))}
             onChange={target => update({ target })} />
-          {!direct && <SelectID label="Dependency scenario" value={draft.scenario ?? ""}
+          {(!direct || (!started && draft.intent === "application_only" && scenarios.length > 0)) && <SelectID label="Dependency scenario" value={draft.scenario ?? ""}
             options={scenarios.map(s => ({ id: s.name, text: s.name + " · " + s.service }))} onChange={scenario => update({ scenario })} />}
           <Field label="Test timeout"><input className="mono" value={draft.timeout} onChange={e => update({ timeout: e.target.value })} /></Field>
         </div>
-        <p>Application destinations are configured in the startup allowlist.</p>
+        {scenario && <MatchPreview scenario={scenario} />}
+        {started && draft.intent === "verified" && scenario && draft.steps.some(step => isRequest(step) &&
+          step.assertions.some(item => item.type === "fault_injected" &&
+            !scenario.rules.some(rule => rule.fault.type === item.fault))) &&
+          <Notice title="Check the expected fault">The selected scenario has no rule for one of the expected faults. Review the request assertions or choose a different scenario.</Notice>}
+        {draft.intent === "application_only" && <p>{!started && "Leave the scenario empty for direct application requests. "}Only application behaviour is checked.</p>}
         {!direct && <div>
           <strong>Propagate the test context</strong>
-          <p>Forward <code>X-Stresswire-Test-Context</code> on relevant calls through Stresswire. Missing propagation can make dependency assertions inconclusive.</p>
+          <p>The run activates faults privately and leaves live activation unchanged. Forward <code>X-Stresswire-Test-Context</code> on relevant calls through Stresswire. Missing propagation can make dependency assertions inconclusive.</p>
           <IntegrationExample />
         </div>}
-      </Card>
-      <div className="resilience-split">
-        <Card title="Execution plan">
+        {setup && <div className="actions">
+          <Button tone="primary" disabled={!ready || !draft.target || (!direct && !scenario)} onClick={() => begin(false)}>
+            {started ? "Return to steps" : "Configure requests"}
+          </Button>
+          {recipe && <Button onClick={() => begin(true)}>Use banking recipe</Button>}
+        </div>}
+        {recipe && <p>For the bundled banking example only. GET /snapshot should return fallback with reason <code>{recipe}</code>, then live data. Review and edit the suggested checks before saving.</p>}
+      </Card>}
+      {!setup && <div className="resilience-split">
+        <Card title={guided ? "Test steps" : "Execution plan"}>
+          {guided && <div className="stack-sm">
+            <p className="wrap">{draft.target}{scenario && " · " + scenario.service + " / " + scenario.name}</p>
+            <Button onClick={() => changeMode("setup")}>Edit setup</Button>
+          </div>}
           <ol className="resilience-steps resilience-desktop-plan">
             {draft.steps.map((step, index) => <li key={index}>
               <button type="button" className={index === stepIndex ? "selected" : undefined}
                 aria-pressed={index === stepIndex} onClick={() => select(index)}>
-                <span className="mono muted">{index + 1}.</span> {stepNames[step.kind]}
+                <span className="mono muted">{index + 1}.</span> {phaseName(draft, step)}
               </button>
             </li>)}
           </ol>
           <div className="resilience-compact-plan">
             <Field label="Selected step"><select value={stepIndex} onChange={e => select(Number(e.target.value))}>
-              {draft.steps.map((step, index) => <option key={index} value={index}>{index + 1}. {stepNames[step.kind]}</option>)}
+              {draft.steps.map((step, index) => <option key={index} value={index}>{index + 1}. {phaseName(draft, step)}</option>)}
             </select></Field>
           </div>
-          <div className="actions">
+          {!guided && <div className="actions">
             <Button disabled={maxSteps} onClick={() => addStep("request")}>Add request step</Button>
             {!direct && <Button disabled={maxSteps} onClick={() => addStep("wait")}>Add recovery wait</Button>}
-          </div>
+          </div>}
         </Card>
-        <Card title={stepNames[current.kind]}>
-          {(current.kind === "request" || current.kind === "wait") && <div className="actions">
+        <Card title={phaseName(draft, current)}>
+          {guided && isRequest(current) && <p>{direct ? "Choose how to call the application and what it should return." :
+            current.kind === "baseline" ? "Check normal behaviour before the fault. Use the application path, even if the dependency uses a different path." :
+            current.kind === "verify" ? (draft.intent === "verified" ? "Set allowed application statuses. Recovery also needs a fault-free response from the same dependency after the observed fault." : "Check the application after the fault is removed.") :
+            draft.intent === "verified" ? "Pair an application expectation with the intended fault on this request. Select a check to edit it." :
+            "Check how the application responds during private activation."}</p>}
+          {current.kind === "activate" && scenario && <MatchPreview scenario={scenario} />}
+          {!guided && (current.kind === "request" || current.kind === "wait") && <div className="actions">
             <Button disabled={draft.steps[stepIndex - 1]?.kind !== current.kind} onClick={() => moveStep(-1)}>Move step up</Button>
             <Button disabled={draft.steps[stepIndex + 1]?.kind !== current.kind} onClick={() => moveStep(1)}>Move step down</Button>
             <Button tone="text-button" disabled={current.kind === "request" && count <= 1} onClick={() => {
@@ -271,14 +406,24 @@ export function TestEditor({ client, record, tag, test, targets, scenarios, serv
           </div>}
           {isRequest(current) ? <RequestFields key={stepIndex} value={current} edit={editStep} services={services}
             selected={assertionIndex} select={setAssertionIndex} total={total} defaultService={targetService}
-            applicationOnly={draft.intent === "application_only"} /> :
+            guided={guided} applicationOnly={draft.intent === "application_only"} /> :
             current.kind === "wait" ? <Field label="Wait duration" hint="Up to 15s."><input className="mono" value={current.duration}
               onChange={e => editStep({ ...current, duration: e.target.value })} /></Field> :
             <p>{current.kind === "activate" ? "Apply the dependency scenario inside this run’s private scope." :
               "Release the fault for the verification request. The live operator scenario stays as configured."}</p>}
         </Card>
-      </div>
+      </div>}
     </fieldset>
-    <small className="mono muted">Editing suite revision {basis.revision}</small>
+    {!setup && <div className="between author-footer">
+      <small className="mono muted">Suite revision {basis.revision}</small>
+      <div className="actions">
+        {guided && <Button disabled={action.busy} onClick={() => stepIndex ? changeMode("guided", stepIndex - 1) : changeMode("setup")}>Back</Button>}
+        {guided && stepIndex < draft.steps.length - 1 ?
+          <Button tone="primary" disabled={action.busy} onClick={() => changeMode("guided", stepIndex + 1)}>Next step</Button> :
+          <Button key="review" type="submit" tone="primary" disabled={action.busy || stale || !ready || !targets.length || (!direct && !scenarios.length)}>
+            {action.busy ? "Checking…" : "Review test"}
+          </Button>}
+      </div>
+    </div>}
   </form>;
 }

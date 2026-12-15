@@ -53,6 +53,27 @@ Overview uses retained, fault-free forwarded 2xx responses for the current route
 
 For a resilience experiment, stop the example first. Follow the [banking tutorial](first-resilience-test.md) to start the application and its dependency. Supply the [application target file](resilience-testing.md) with `--targets targets.yaml` at startup. Restart with the same database and startup settings to apply a changed allowlist.
 
+## Author a test in the console
+
+Start the [synthetic application](../examples/resilience/README.md) with `go run ./examples/resilience`. For the banking recipes, use a fresh managed database and the [recipe catalog](../examples/resilience/recipes/stresswire.yaml). In a second terminal from the checkout, run
+
+```sh
+state=$(mktemp -d)
+./bin/stresswire start --db "$state/catalog.db" --config examples/resilience/recipes/stresswire.yaml \
+  --targets examples/resilience/targets.yaml
+```
+
+Use the session instructions above with the token file in that new directory. Keep the application, proxy, bank and management ports free before starting the examples.
+
+1. In **Scenarios**, review the saved rules or choose **New scenario**. The four starters set an HTTP 503, a 2s delay, an HTTP 429 with a seven-second Retry-After hint, or malformed JSON. They replace only the first rule’s fault parameters, retaining probability, matching and later rules. Response replacement and custom parameters remain in **Fault type**. For the outage example select `bank`, match `GET` and `/balance`, and use 100%. Save inactive. **Activate** on the scenario list affects live traffic immediately. A private run needs no live activation.
+2. In **Resilience**, create or open a suite and choose **New test**. Choose **Verified resilience** to require fault and recovery evidence. **Application only** can run direct requests with no scenario. With a scenario it still checks application behaviour only.
+3. Enter a test ID and select the target and scenario. **Configure requests** starts with blank expected statuses. With the example target `account-application` and an exact matching banking rule, **Use banking recipe** supplies the editable [E4 expectations](../examples/resilience/recipes/README.md). Matching IDs alone cannot establish what your application returns.
+4. Review the baseline, private fault, application behaviour and recovery. The example calls the **application** at `/snapshot`. The app forwards the test context to the **dependency** at `/bank/balance`. A verified case needs an application assertion and **Expected fault injected** on the same active request, plus **Dependency recovery** on the final request. A 429 can demonstrate handling of the hint. Request counts cannot demonstrate backoff or retry timing.
+5. Switch between **Guided editor** and **Advanced editor** to edit the same draft. Use advanced controls for additional steps, ordering and recovery waits. Review the selected assertion before changing its type. **Review test** validates against the running process. Confirm the application expectations before saving. For stale edits, inspect the latest revision and explicitly reapply the draft before reviewing again.
+6. **Review and run** checks the saved definition and explains the assertions and outcomes. Only **Run test** or **Run suite** sends application requests. Check all targets for side effects before starting. The runner captures its current configuration at admission. Avoid changing scenario rules during review.
+
+Legacy cases retain their original semantics when edited. For an intentional conversion, export the suite, set the new intent and appropriate assertions explicitly in YAML, validate the file and review the replacement before confirming. Historical reports keep their original definitions. Use only synthetic, non-secret expectations. Drafts are held in memory while editing. Leaving the editor, reloading the tab or ending the session can discard unsaved changes.
+
 ## Credential and policy contract
 
 | Credential | Transport | Lifetime and invalidation |

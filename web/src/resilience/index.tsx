@@ -13,8 +13,8 @@ export function ResilienceOverview({ client, hint }: { client: Client; hint: num
   return <ResilienceSummary latest={recent.latest} error={recent.error} loading={recent.loading} />;
 }
 
-export function Resilience({ client, path, config, hint, connection, reset }: {
-  client: Client; path: string; config?: Config; hint: number; connection: Connection; reset: string;
+export function Resilience({ client, path, config, catalogTag, hint, connection, reset }: {
+  client: Client; path: string; config?: Config; catalogTag?: string; hint: number; connection: Connection; reset: string;
 }) {
   const parts = path.split("/").slice(3);
   const [section, id, third, test, action] = parts;
@@ -34,7 +34,7 @@ export function Resilience({ client, path, config, hint, connection, reset }: {
       if (parts.length === 4) view = "case";
       else if (parts.length === 5 && action === "edit") view = "edit-test";
     }
-    if (view) screen = <SuiteWorkspace key={id} client={client} id={id} testID={test} view={view} config={config} hint={hint} />;
+    if (view) screen = <SuiteWorkspace key={id} client={client} id={id} testID={test} view={view} config={config} catalogTag={catalogTag} hint={hint} />;
   }
   return <div className="resilience-workspace">{screen}</div>;
 }

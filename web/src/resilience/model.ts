@@ -1,3 +1,4 @@
+import type { Scenario } from "../api";
 import type { components } from "../api-schema";
 
 type Schema = components["schemas"];
@@ -91,21 +92,75 @@ export function isRequest(step: Step): step is RequestStep {
 }
 
 export function newRequest(kind: RequestStep["kind"]): RequestStep {
-  return { kind, method: "GET", path: "/", timeout: "1s", assertions: [{ type: "status_equals", status: 200 }] };
+  return { kind, method: "GET", path: "/", timeout: "2s", assertions: [{ type: "status_equals", status: NaN }] };
 }
 
-export function draftCase(target = "", scenario = ""): TestCase {
-  return {
-    id: "", target, scenario, timeout: "5s",
-    steps: [newRequest("baseline"), { kind: "activate" }, newRequest("request"), { kind: "deactivate" }, newRequest("verify")],
-  };
+export function draftCase(intent: "verified" | "application_only", target = "", scenario?: Scenario): TestCase {
+  const request = newRequest("request");
+  const test: TestCase = { id: "", intent, target, timeout: "8s", steps: [request] };
+  if (intent === "application_only" && !scenario) return test;
+  const baseline = newRequest("baseline");
+  const verify = newRequest("verify");
+  if (intent === "verified") {
+    const service = scenario?.service ?? "";
+    baseline.assertions.push({ type: "dependency_received", service });
+    request.assertions.push({ type: "fault_injected", service, fault: scenario?.rules[0].fault.type ?? "http_error" });
+    verify.assertions = [{ type: "recovered", statuses: [] }];
+  }
+  return { ...test, scenario: scenario?.name, steps: [baseline, { kind: "activate" }, request, { kind: "deactivate" }, verify] };
+}
+
+// Only offer the bundled E4 expectations for the matching example configuration.
+// The operator still has to confirm that the target implements the example.
+export function bankingRecipe(target: string, scenario?: Scenario) {
+  if (target !== "account-application" || scenario?.service !== "bank" || scenario.rules.length !== 1) return;
+  const { match, fault } = scenario.rules[0];
+  if (match?.method !== "GET" || match.path !== "/balance" || (fault.probability ?? 1) !== 1) return;
+  if (fault.type === "http_error" && fault.status === 503) return "unavailable";
+  if (fault.type === "latency" && durationMs(fault.duration) === 2000) return "deadline";
+  if (fault.type === "rate_limit" && fault.retry_after === 7) return "rate_limited";
+}
+
+export function recipeSteps(target: string, scenario: Scenario): Step[] {
+  const reason = bankingRecipe(target, scenario);
+  if (!reason) throw new Error("Select the banking fixture and a matching scenario.");
+  const json = (pointer: string, value: string | number): Assertion =>
+    ({ type: "json_equals", pointer, value_json: JSON.stringify(value) });
+  const get = (kind: RequestStep["kind"], assertions: Assertion[], observe_for = "50ms"): RequestStep =>
+    ({ kind, method: "GET", path: "/snapshot", timeout: "2s", observe_for, assertions });
+  return [
+    get("baseline", [{ type: "status_equals", status: 200 }, { type: "dependency_received", service: "bank" },
+      json("/mode", "live"), json("/balance", 42)]),
+    { kind: "activate" },
+    get("request", [
+      { type: "status_equals", status: 200 }, json("/mode", "fallback"), json("/balance", 40), json("/reason", reason),
+      ...(reason === "rate_limited" ? [json("/retry_after", 7)] : []),
+      { type: "fault_injected", service: "bank", fault: scenario.rules[0].fault.type },
+      { type: "requests_min", service: "bank", count: 1 }, { type: "requests_max", service: "bank", count: 1 },
+    ], reason === "deadline" ? "300ms" : "100ms"),
+    { kind: "deactivate" },
+    get("verify", [{ type: "recovered", statuses: [200] }, json("/mode", "live"), json("/balance", 42)]),
+  ];
+}
+
+export const assertionGroups = ["Application behaviour", "Intended fault evidence", "Dependency observations", "Recovery evidence"] as const;
+
+export function purpose(type: Assertion["type"]): typeof assertionGroups[number] {
+  if (applicationAssertion(type)) return "Application behaviour";
+  if (type === "recovered") return "Recovery evidence";
+  if (type === "fault_injected" || type === "fault_within") return "Intended fault evidence";
+  return "Dependency observations";
+}
+
+export function phaseName(test: TestCase, step: Step) {
+  return directApplicationCase(test) && step.kind === "request" ? "Application request" : stepNames[step.kind];
 }
 
 export function newAssertion(type: Assertion["type"], service: string): Assertion {
   switch (type) {
-    case "status_equals": return { type, status: 200 };
+    case "status_equals": return { type, status: NaN };
     case "status_in":
-    case "recovered": return { type, statuses: [200] };
+    case "recovered": return { type, statuses: [] };
     case "duration_below": return { type, threshold: "1s" };
     case "header_equals": return { type, header: allowedHeaders[0], value: "" };
     case "json_exists": return { type, pointer: "/" };
