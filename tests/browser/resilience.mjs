@@ -3,7 +3,7 @@ import { mkdir, readFile, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 
 export async function exerciseResilience({
-  api, browser, button, click, contains, evaluate, screenshotDir, scratch, select, set, until,
+  api, browser, button, checkReflow, click, contains, evaluate, screenshotDir, scratch, select, set, until,
 }) {
   const app = "/app/resilience";
   const draft = app + "/suites/browser-draft";
@@ -83,6 +83,7 @@ export async function exerciseResilience({
   await button("Next step");
   await button("Next step");
   await set("Allowed status codes", "200");
+  await checkReflow("Guided resilience editor");
   await set("Application path", "/balance?secret=synthetic-secret");
   await button("Review test");
   await contains("invalid application path", "canonical application path");
@@ -194,6 +195,7 @@ export async function exerciseResilience({
   const passed = await runCase("fallback-and-recovery", "Passed");
   await contains("verified run intent", "Verify fault and recovery", ".run-overview");
   await contains("verified pass explained", "the intended fault and recovery were verified", ".case-evidence");
+  await checkReflow("Verified resilience report");
   await contains("recovery assertion", "Recovery verification");
   await click(`nav a[href="${app}"]`);
   await click(`a[href="${suite}"]`);
@@ -261,7 +263,15 @@ export async function exerciseResilience({
   await until("stream reopened", () => evaluate(`window.stresswireSmokeConnections > ${connections}`));
   await contains("stream resumed", "Connected", ".topbar");
   assert.equal(await evaluate("window.stresswireSmokeResumed"), true, "stream did not resume with a saved cursor");
-  await capture("desktop-running");
+  if (screenshotDir) {
+    await browser.resize(1440, 960);
+    await status("Running");
+    await capture("desktop-running");
+    await browser.resize(390, 844);
+    await status("Running");
+    await capture("compact-running");
+    await browser.resize();
+  }
   const competing = await api("/test-suites/account-resilience/run", "POST", { "If-Match": (await readSuite()).etag });
   assert.equal(competing.status, 409);
   await button("Cancel run");
@@ -273,6 +283,7 @@ export async function exerciseResilience({
   await click(`a[href="${app}/history"]`);
   await contains("retained history", "Latest 64 persisted runs");
   await contains("run assertions in history", "1 failed");
+  await checkReflow("Run history");
   await click(`a[aria-label="Open run ${passed}"]`);
   await status("Passed");
   await contains("original case remains available", "fallback-and-recovery");

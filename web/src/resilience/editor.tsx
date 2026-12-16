@@ -117,7 +117,7 @@ function RequestFields({ value, edit, services, selected, select, total, default
       </select>
     </Field>}
     {assertion && <>
-      <div ref={fields} className="resilience-assertion-fields" key={selected + ":" + assertion.type}>
+      <div ref={fields} className="resilience-assertion-fields inset" key={selected + ":" + assertion.type}>
         <Field label="Assertion type"><select value={assertion.type}
           onChange={e => patch(newAssertion(e.target.value as Assertion["type"], defaultService))}>
           {assertionGroups.map(group => {
@@ -366,10 +366,14 @@ function DraftEditor({ client, record, tag, test, targets, scenarios, catalogTag
         {recipe && <p>For the bundled banking example only. GET /snapshot should return fallback with reason <code>{recipe}</code>, then live data. Review and edit the suggested checks before saving.</p>}
       </Card>}
       {!setup && <div className="resilience-split">
-        <Card title={guided ? "Test steps" : "Execution plan"}>
-          {guided && <div className="stack-sm">
-            <p className="wrap">{draft.target}{scenario && " · " + scenario.service + " / " + scenario.name}</p>
-            <Button onClick={() => changeMode("setup")}>Edit setup</Button>
+        <Card className="step-navigator">
+          <div className="between">
+            <h2>{guided ? "Test steps" : "Execution plan"}</h2>
+            {guided && <Button tone="text-button" onClick={() => changeMode("setup")}>Edit setup</Button>}
+          </div>
+          {guided && <div className="between">
+            <p className="wrap small">{draft.target}{scenario && " · " + scenario.service + " / " + scenario.name}</p>
+            <span className="mono small muted">Step {stepIndex + 1} of {draft.steps.length}</span>
           </div>}
           <ol className="resilience-steps resilience-desktop-plan">
             {draft.steps.map((step, index) => <li key={index}>

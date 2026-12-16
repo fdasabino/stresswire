@@ -92,9 +92,9 @@ export function Services({ catalog, evidence, connection, gap }: { catalog: Cata
       {services.length > 0 && <Link to="/services/create/new" className="button primary">Add service</Link>}
     </Heading>
     {!services.length ? <section className="empty-service">
-      <span className="eyebrow">Proxy listener · {server.listen}</span>
       <h2>No services configured</h2>
       <p>Give a dependency a route like <code>/bank</code>. Your application will call the proxy instead of the upstream directly.</p>
+      <p className="mono small">Proxy listener · {server.listen}</p>
       <Link to="/services/create/new" className="button primary">Add service</Link>
     </section> : <section className="stack-sm">
       <ObservationNote connection={connection} gap={gap} />
@@ -104,7 +104,7 @@ export function Services({ catalog, evidence, connection, gap }: { catalog: Cata
             <td><strong className="mono">{service.name}</strong><code>{service.route}</code></td>
             <td><span className="mono">{service.upstream}</span><small>Timeout {service.timeout ?? "10s"}</small></td>
             <td><Badge tone={active.has(service.name) ? "active" : "neutral"}>{active.get(service.name) ?? "No active scenario"}</Badge></td>
-            <td><LastRequest observation={evidence.get(service.name)} loading={connection === "connecting"} /></td>
+            <td><span className="compact-label">Last observed</span><LastRequest observation={evidence.get(service.name)} loading={connection === "connecting"} /></td>
             <td><Link className="button secondary" to={servicePath(service.name)} aria-label={"Open " + service.name}>Open</Link></td>
           </tr>)}
         </Table>} />
@@ -217,11 +217,13 @@ export function ServiceEditor({ client, catalog, refresh, service }: ControlProp
           <Field label="Upstream URL" hint="The HTTP or HTTPS base URL your app calls today. Omit credentials and queries.">
             <input className="mono" type="url" autoComplete="off" spellCheck={false} {...input("upstream")} placeholder="http://127.0.0.1:8092" required />
           </Field>
-          <Field label="Proxy route" hint="A unique prefix. Stresswire removes it before forwarding.">
-            <input className="mono" {...input("route")} ref={routeField} aria-invalid={Boolean(routeError)}
-              aria-describedby={routeError ? "route-error" : undefined} placeholder="/bank" required maxLength={256} />
-            {routeError && <span className="red" role="alert" id="route-error">{routeError}</span>}
-          </Field>
+          <div className="field-with-error">
+            <Field label="Proxy route" hint="A unique prefix. Stresswire removes it before forwarding.">
+              <input className="mono" {...input("route")} ref={routeField} aria-invalid={Boolean(routeError)}
+                aria-describedby={routeError ? "route-error" : undefined} placeholder="/bank" required maxLength={256} />
+            </Field>
+            {routeError && <span className="red small" role="alert" id="route-error">{routeError}</span>}
+          </div>
           <Field label="Timeout" hint="Limit for faults and the upstream call together. Defaults to 10s.">
             <input className="mono" {...input("timeout")} placeholder="10s" />
           </Field>
@@ -298,31 +300,35 @@ export function Scenarios({ client, catalog, refresh, chosen }: ControlProps & {
   </>;
 
   return <>
-    <Heading title="Scenarios" note="Activate changes live traffic immediately. Resilience tests activate rules privately.">
+    <Heading title="Scenarios" note="Activation changes live traffic. Resilience tests activate rules privately.">
       {services.length ? <Link className="button primary" to="/scenarios/create/new">New scenario</Link> :
-        <Link className="button secondary" to="/services/create/new">Add a service first</Link>}
+        <Link className="button primary" to="/services/create/new">Add a service first</Link>}
     </Heading>
     {operation}
     {!scenarios.length ? <Blank>No scenarios are configured.</Blank> :
-      <Pager items={scenarios} label="scenarios" render={visible => <>
-        <Table label="Scenario catalog" headings={["Scenario", "Service", "State", "Rule count", "Seed", ""]}>
-          {visible.map(scenario => <tr key={scenario.name}><td className="mono strong">{scenario.name}</td>
-            <td className="mono">{scenario.service}</td><td><Badge tone={scenario.enabled ? "active" : "neutral"}>{scenario.enabled ? "Active" : "Inactive"}</Badge></td>
-            <td className="mono">{scenario.rules.length}</td><td className="mono">{scenario.seed ?? "—"}</td>
-            <td><Link to={scenarioPath(scenario.name)} aria-label={"Edit scenario " + scenario.name}>Edit scenario</Link></td></tr>)}
-        </Table>
-        <div className="split">
-          {visible.map(scenario => <Card title={scenario.name} key={scenario.name}>
-            <p>{scenario.enabled ? "Active" : "Inactive"} on {scenario.service}</p>
-            <div className="badges">{scenario.rules.slice(0, 3).map((rule, index) => <Badge tone="fault" key={index}>{faultSummary(rule.fault)}</Badge>)}
-              {scenario.rules.length > 3 && <Badge>+{scenario.rules.length - 3} rules</Badge>}</div>
-            <Button tone={scenario.enabled ? "secondary" : "primary"} disabled={write.busy || write.issue?.stale || write.issue?.conflict}
-              onClick={() => toggle(scenario)} aria-label={(scenario.enabled ? "Deactivate " : "Activate ") + scenario.name}>
-              {scenario.enabled ? "Deactivate" : "Activate"}
-            </Button>
-          </Card>)}
-        </div>
-      </>} />}
+      <Pager items={scenarios} label="scenarios" render={visible =>
+        <Table label="Scenario catalog" className="scenario-table" headings={["Scenario", "Live state", "Rules", "Seed", ""]}>
+          {visible.map(scenario => <tr key={scenario.name}>
+            <td><strong className="mono wrap">{scenario.name}</strong></td>
+            <td><Badge tone={scenario.enabled ? "active" : "neutral"}>
+              {scenario.enabled ? "Active" : "Inactive"} on {scenario.service}
+            </Badge></td>
+            <td>
+              <div className="badges">
+                {scenario.rules.slice(0, 3).map((rule, index) => <Badge tone="fault" key={index}>{faultSummary(rule.fault)}</Badge>)}
+              </div>
+              <span className="small muted">{scenario.rules.length} {scenario.rules.length === 1 ? "rule" : "rules"}</span>
+            </td>
+            <td><span className="compact-label">Seed </span><span className="mono">{scenario.seed ?? "—"}</span></td>
+            <td><div className="actions row-actions">
+              <Link to={scenarioPath(scenario.name)} aria-label={"Edit scenario " + scenario.name}>Edit scenario</Link>
+              <Button disabled={write.busy || write.issue?.stale || write.issue?.conflict}
+                onClick={() => toggle(scenario)} aria-label={(scenario.enabled ? "Deactivate " : "Activate ") + scenario.name}>
+                {scenario.enabled ? "Deactivate" : "Activate"}
+              </Button>
+            </div></td>
+          </tr>)}
+        </Table>} />}
   </>;
 }
 
@@ -360,7 +366,7 @@ function RuleEditor({ value, change, index, length, move, remove, disabled }: {
         <Button tone="text-button" onClick={remove} disabled={disabled || length <= 1}>Remove</Button>
       </div>
     </div>
-    <p className="wrap">Match {value.match?.method || "any method"} on {value.match?.path ? <code>{value.match.path}</code> : "any path"}. Paths are exact, relative to the service route. Blank fields match any value.</p>
+    <p className="wrap">Match {value.match?.method || "any method"} on {value.match?.path ? <code>{value.match.path}</code> : "any path"}.</p>
     <fieldset className="rule-grid" disabled={disabled}>
       <Field label="Method">
         <input className="mono" list={id} placeholder="Any method" maxLength={32} value={value.match?.method ?? ""}
@@ -457,7 +463,7 @@ export function ScenarioEditor({ client, catalog, refresh, scenario }: ControlPr
           "Saved inactive. Activate from Scenarios to affect live traffic, or select it in a test for an isolated run."}</p>
         <details><summary>How does a seed work?</summary><p>A seed repeats probability choices for the same ordered inputs from a fresh start. Concurrent calls may arrive in a different order.</p></details>
       </Card>
-      <div className="between"><div><h2>Rules</h2><p>First match wins. At 100% the fault always applies. A probability miss forwards upstream and skips all later rules.</p></div>
+      <div className="between"><div><h2>Rules</h2><p>Use an exact service-relative path or leave it blank for any path. The first match controls probability. A miss skips later rules.</p></div>
         <Button disabled={rules.length >= 256 || write.busy} onClick={() => setRules([...rules, { index: next.current++, value: defaultRule }])}>Add rule</Button>
       </div>
       {rules.map((rule, index) => <RuleEditor key={rule.index} value={rule.value} index={index} length={rules.length}

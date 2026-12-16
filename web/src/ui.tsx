@@ -1,4 +1,4 @@
-import { useId, useLayoutEffect, useRef, useState } from "react";
+import { cloneElement, isValidElement, useId, useLayoutEffect, useRef, useState } from "react";
 import type { AnchorHTMLAttributes, ButtonHTMLAttributes, ReactNode } from "react";
 import type { Fault, RequestEntry } from "./api";
 
@@ -25,7 +25,10 @@ export function Button({ tone = "secondary", ...rest }: ButtonHTMLAttributes<HTM
 }
 
 export function Heading({ title, note, children }: { title: string; note?: string; children?: ReactNode }) {
-  return <header className="page-heading"><div><h1>{title}</h1>{note && <p>{note}</p>}</div>{children}</header>;
+  return <header className="page-heading">
+    <div><h1>{title}</h1>{note && <p>{note}</p>}</div>
+    {children && <div className="page-actions">{children}</div>}
+  </header>;
 }
 
 export function Card({ title, children, className = "" }: { title?: string; children: ReactNode; className?: string }) {
@@ -45,7 +48,7 @@ export function Badge({ children, tone = "neutral" }: { children: ReactNode; ton
 export function Table({ label, headings, children, className = "" }: {
   label: string; headings: string[]; children: ReactNode; className?: string;
 }) {
-  return <div className={"table-frame " + className}><table aria-label={label}>
+  return <div className={"table-frame " + className}><table role="table" aria-label={label}>
     <thead><tr>{headings.map((heading, index) => <th key={index} scope="col">{heading || <span className="sr-only">Actions</span>}</th>)}</tr></thead>
     <tbody>{children}</tbody>
   </table></div>;
@@ -62,7 +65,19 @@ export function Rows({ values }: { values: Array<[string, ReactNode]> }) {
 }
 
 export function Field({ label, hint, children }: { label: string; hint?: string; children: ReactNode }) {
-  return <label className="field">{label}{children}{hint && <small>{hint}</small>}</label>;
+  const labelID = useId();
+  const hintID = useId();
+  if (!hint || !isValidElement<{ "aria-labelledby"?: string; "aria-describedby"?: string }>(children)) {
+    return <label className="field">{label}{children}{hint && <small>{hint}</small>}</label>;
+  }
+  return <label className="field">
+    <span id={labelID}>{label}</span>
+    {cloneElement(children, {
+      "aria-labelledby": children.props["aria-labelledby"] ?? labelID,
+      "aria-describedby": [children.props["aria-describedby"], hintID].filter(Boolean).join(" "),
+    })}
+    <small id={hintID}>{hint}</small>
+  </label>;
 }
 
 export function Confirm({ title, note, label, apply, close, tone = "danger" }: {
@@ -98,8 +113,8 @@ export function Pager<T>({ items, render, label }: { items: T[]; render: (visibl
   const current = Math.min(page, last);
   return <>{render(items.slice(size * current, size * (current + 1)))}
     <div className="between table-footer"><span>{items.length} {items.length === 1 ? label.replace(/s$/, "") : label}</span>
-      <div className="actions"><Button disabled={current === 0} onClick={() => setPage(current - 1)}>Previous</Button>
-        <span>Page {current + 1}</span><Button disabled={current === last} onClick={() => setPage(current + 1)}>Next</Button></div>
+      {last > 0 && <div className="actions"><Button disabled={current === 0} onClick={() => setPage(current - 1)}>Previous</Button>
+        <span aria-live="polite">Page {current + 1} of {last + 1}</span><Button disabled={current === last} onClick={() => setPage(current + 1)}>Next</Button></div>}
     </div>
   </>;
 }

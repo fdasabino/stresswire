@@ -39,9 +39,9 @@ function Revisions({ client, catalog }: ControlProps) {
   return <>
     <div className="between"><h2>Revision history</h2><Badge tone="active">Current revision {current}</Badge></div>
     {failed && <Notice title="Could not load revisions" tone="error">{failed} <Button onClick={() => load()}>Retry</Button></Notice>}
-    {items.length > 0 ? <Table label="Revision history" headings={["Revision", "Changed at (UTC)", "Action", "Resource"]}>
+    {items.length > 0 ? <Table label="Revision history" className="revision-table" headings={["Revision", "Changed at (UTC)", "Action", "Resource"]}>
       {items.map(item => <tr key={item.revision} className={String(item.revision) === current ? "selected" : undefined}>
-        <td className="mono">{item.revision}</td><td className="mono">{utcDate(item.changed_at)}</td>
+        <td className="mono"><span className="compact-label">Revision </span>{item.revision}</td><td className="mono">{utcDate(item.changed_at)}<span className="compact-label"> UTC</span></td>
         <td>{actionName(item.action)}</td><td className="mono">{item.resource ?? "—"}</td>
       </tr>)}
     </Table> : !failed && <Blank>{loading ? "Loading revisions…" : "There are no revision summaries."}</Blank>}
@@ -159,7 +159,7 @@ function Transfer({ client, catalog, refresh }: ControlProps) {
       <p>Download the current catalog and effective startup configuration.</p>
       <Rows values={[["Revision", revision], ["File", "stresswire.yaml"]]} />
       {exportError && <Notice title="Export failed" tone="error">{exportError}</Notice>}
-      <Button tone="primary" onClick={() => void download()} disabled={exporting}>{exporting ? "Downloading…" : "Download YAML"}</Button>
+      <Button onClick={() => void download()} disabled={exporting}>{exporting ? "Downloading…" : "Download YAML"}</Button>
     </Card>
     {importing && <Confirm title="Replace the service and scenario catalog?" note={"Apply the validated YAML to revision " + revisionNumber(validated ?? "") + "."}
       label="Import and replace catalog" tone="primary" close={() => setImporting(false)} apply={() => {
@@ -171,10 +171,10 @@ function Transfer({ client, catalog, refresh }: ControlProps) {
 
 export function Configuration({ yaml, ...control }: ControlProps & { yaml: boolean }) {
   return <>
-    <Heading title="Configuration" note="Inspect committed revisions and move configuration as portable YAML." />
-    <nav aria-label="Configuration sections" className="actions">
-      <Link to="/configuration" aria-current={!yaml ? "page" : undefined} className={"button " + (yaml ? "secondary" : "primary")}>Revisions</Link>
-      <Link to="/configuration/yaml" aria-current={yaml ? "page" : undefined} className={"button " + (yaml ? "primary" : "secondary")}>YAML import and export</Link>
+    <Heading title="Configuration" />
+    <nav aria-label="Configuration sections" className="section-nav">
+      <Link to="/configuration" aria-current={!yaml ? "page" : undefined}>Revisions</Link>
+      <Link to="/configuration/yaml" aria-current={yaml ? "page" : undefined}>YAML import and export</Link>
     </nav>
     {yaml ? <Transfer {...control} /> : <Revisions key={control.catalog.etag} {...control} />}
   </>;
@@ -201,7 +201,7 @@ export function Settings({ client, catalog, status, expires, logout, ending }: {
   }, [client]);
   const server = catalog?.config.server;
   return <>
-    <Heading title="Settings" note="Effective settings and connection for the running process." />
+    <Heading title="Settings" />
     <div className="split">
       <Card title="Proxy settings">
         <p>Change these settings at launch and restart the process.</p>
@@ -213,7 +213,6 @@ export function Settings({ client, catalog, status, expires, logout, ending }: {
         ]} />
       </Card>
       <Card title="Connection and session">
-        <p>This tab uses the local management listener.</p>
         {versionError && <Notice title="Version unavailable" tone="error">{versionError}</Notice>}
         <Rows values={[
           ["Management listener", location.host], ["Version", version?.version], ["API version", version?.api_version],

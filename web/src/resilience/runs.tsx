@@ -1,5 +1,6 @@
 import { useEffect, useState } from "react";
 import type { Client } from "../api";
+import { summaryDuration } from "../duration";
 import type { Connection } from "../state";
 import { Blank, Button, Card, Confirm, Field, Heading, Link, Notice, Rows, utcDate } from "../ui";
 import { download, historyRoute, isStatus, useAction, useLatestRun, useRead } from "./data";
@@ -58,7 +59,7 @@ export function History({ client, hint }: { client: Client; hint: number }) {
             history && history.case_count > 1 ? " · " + history.case_count + " cases" : ""}</span>,
           <span className="mono">{item.definition_revision}</span>,
           <span className="mono small">{formatTime(history?.started_at ?? item.queued_at)}</span>,
-          <span className="mono">{item.duration ?? "—"}</span>,
+          <span className="mono">{summaryDuration(item.duration)}</span>,
           <RunStatus state={item.state} />, summarizeIntents(history?.intents ?? []),
           history ? assertionSummary(history.assertions) : "—",
           <Link to={runRoute(item.id)}>View details</Link>,
@@ -141,7 +142,7 @@ export function RunDetails({ client, id, hint, connection, reset }: {
           <span className="muted">Assertions · {assertionSummary(summarizeAssertions(run.tests))}</span>
         </div>
         <div className="actions">
-          {running ? <Elapsed started={run.started_at} /> : <span className="mono">{run.duration ?? "—"}</span>}
+          {running ? <Elapsed started={run.started_at} /> : <span className="mono">{summaryDuration(run.duration)}</span>}
           <span>Cleanup · {run.cleanup === "released_on_restart" ? "Released on restart" :
             run.cleanup === "released" ? "Released" : unavailable ? "Recovery required" : "Pending"}</span>
         </div>
@@ -151,7 +152,7 @@ export function RunDetails({ client, id, hint, connection, reset }: {
         <summary>Run details · Definition revision {run.definition_revision}</summary>
         {run.reason && genericReason && <p>{evidenceReason(run.reason)}</p>}
         <Rows values={[["Catalog revision", run.catalog_revision],
-          ["Started", formatTime(run.started_at ?? run.queued_at)], ["Finished", formatTime(run.completed_at)]]} />
+          ["Started", formatTime(run.started_at ?? run.queued_at)], ["Finished", formatTime(run.completed_at)], ["Duration", run.duration ?? "—"]]} />
       </details>
       {run.tests.length > 1 && <Field label="Recorded test case">
         <select value={selectedCase} onChange={event => setTest(Number(event.target.value))}>

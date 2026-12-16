@@ -1,3 +1,4 @@
+import { durationMs } from "../duration.ts";
 import type { Scenario } from "../api";
 import type { components } from "../api-schema";
 
@@ -174,21 +175,6 @@ export function newAssertion(type: Assertion["type"], service: string): Assertio
     case "requests_min":
     case "requests_max": return { type, service, count: 1 };
   }
-}
-
-function durationMs(value: string) {
-  if (value === "0") return 0;
-  let text = value.replace(/^\+/, "");
-  let ms = 0;
-  const scale: Record<string, number> = { ns: 1e-6, us: .001, "µs": .001, "μs": .001, ms: 1, s: 1000, m: 60000, h: 3600000 };
-  if (!text) return NaN;
-  while (text) {
-    const part = /^(\d+\.?\d*|\.\d+)(ns|us|µs|μs|ms|s|m|h)/.exec(text);
-    if (!part) return NaN;
-    ms += Number(part[1]) * scale[part[2]];
-    text = text.slice(part[0].length);
-  }
-  return ms;
 }
 
 function durationIn(value: string, maxMs: number, allowZero = false) {

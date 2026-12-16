@@ -21,6 +21,9 @@ function Connect({ expired, connect }: { expired: boolean; connect: (session: Se
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const input = useRef<HTMLInputElement>(null);
+  useLayoutEffect(() => {
+    if (error && !busy) input.current?.focus();
+  }, [busy, error]);
   const cli = "stresswire ui --no-open --management " + location.host + " --token-file .stresswire/management.token";
   const command = [
     "printf 'Authorization: Bearer %s\\n' \\",
@@ -45,38 +48,35 @@ function Connect({ expired, connect }: { expired: boolean; connect: (session: Se
         "Open Stresswire at its exact numeric loopback management address in a browser with Fetch Metadata support." :
         message(error));
       setBusy(false);
-      requestAnimationFrame(() => input.current?.focus());
     }
   }
-  return <main className="connect">
-    <aside className="connect-rail">
+  return <div className="connect">
+    <header className="connect-header">
       <div className="brand">Stresswire</div>
-      <section className="stack-sm">
-        <span className="eyebrow">01 / Private terminal</span>
+      <span className="mono local-host">Management · {location.host}</span>
+    </header>
+    <main className="connect-layout">
+      <form className="connect-form" onSubmit={submit} autoComplete="off">
+        <h1>{expired ? "Session expired" : "Connect to Stresswire"}</h1>
+        <p>{expired ? "Issue a fresh one-time code to reconnect." : "Enter the one-time code from your terminal. It expires after two minutes."}</p>
+        <Field label="Bootstrap code"><input type="password" ref={input}
+          required autoComplete="off" autoCapitalize="off" spellCheck={false} maxLength={128} disabled={busy}
+          aria-invalid={Boolean(error)} aria-describedby={error ? "connection-error" : undefined} /></Field>
+        {error && <div id="connection-error"><Notice title="Could not start session" tone="error">{error}</Notice></div>}
+        <Button type="submit" tone="primary" disabled={busy}>{busy ? "Starting session…" : "Start session"}</Button>
+        <p className="session-note">This tab stays signed in for 30 minutes. Reloading requires a new code. Ending the session leaves the proxy running.</p>
+      </form>
+      <aside className="connect-rail" aria-label="Terminal setup">
         <h2>Get a one-time code</h2>
-        <p>Run <code>stresswire ui</code> for this management address. Replace the example path with the token file beside your database or the path set at startup.</p>
+        <p>Run <code>stresswire ui</code> using your private token file. Use the file beside your database or the path set at startup.</p>
         <CopyValue label="Copy CLI command" value={cli} />
         <details><summary>Manual bootstrap with curl</summary>
           <p>Adjust the example file path, then use only the code from the response.</p>
           <pre className="terminal mono">{command}</pre>
         </details>
-      </section>
-      <div className="mono local-host">Management · {location.host}</div>
-    </aside>
-    <div className="connect-body">
-      <form className="card connect-form" onSubmit={submit} autoComplete="off">
-        <span className="eyebrow">02 / Browser</span>
-        <h1>{expired ? "Session expired" : "Connect to Stresswire"}</h1>
-        {expired && <Notice title="A new code is required">Issue a fresh one-time code in the terminal to reconnect.</Notice>}
-        <p>Enter the latest code within two minutes. Keep the token file private.</p>
-        <Field label="Bootstrap code"><input type="password" ref={input} placeholder="Paste the operator code"
-          required autoComplete="off" autoCapitalize="off" spellCheck={false} maxLength={128} disabled={busy} /></Field>
-        {error && <Notice title="Could not start session" tone="error">{error}</Notice>}
-        <Button type="submit" tone="primary" disabled={busy}>{busy ? "Starting session…" : "Start session"}</Button>
-        <p className="session-note">This tab stays signed in for 30 minutes. After expiry or reload, get a new code. Ending the session leaves the proxy running.</p>
-      </form>
-    </div>
-  </main>;
+      </aside>
+    </main>
+  </div>;
 }
 
 const navigation = [
@@ -183,14 +183,20 @@ function App({ session, cleared }: { session: Session; cleared: (expired: boolea
       </div>
       <div className="sidebar-foot">
         <div>Management listener</div><span className="mono local-host">{location.host}</span>
-        <button type="button" onClick={() => void logout()} disabled={ending}>{ending ? "Ending session…" : "End session"}</button>
       </div>
     </aside>
     <div className="workspace">
-      <header className="topbar"><div>Managed mode <span aria-hidden="true">·</span>
-        <span className="mono">Revision {catalog ? revisionNumber(catalog.etag) : operator.status?.revision ?? "—"}</span>
-      </div>
-      <div className={traffic.connection === "live" ? "connected" : "waiting"} role="status"><span className="dot" />{connection[traffic.connection]} · Event stream</div></header>
+      <header className="topbar">
+        <div className="process-meta"><span className="mode-label">Managed mode</span>
+          <span className="mono">Revision {catalog ? revisionNumber(catalog.etag) : operator.status?.revision ?? "—"}</span>
+        </div>
+        <div className="session-tools">
+          <div className={traffic.connection === "live" ? "connected" : "waiting"} role="status">
+            <span className="dot" aria-hidden="true" />{connection[traffic.connection]}<span className="sr-only"> event stream</span>
+          </div>
+          <Button tone="text-button" onClick={() => void logout()} disabled={ending}>{ending ? "Ending session…" : "End session"}</Button>
+        </div>
+      </header>
       <main className="content" id="content" ref={main} tabIndex={-1}>
         {operator.loadError && <Notice title="Could not refresh the process" tone="error">{operator.loadError}{" "}
           <Button onClick={() => void operator.reload()}>Retry</Button>

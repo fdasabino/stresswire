@@ -275,7 +275,7 @@ async function journey(browser, width, height, layout) {
     await field("Status code").fill("503");
     await btn("Create scenario").click();
     await btn("Activate bank-outage").click();
-    await text("Active on bank");
+    await page.getByText("Active on bank", { exact: true }).waitFor();
     await request("/balance", 503);
     assert.equal(calls, 2, "Injected response reached the fixture");
     await openBank();
@@ -336,6 +336,51 @@ async function journey(browser, width, height, layout) {
     if (!before) await text("HTTP 200");
     await sleep(250);
     assert.equal(calls, 4, "Unexpected automatic upstream requests");
+    if (!before && layout === "compact") {
+      const route = "/" + "syntheticroute".repeat(17);
+      const destination = upstream + "/" + "syntheticupstream".repeat(14);
+      const proxyURL = "http://" + proxy + route;
+      async function checkWrappedURL(code, value) {
+        assert.equal(await code.innerText(), value);
+        assert(await code.evaluate(el => {
+          const range = document.createRange();
+          range.selectNodeContents(el);
+          const lines = [...range.getClientRects()];
+          const viewport = document.documentElement.clientWidth;
+          return new Set(lines.map(rect => rect.top)).size > 1 &&
+            lines.every(rect => rect.left >= 0 && rect.right <= viewport + 1) &&
+            document.documentElement.scrollWidth <= viewport + 1;
+        }), "Long URL did not wrap inside the viewport");
+      }
+      await nav("/services");
+      await link("/services/create/new");
+      await field("Service ID").fill("long-url");
+      await field("Upstream URL").fill(destination);
+      await field("Proxy route").fill(route);
+      for (const compactWidth of [390, 320]) {
+        await page.setViewportSize({ width: compactWidth, height });
+        const timeout = field("Timeout");
+        await timeout.evaluate(el => el.scrollIntoView({ block: "start" }));
+        const bar = await page.locator(".service-save").boundingBox();
+        const control = await timeout.boundingBox();
+        assert(bar && control && bar.y + bar.height <= control.y + 1 && control.y + control.height <= height,
+          "Service save bar covered the timeout control");
+        await checkWrappedURL(page.locator(".route-preview .copy-value code"), proxyURL);
+      }
+      await btn("Create service").click();
+      await text("Last observed request");
+      for (const compactWidth of [390, 320]) {
+        await page.setViewportSize({ width: compactWidth, height });
+        await checkWrappedURL(page.locator(".routing .copy-value code").first(), proxyURL);
+        await checkWrappedURL(page.locator(".routing .route-target code"), destination);
+      }
+      await btn("Copy proxy URL").click();
+      assert.equal(await page.evaluate(() => navigator.clipboard.readText()), proxyURL);
+      await page.setViewportSize({ width, height });
+      await shot("long-urls");
+      assert.equal(calls, 4, "URL review made an upstream request");
+      console.log("compact", "service action bar and long URLs verified at 320px and 390px", proxyURL.length, destination.length, "characters");
+    }
     app.kill("SIGTERM");
     await text("Reconnecting");
     await sleep(5200);
@@ -356,9 +401,10 @@ async function journey(browser, width, height, layout) {
   }
 }
 
-const browser = await chromium.launch({ channel: "chrome", headless: true });
+const channel = process.env.STRESSWIRE_BROWSER_ENGINE === "chromium" ? "chromium" : "chrome";
+const browser = await chromium.launch({ channel, headless: true });
 try {
-  console.log("Chrome", browser.version());
+  console.log(channel, browser.version());
   await journey(browser, 1440, 960, "desktop");
   await journey(browser, 390, 844, "compact");
 } finally {
