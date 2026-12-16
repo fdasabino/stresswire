@@ -275,7 +275,7 @@ async function journey(browser, width, height, layout) {
     await field("Status code").fill("503");
     await btn("Create scenario").click();
     await btn("Activate bank-outage").click();
-    await text("Active on bank");
+    await page.getByText("Active on bank", { exact: true }).waitFor();
     await request("/balance", 503);
     assert.equal(calls, 2, "Injected response reached the fixture");
     await openBank();
