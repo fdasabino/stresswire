@@ -66,5 +66,7 @@ jobs:
             STRESSWIRE_BROWSER_ENGINE="$engine" node tests/browser/smoke.mjs || status=1
           done
           exit "$status"
+      - name: Verify first-service onboarding in Chromium
+        run: STRESSWIRE_BROWSER_ENGINE=chromium node tests/browser/onboarding.mjs
       - name: Verify results, evidence, and run history in Chromium
         run: STRESSWIRE_BROWSER_ENGINE=chromium node tests/browser/authoring.mjs

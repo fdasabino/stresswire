@@ -1,5 +1,6 @@
 import { useState } from "react";
 import type { Service } from "./api";
+import { summaryDuration } from "./duration";
 import type { Connection } from "./state";
 import type { Observation } from "./serviceEvidence";
 import { proxyBase, proxyURL, sampleCommand } from "./serviceEvidence";
@@ -33,7 +34,7 @@ export function LastRequest({ observation, detail = false, loading }: {
     </div>
     <time className="mono" dateTime={request.at}>{utcDate(request.at)} UTC</time>
     {detail && <>
-      <p>{r.method} · {r.forwarded ? "Upstream dispatched" : "No upstream dispatch"} · {r.duration}</p>
+      <p>{r.method} · {r.forwarded ? "Upstream dispatched" : "No upstream dispatch"} · {summaryDuration(r.duration)}</p>
       <small className="muted">Revision {r.revision}{r.scenario && " · " + r.scenario}</small>
       <Link to={trafficPath(request.sequence, true)}>Inspect request #{r.request_id}</Link>
     </>}

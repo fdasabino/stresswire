@@ -106,6 +106,31 @@ async function journey(browser, width, height, layout) {
     }
     console.log(layout, name);
   }
+
+  async function checkCompactActions(name, control, footer) {
+    if (layout !== "compact" || beforeResults) return;
+    for (const compactWidth of [390, 320]) {
+      await page.setViewportSize({ width: compactWidth, height });
+      await control.evaluate(el => {
+        el.scrollIntoView({ block: "end" });
+        if (el.matches("button, input, select")) el.focus({ preventScroll: true });
+      });
+      const box = await footer.boundingBox();
+      const target = await control.boundingBox();
+      assert(box && target && box.y + box.height <= height + 1, name + " action bar outside viewport");
+      assert(target.y >= 0 && target.y + target.height <= box.y + 1, name + " covered by action bar at " + compactWidth + "px");
+      assert(await control.evaluate(el => {
+        const { x, y, width, height } = el.getBoundingClientRect();
+        return el.contains(document.elementFromPoint(x + width / 2, y + height / 2));
+      }), name + " not reachable at " + compactWidth + "px");
+      if (capture && compactWidth === 390) {
+        await mkdir(join(capture, layout), { recursive: true });
+        await page.screenshot({ path: join(capture, layout, name + "-actions.png"), animations: "disabled", caret: "hide" });
+      }
+    }
+    await page.setViewportSize({ width, height });
+    console.log("compact", name, "action bar verified at 320px and 390px");
+  }
   try {
     for (let i = 0; i < 80; i++) {
       if (await new Promise(resolve => {
@@ -140,6 +165,7 @@ async function journey(browser, width, height, layout) {
         if (type === "rate_limit") assert.equal(await field("Retry-After").inputValue(), "7");
       }
       await field("Probability").fill("100");
+      await checkCompactActions("scenario-editor", field("Probability"), page.locator(".scenario-footer"));
     }
     await shot("01-scenario");
     await btn("Create scenario").click();
@@ -233,6 +259,7 @@ async function journey(browser, width, height, layout) {
         if (layout === "compact") {
           await page.locator("dialog").evaluate(el => { el.scrollTop = el.scrollHeight; });
           await shot("04b-outcomes");
+          await checkCompactActions("execution-confirmation", page.locator("dialog .outcomes p").last(), page.locator("dialog .author-footer"));
         }
         assert.match(await page.locator("dialog").innerText(), /same dependency/);
       }
@@ -336,14 +363,23 @@ async function journey(browser, width, height, layout) {
     await keyboardStep(1);
     await keyboardStep(2);
     await shot("03-expectations");
+    const editorFooter = page.locator(".resilience-editor > .author-footer");
+    await checkCompactActions("guided-assertion-field", field("Expected status"), editorFooter);
+    await checkCompactActions("guided-editor", btn("Remove assertion"), editorFooter);
     await keyboard(btn("Advanced editor"));
     assert.equal(await field("Application path").inputValue(), "/snapshot");
+    const faultOption = field("Selected assertion").getByRole("option", { name: /Expected fault injected/ });
+    await field("Selected assertion").selectOption(await faultOption.getAttribute("value"));
+    if (capture) await shot("advanced-assertion");
+    await checkCompactActions("advanced-assertion-field", field("Expected fault"), editorFooter);
+    await checkCompactActions("advanced-editor", btn("Remove assertion"), editorFooter);
     await keyboard(btn("Guided editor"));
     await keyboardStep(3);
     await keyboardStep(4);
     await shot("06-recovery");
     assert(!writes.some(path => path.endsWith("/validate")), "Next step submitted the form");
     await keyboard(btn("Review test"));
+    await checkCompactActions("save-confirmation", page.getByRole("checkbox"), page.locator("dialog .author-footer"));
     await keyboard(page.getByRole("checkbox"), "Space");
     await keyboard(btn("Create test"));
     await text("Execution plan");
@@ -410,6 +446,10 @@ async function journey(browser, width, height, layout) {
     delete legacy.intent;
     await api("/test-suites", "POST", { id: "mixed", version: 1, tests: [tests[0], tests.at(-1), legacy] });
     await nav("/resilience");
+    if (capture) {
+      await page.locator('a[href="/app/resilience/suites/mixed"]:visible').first().waitFor();
+      await shot("suite-catalog");
+    }
     await link("/resilience/suites/mixed");
     await text("Saved definition");
     await shot("result-suite");
@@ -436,6 +476,11 @@ async function journey(browser, width, height, layout) {
     }
     await shot("result-mixed");
     if (!beforeResults) {
+      const summary = page.locator(".run-overview > .between").getByText(/^[\d.]+ (ns|µs|ms|s)$/);
+      assert.match(await summary.innerText(), /^[\d.]+ (ns|µs|ms|s)$/);
+      await page.getByText(/^Run details · Definition revision/).click();
+      await page.locator(".run-overview details").getByText(mixed.duration, { exact: true }).waitFor();
+      await page.getByText(/^Run details · Definition revision/).click();
       await checkDownload(mixed);
       await checkJUnit(mixed);
     }

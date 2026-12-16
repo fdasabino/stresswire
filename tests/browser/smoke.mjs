@@ -1,6 +1,6 @@
 import { spawn } from "node:child_process";
 import { once } from "node:events";
-import { mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
+import { mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import http from "node:http";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -114,7 +114,7 @@ async function openChrome(management, browserErrors) {
   return {
     evaluate: async expression => (await command("Runtime.evaluate", { expression, returnByValue: true })).result.value,
     press: async key => {
-      const codes = { Tab: 9, Escape: 27 };
+      const codes = { Tab: 9, Escape: 27, Enter: 13 };
       for (const type of ["keyDown", "keyUp"]) {
         await command("Input.dispatchKeyEvent", { type, key, code: key, windowsVirtualKeyCode: codes[key] });
       }
@@ -246,6 +246,76 @@ try {
       return fetch(input, { ...init, signal: AbortSignal.any([init.signal, controller.signal]) });
     };
   })()`);
+  const refinementCaptures = process.env.STRESSWIRE_U4_SCREENSHOTS;
+  const shellHeights = new Map();
+  async function checkReflow(label, authenticated = true) {
+    try {
+      const widths = [1440, 1024, 900, 768, 390, 320];
+      const layouts = widths.map(width => ({ width, zoom: false }));
+      if (browser.zoom) layouts.push({ width: 720, zoom: true });
+      for (const { width, zoom } of layouts) {
+        await browser.resize(zoom ? 1440 : width, width === 1440 || zoom ? 960 : 844);
+        if (zoom) {
+          if (await browser.zoom(2) !== 2) throw new Error("Chromium did not apply 200% browser zoom");
+          await until("200% zoom rendered", () => evaluate("window.innerWidth < 1440 && devicePixelRatio === 2"));
+        }
+        const layout = await evaluate(`(() => {
+          const viewport = document.documentElement.clientWidth;
+          const navigation = document.querySelectorAll("nav[aria-label='Main navigation'] a");
+          const wideTables = [...document.querySelectorAll(".table-frame")].filter(
+            table => table.clientWidth && table.scrollWidth > table.clientWidth + 1
+          );
+          const inspector = document.querySelector(".traffic-split .inspector");
+          const records = document.querySelector(".traffic-split .traffic-list");
+          const processBar = document.querySelector(".topbar");
+          const signIn = document.querySelector(".connect-form");
+          const endSession = document.querySelector(".session-tools button");
+          return {
+            viewport,
+            windowWidth: window.innerWidth,
+            pixelRatio: devicePixelRatio,
+            scrollWidth: document.documentElement.scrollWidth,
+            wideTables: wideTables.map(table => table.querySelector("table")?.getAttribute("aria-label")),
+            navHeight: processBar ? Math.round(processBar.getBoundingClientRect().bottom + scrollY) : 0,
+            destinationsInBounds: [...navigation].filter(a => a.getBoundingClientRect().right <= viewport).length,
+            canEndSession: Boolean(endSession && endSession.getBoundingClientRect().right <= viewport),
+            canStartSession: Boolean(signIn && signIn.querySelector("button").getBoundingClientRect().bottom + scrollY < 600),
+            inspectorBeforeRecords: viewport > 1120 || !inspector || !records ||
+              inspector.getBoundingClientRect().bottom <= records.getBoundingClientRect().top,
+          };
+        })()`);
+        const shellFits = authenticated ? layout.destinationsInBounds === 7 && layout.canEndSession &&
+          (width > 760 || layout.navHeight <= 155) : layout.canStartSession;
+        if (layout.windowWidth !== width || layout.scrollWidth > layout.viewport || (zoom && layout.pixelRatio !== 2) ||
+            layout.wideTables.length ||
+            !shellFits || !layout.inspectorBeforeRecords) {
+          throw new Error(label + " at " + width + "px" + (zoom ? " (200% browser zoom)" : "") + ": " + JSON.stringify(layout));
+        }
+        if (width <= 760 && authenticated) shellHeights.set(width, Math.max(layout.navHeight, shellHeights.get(width) ?? 0));
+        if (refinementCaptures && (width === 1440 || width === 390)) {
+          await mkdir(refinementCaptures, { recursive: true });
+          await evaluate("window.scrollTo(0, 0)");
+          const file = label.toLowerCase().replaceAll(" ", "-") + "-" + width + ".png";
+          await writeFile(join(refinementCaptures, file), await browser.screenshot(false));
+        }
+      }
+    } finally {
+      if (browser.zoom) {
+        if (await browser.zoom(1) !== 1) throw new Error("Chromium did not restore 100% browser zoom");
+        await until("100% zoom restored", () => evaluate("window.innerWidth === 1440 && devicePixelRatio === 1"));
+      }
+      await browser.resize();
+    }
+  }
+  await checkReflow("Sign in", false);
+  await set("Bootstrap code", "synthetic-invalid-code");
+  await button("Start session");
+  await contains("auth error", "Could not start session");
+  await until("auth error is associated with the focused code field", () => evaluate(`(() => {
+    const field = document.activeElement;
+    return field?.type === "password" && field.getAttribute("aria-invalid") === "true" &&
+      document.getElementById(field.getAttribute("aria-describedby"))?.textContent.includes("Could not start session");
+  })()`));
   await set("Bootstrap code", code);
   await button("Start session");
   await contains("authenticated SSE", "Connected", ".topbar");
@@ -253,10 +323,35 @@ try {
     return evaluate(`getComputedStyle(document.querySelector(".sidebar")).backgroundColor === "rgb(21, 38, 34)" &&
       document.fonts.check('400 14px "IBM Plex Sans"')`);
   });
+  await checkReflow("Overview and navigation");
+  await evaluate('document.querySelector(".skip").focus()');
+  await until("visible skip link", () => evaluate('document.activeElement?.matches(".skip:focus-visible")'));
+  await browser.press("Enter");
+  await until("skip link moves focus to main", () => evaluate('document.activeElement === document.querySelector("main")'));
+  const contrast = await evaluate(`(() => {
+    const styles = getComputedStyle(document.documentElement);
+    const color = name => styles.getPropertyValue("--" + name).trim();
+    function luminance(hex) {
+      const channels = hex.length === 4 ? [...hex.slice(1)].map(channel => channel.repeat(2)) : hex.slice(1).match(/../g);
+      return channels.map(channel => parseInt(channel, 16) / 255)
+        .map(level => level <= .04045 ? level / 12.92 : ((level + .055) / 1.055) ** 2.4)
+        .reduce((sum, level, index) => sum + level * [.2126, .7152, .0722][index], 0);
+    }
+    return [["muted", "canvas", 4.5], ["white", "primary", 4.5], ["rail-text", "rail", 4.5],
+      ["control-border", "white", 3], ["focus", "white", 3]].map(([front, back, minimum]) => {
+        const [dark, light] = [luminance(color(front)), luminance(color(back))].sort((a, b) => a - b);
+        return { front, back, minimum, ratio: (light + .05) / (dark + .05) };
+      });
+  })()`);
+  if (contrast.some(pair => !(pair.ratio >= pair.minimum))) throw new Error("Insufficient sampled contrast: " + JSON.stringify(contrast));
+  console.log("Contrast passed: " + contrast.map(pair => pair.front + "/" + pair.back + " " + pair.ratio.toFixed(2)).join(", "));
+
   await click('nav a[href="/app/services"]');
   await contains("retrieved service", "demo", 'table[aria-label="Service catalog"]');
   await until("navigation focuses main content", () => evaluate('document.activeElement === document.querySelector("main")'));
+  await checkReflow("Services catalog");
   await click('a[href="/app/services/create/new"]');
+  await checkReflow("New service");
   await set("Service ID", "inventory");
   await set("Proxy route", "/inventory");
   await set("Upstream URL", "http://127.0.0.1:" + upstream.address().port);
@@ -265,6 +360,7 @@ try {
   await click('a[href="/app/services"].button');
   await contains("created service", "inventory", 'table[aria-label="Service catalog"]');
   await click('a[aria-label="Open inventory"]');
+  await checkReflow("Service details");
   await click('a[href="/app/services/inventory/edit"]');
   await set("Timeout", "3s");
   const configResponse = await operatorRequest(management + "/api/v1/config", "GET", { Authorization: "Bearer " + token });
@@ -312,10 +408,12 @@ try {
   await set("Status code", "502");
   await button("Create scenario");
   await contains("updated scenario catalog", "second-outage", 'table[aria-label="Scenario catalog"]');
+  await checkReflow("Scenario catalog");
   await click('button[aria-label="Activate second-outage"]');
   await contains("activation conflict", "This service already has an active scenario");
   await click('a[href="/app/scenarios/outage"]');
   await contains("existing active scenario", "Scenario settings");
+  await checkReflow("Scenario editor");
   await click('nav a[href="/app/scenarios"]');
   await click('a[aria-label="Edit scenario second-outage"]');
   await set("Status code", "504");
@@ -330,8 +428,10 @@ try {
   await contains("live injected request", "HTTP error injected", 'table[aria-label="Traffic events"]');
   await click('table[aria-label="Traffic events"] a[aria-label^="Inspect request"]');
   await contains("request inspector", "Captured revision");
+  await checkReflow("Traffic with a selected request");
   await click('a[href$="/details"]');
   await contains("request details", "HTTP 503");
+  await checkReflow("Request details");
   if (await evaluate('document.body.textContent.includes("synthetic-secret")')) {
     throw new Error("The browser displayed a sensitive query value");
   }
@@ -341,7 +441,9 @@ try {
   await proxied(200);
   await click('nav a[href="/app/configuration"]');
   await contains("revision history", "Scenario deactivated", 'table[aria-label="Revision history"]');
+  await checkReflow("Configuration revisions");
   await click('a[href="/app/configuration/yaml"]');
+  await checkReflow("YAML transfer");
   await set("YAML preview", "services: [}");
   await button("Validate YAML");
   await contains("invalid YAML", "Validation failed");
@@ -353,10 +455,16 @@ try {
   await button("Import and replace catalog");
   await click("dialog .primary");
   await contains("import confirmation", "Catalog imported");
+  await click('nav a[href="/app/settings"]');
+  await contains("session settings", "Session expires (UTC)");
+  await checkReflow("Settings");
   await exerciseResilience({
-    api, browser, button, click, contains, evaluate, select, set, until, scratch,
+    api, browser, button, checkReflow, click, contains, evaluate, select, set, until, scratch,
     screenshotDir: process.env.STRESSWIRE_RESILIENCE_SCREENSHOTS,
   });
+  console.log("Console reflow passed at 1440, 1024, 900, 768, and " + [...shellHeights].map(([width, height]) =>
+    width + "px (" + height + "px shell)").join(" and ") +
+    (browser.zoom ? ", and at 200% Chromium browser zoom (720 CSS px)" : ""));
   const revoked = await api("/browser/session", "DELETE");
   if (revoked.status !== 204) throw new Error("Operator could not expire the isolated browser session");
   await contains("revoked session returns to sign in", "Session expired");

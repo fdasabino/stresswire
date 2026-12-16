@@ -1,5 +1,5 @@
 import { execFile } from "node:child_process";
-import { mkdir, mkdtemp, symlink } from "node:fs/promises";
+import { mkdir, mkdtemp, symlink, writeFile } from "node:fs/promises";
 import { basename, join } from "node:path";
 import { promisify } from "node:util";
 import { chromium, firefox, webkit } from "playwright";
@@ -33,12 +33,35 @@ export async function openCompatibleBrowser(engine, address, errors, scratch) {
       await run("/bin/chmod", ["-R", "-P", "-N", firefoxHome]);
     }
   }
-  const browser = await engines[engine].launch(options).catch(async error => {
+  const desktop = { width: 1440, height: 940 };
+  let context, zoomWorker;
+  if (engine === "chromium") {
+    // A disposable extension uses browser zoom, which changes CSS layout as
+    // well as rendering. Device scale and pinch zoom only change rendering.
+    const extension = await mkdtemp(join(scratch, "zoom-extension-"));
+    await writeFile(join(extension, "manifest.json"), JSON.stringify({
+      manifest_version: 3, name: "Stresswire test zoom", version: "1.0", permissions: ["tabs"],
+      background: { service_worker: "worker.js" },
+    }));
+    await writeFile(join(extension, "worker.js"), "chrome.runtime.onInstalled.addListener(() => {});");
+    context = await chromium.launchPersistentContext(join(scratch, "zoom-profile"), {
+      ...options, channel: "chromium", viewport: null, acceptDownloads: true,
+      args: ["--window-size=1440,940", "--disable-extensions-except=" + extension, "--load-extension=" + extension],
+    });
+    try {
+      zoomWorker = context.serviceWorkers()[0] ??
+        await context.waitForEvent("serviceworker", { timeout: 5000 });
+    } catch (error) {
+      await context.close();
+      throw error;
+    }
+  }
+  const browser = context?.browser() ?? await engines[engine].launch(options).catch(async error => {
     await clearFixtureACL();
     throw error;
   });
-  const desktop = { width: 1440, height: 940 };
-  const page = await browser.newPage({ viewport: desktop, acceptDownloads: true });
+  const page = context ? context.pages()[0] : await browser.newPage({ viewport: desktop, acceptDownloads: true });
+  const cdp = await context?.newCDPSession(page);
   page.on("pageerror", () => errors.push("Unhandled browser exception"));
   await page.addInitScript(() => {
     window.stresswireCSPViolations = [];
@@ -63,7 +86,17 @@ export async function openCompatibleBrowser(engine, address, errors, scratch) {
   return {
     evaluate: expression => page.evaluate(expression),
     press: key => page.keyboard.press(key),
-    resize: (width, height) => page.setViewportSize(width ? { width, height } : desktop),
+    resize: (width = desktop.width, height = desktop.height) => cdp ?
+      cdp.send("Emulation.setDeviceMetricsOverride", { width, height, deviceScaleFactor: 1, mobile: false }) :
+      page.setViewportSize({ width, height }),
+    zoom: zoomWorker && (async factor => {
+      await cdp.send("Emulation.clearDeviceMetricsOverride");
+      return zoomWorker.evaluate(async ({ factor, url }) => {
+        const [tab] = await chrome.tabs.query({ url });
+        await chrome.tabs.setZoom(tab.id, factor);
+        return chrome.tabs.getZoom(tab.id);
+      }, { factor, url: new URL(page.url()).origin + "/*" });
+    }),
     screenshot: async fullPage => {
       if (engine !== "webkit") return page.screenshot({ fullPage });
       await page.evaluate(() => { window.stresswireScreenshotStyle = true; });
@@ -94,7 +127,7 @@ export async function openCompatibleBrowser(engine, address, errors, scratch) {
       });
     },
     close: async () => {
-      try { await browser.close(); }
+      try { await (context ?? browser).close(); }
       finally { await clearFixtureACL(); }
     },
   };

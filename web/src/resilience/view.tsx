@@ -17,11 +17,9 @@ export function TestIntent({ children }: { children: ReactNode }) {
 }
 
 export function Sections({ current }: { current: "suites" | "history" }) {
-  return <nav className="actions" aria-label="Resilience sections">
-    <Link to={suiteList} aria-current={current === "suites" ? "page" : undefined}
-      className={"button " + (current === "suites" ? "primary" : "secondary")}>Suites</Link>
-    <Link to={historyRoute} aria-current={current === "history" ? "page" : undefined}
-      className={"button " + (current === "history" ? "primary" : "secondary")}>Run history</Link>
+  return <nav className="section-nav" aria-label="Resilience sections">
+    <Link to={suiteList} aria-current={current === "suites" ? "page" : undefined}>Suites</Link>
+    <Link to={historyRoute} aria-current={current === "history" ? "page" : undefined}>Run history</Link>
   </nav>;
 }
 
@@ -40,7 +38,7 @@ export function AdaptiveTable({ label, headings, rows }: { label: string; headin
       {rows.map(row => <tr key={row.key}>{row.cells.map((cell, index) => <td key={index}>{cell}</td>)}</tr>)}
     </Table>
     <ul className="resilience-records" aria-label={label}>
-      {rows.map(row => <li className="card" key={row.key}>
+      {rows.map(row => <li key={row.key}>
         <div className="strong">{row.cells[0]}</div>
         <dl className="resilience-record-fields">
           {row.cells.slice(1).map((cell, index) => headings[index + 1] ? <div key={index}>

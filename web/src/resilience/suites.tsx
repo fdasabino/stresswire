@@ -22,7 +22,7 @@ export function Suites({ client }: { client: Client }) {
   const list = useRead<SuiteRecord[]>(client, "/test-suites");
   const [dialog, setDialog] = useState(false);
   return <>
-    <Heading title="Resilience" note="Run saved tests against allowlisted applications.">
+    <Heading title="Resilience">
       <div className="actions">
         <Link className="button secondary" to={root + "/transfer"}>YAML transfer</Link>
         <Button tone="primary" onClick={() => setDialog(true)} disabled={(list.value?.data.length ?? 0) >= 32}>New suite</Button>
@@ -32,11 +32,10 @@ export function Suites({ client }: { client: Client }) {
     {list.loading && <Blank>Loading suites…</Blank>}
     <Problem title="Could not load suites" error={list.error} retry={list.reload} />
     {list.value && (list.value.data.length ? <AdaptiveTable label="Test suites"
-      headings={["Suite", "Cases", "Intent", "Definition revision", ""]}
+      headings={["Suite", "Cases", "Test intent", "Definition revision"]}
       rows={list.value.data.map(({ suite, revision }) => ({
         key: suite.id, cells: [
-          <Link className="mono wrap" to={suiteRoute(suite.id)}>{suite.id}</Link>, suite.tests.length, suite.tests.length ? intentSummary(suite.tests) : "—", revision,
-          <Link to={suiteRoute(suite.id)} aria-label={"Open suite " + suite.id}>Open suite</Link>,
+          <Link className="mono wrap" to={suiteRoute(suite.id)} aria-label={"Open suite " + suite.id}>{suite.id}</Link>, suite.tests.length, suite.tests.length ? intentSummary(suite.tests) : "—", revision,
         ],
       }))} /> : <Blank>No saved suites. Create a suite or import a YAML definition.</Blank>)}
     {dialog && <NewSuite client={client} close={() => setDialog(false)} />}
