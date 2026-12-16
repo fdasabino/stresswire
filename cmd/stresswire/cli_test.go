@@ -90,6 +90,29 @@ func TestCLIHelpValidationAndInitialization(t *testing.T) {
 	}
 }
 
+type junitSuite struct {
+	XMLName    xml.Name        `xml:"testsuite"`
+	Name       string          `xml:"name,attr"`
+	Tests      int             `xml:"tests,attr"`
+	Failures   int             `xml:"failures,attr"`
+	Errors     int             `xml:"errors,attr"`
+	Properties []junitProperty `xml:"properties>property"`
+	Cases      []struct{}      `xml:"testcase"`
+}
+
+type junitProperty struct {
+	Name  string `xml:"name,attr"`
+	Value string `xml:"value,attr"`
+}
+
+type junitStepDiagnostics struct {
+	Phase       string                             `json:"phase"`
+	Correlated  int                                `json:"correlated"`
+	Samples     int                                `json:"samples"`
+	Capture     *proxy.ObservationGap              `json:"capture,omitempty"`
+	Diagnostics []resilience.ObservationDiagnostic `json:"diagnostics"`
+}
+
 func TestCLIExitAndJUnit(t *testing.T) {
 	for _, test := range []struct {
 		state       resilience.State
@@ -114,7 +137,7 @@ func TestCLIExitAndJUnit(t *testing.T) {
 			if got := exitForRun(run); got != test.code {
 				t.Fatalf("exit %d, want %d", got, test.code)
 			}
-			body, err := junit(run)
+			body, err := resilience.JUnit(run)
 			if err != nil {
 				t.Fatal(err)
 			}

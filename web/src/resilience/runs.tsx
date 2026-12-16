@@ -4,55 +4,31 @@ import type { Connection } from "../state";
 import { Blank, Button, Card, Confirm, Field, Heading, Link, Notice, Rows, utcDate } from "../ui";
 import { download, historyRoute, isStatus, useAction, useLatestRun, useRead } from "./data";
 import {
-  active, canDownload, caseIntents, evidenceReason, intentSummary, root, runAPI, runRoute, states, summarizeAssertions,
+  active, canDownload, evidenceReason, intentSummary, root, runAPI, runHistoryAPI, runRoute, states,
+  summarizeAssertions, summarizeIntents,
 } from "./model";
-import type { CaseResult, Run, RunPage, RunSummary } from "./model";
+import type { Run, RunPage } from "./model";
 import { CaseEvidence } from "./evidence";
-import { AdaptiveTable, Problem, RunStatus, Sections } from "./view";
+import { AdaptiveTable, Problem, RunStatus, Sections, TestIntent } from "./view";
 
 function formatTime(date?: string) {
   return date ? utcDate(date) + " UTC" : "—";
 }
 
-function assertionSummary(testCases: CaseResult[]) {
-  const counts = summarizeAssertions(testCases);
-  const items = Object.entries(counts).filter(([, count]) => count > 0).map(([outcome, count]) => count + " " + outcome);
+function assertionSummary(counts: Partial<ReturnType<typeof summarizeAssertions>>) {
+  const items = (["passed", "failed", "inconclusive"] as const)
+    .filter(outcome => counts[outcome]).map(outcome => counts[outcome] + " " + outcome);
   return items.length ? items.join(" · ") : "0 recorded";
 }
 
-function useRunDetails(client: Client, items: RunSummary[]) {
-  const key = items.map(run => run.id + ":" + run.state).join(",");
-  const [collected, setCollected] = useState<{ key: string; results: Map<number, Run | null> }>();
-  useEffect(() => {
-    if (!key) return;
-    const controller = new AbortController();
-    const ids = key.split(",").map(item => Number(item.split(":")[0]));
-    let results = new Map<number, Run | null>();
-    async function read() {
-      for (let i = 0; i < ids.length && !controller.signal.aborted; i += 3) {
-        const batch = await Promise.all(ids.slice(i, i + 3).map(async id => {
-          try { return [id, (await client.data<Run>(runAPI(id), { signal: controller.signal })).data] as const; }
-          catch { return [id, null] as const; }
-        }));
-        if (controller.signal.aborted) return;
-        results = new Map([...results, ...batch]);
-        setCollected({ key, results });
-      }
-    }
-    void read();
-    return () => controller.abort();
-  }, [client, key]);
-  return collected?.key === key ? collected.results : undefined;
-}
-
 export function ResilienceOverview({ client, hint }: { client: Client; hint: number }) {
-  const { latest, error, loading } = useLatestRun(client, hint);
-  const details = useRunDetails(client, latest ? [latest] : []);
+  const { latest, error, loading } = useLatestRun(client, hint, true);
   return <Card title="Resilience testing">
     <div className="between">
       <div className="actions">
         {latest ? <><Link className="mono wrap" to={runRoute(latest.id)}>Run #{latest.id} · {latest.suite}</Link>
-          <RunOutcome summary={latest} run={details?.get(latest.id)} /></> :
+          <RunStatus state={latest.state} />
+          <TestIntent>{summarizeIntents(latest.history?.intents ?? [])}</TestIntent></> :
           <p>{error ? "Run history is currently unavailable." : loading ? "Loading recent runs…" :
             <>No recent run to show. <Link to={root}>Test fallback and recovery in an isolated suite</Link>.</>}</p>}
       </div>
@@ -61,19 +37,11 @@ export function ResilienceOverview({ client, hint }: { client: Client; hint: num
   </Card>;
 }
 
-function RunOutcome({ summary, run }: { summary: RunSummary; run?: Run | null }) {
-  return <span className="badges">
-    <RunStatus state={run?.state ?? summary.state} />
-    <span className="small">{run ? intentSummary(run.tests) : run === null ? "Intent unavailable" : "Loading intent…"}</span>
-  </span>;
-}
-
 export function History({ client, hint }: { client: Client; hint: number }) {
   const [cursors, setCursors] = useState<number[]>([]);
   const before = cursors.at(-1);
-  const page = useRead<RunPage>(client, "/test-runs?limit=8" + (before ? "&before=" + before : ""), hint, before ? 0 : 3000);
+  const page = useRead<RunPage>(client, runHistoryAPI(8, before), before ? 0 : hint);
   const items = page.value?.data.items ?? [];
-  const details = useRunDetails(client, items);
   return <>
     <Heading title="Run history" note="Latest 64 persisted runs." />
     <Sections current="history" />
@@ -81,19 +49,19 @@ export function History({ client, hint }: { client: Client; hint: number }) {
     <Problem title="Could not load run history" retry={page.reload} error={page.error} />
     {page.value && !items.length && <Blank>{before ? "Older runs are no longer retained." : "No runs have been recorded."}</Blank>}
     {items.length > 0 && <AdaptiveTable label="Run history"
-      headings={["Run", "Suite / Case", "Revision", "Started", "Duration", "Outcome / Intent", "Assertions", ""]}
+      headings={["Run", "Suite / Case", "Revision", "Started", "Duration", "Outcome", "Test intent", "Assertions", ""]}
       rows={items.map(item => {
-        const run = details?.get(item.id);
-        const tests = run?.tests ?? [];
+        const history = item.history;
         return { key: item.id, cells: [
           <Link className="mono" to={runRoute(item.id)} aria-label={"Open run " + item.id}>#{item.id}</Link>,
-          <span className="wrap">{item.suite}{tests.length === 1 ? " / " + tests[0].definition.id :
-            tests.length > 1 ? " · " + tests.length + " cases" : ""}</span>,
+          <span className="wrap">{item.suite}{history?.case_id ? " / " + history.case_id :
+            history && history.case_count > 1 ? " · " + history.case_count + " cases" : ""}</span>,
           <span className="mono">{item.definition_revision}</span>,
-          <span className="mono small">{formatTime(run?.started_at ?? item.queued_at)}</span>,
+          <span className="mono small">{formatTime(history?.started_at ?? item.queued_at)}</span>,
           <span className="mono">{item.duration ?? "—"}</span>,
-          <RunOutcome summary={item} run={run} />, run ? assertionSummary(tests) : run === null ? "Open run for details" : "Loading…",
-          <Link to={runRoute(item.id)}>{run && canDownload(run) ? "JSON report" : "View details"}</Link>,
+          <RunStatus state={item.state} />, summarizeIntents(history?.intents ?? []),
+          history ? assertionSummary(history.assertions) : "—",
+          <Link to={runRoute(item.id)}>View details</Link>,
         ] };
       })} />}
     {(page.value?.data.next_before || cursors.length > 0) && <div className="between table-footer">
@@ -153,6 +121,8 @@ export function RunDetails({ client, id, hint, connection, reset }: {
           {cancelling ? "Cancellation requested" : "Cancel run"}</Button>}
         {canDownload(run) && <Button disabled={report.busy} onClick={() => void report.perform(() =>
           download(client, runAPI(id) + "/report", "stresswire-run-" + id + ".json", "json"))}>Download JSON</Button>}
+        {canDownload(run) && <Button disabled={report.busy} onClick={() => void report.perform(() =>
+          download(client, runAPI(id) + "/report/junit", "stresswire-run-" + id + ".xml", "xml"))}>Download JUnit</Button>}
       </div>
     </Heading>
     <Problem title="Could not refresh the run" error={resource.error} retry={resource.reload} />
@@ -167,8 +137,8 @@ export function RunDetails({ client, id, hint, connection, reset }: {
       <div className="between">
         <div className="actions">
           <div role="status" aria-label="Run state"><RunStatus state={run.state} /></div>
-          <strong>{intentSummary(run.tests)}</strong>
-          <span className="muted">Assertions · {assertionSummary(run.tests)}</span>
+          <TestIntent>{intentSummary(run.tests)}</TestIntent>
+          <span className="muted">Assertions · {assertionSummary(summarizeAssertions(run.tests))}</span>
         </div>
         <div className="actions">
           {running ? <Elapsed started={run.started_at} /> : <span className="mono">{run.duration ?? "—"}</span>}
@@ -185,14 +155,15 @@ export function RunDetails({ client, id, hint, connection, reset }: {
       </details>
       {run.tests.length > 1 && <Field label="Recorded test case">
         <select value={selectedCase} onChange={event => setTest(Number(event.target.value))}>
-          {run.tests.map((item, index) => <option key={item.definition.id} value={index}>{item.definition.id} · {caseIntents[item.intent ?? "legacy"]} · {states[item.state].label}</option>)}
+          {run.tests.map((item, index) => <option key={item.definition.id} value={index}>{item.definition.id} · {states[item.state].label}</option>)}
         </select>
       </Field>}
     </Card>
     {running && !unavailable && <Notice title="One run at a time" tone="active">
       {cancelling ? "Waiting for a saved terminal outcome." : "You can leave this page and return from Run history."}
     </Notice>}
-    {test && <CaseEvidence showOutcome={run.tests.length > 1 || test.state !== run.state} key={test.definition.id} test={test} running={running} guidance={run.diagnostic_guidance} />}
+    {test && <CaseEvidence client={client} runID={run.id} showOutcome={run.tests.length > 1 || test.state !== run.state}
+      key={test.definition.id} test={test} running={running} guidance={run.diagnostic_guidance} />}
     {confirm && <Confirm title="Cancel this run?" note="Completed steps stay available in run history. The runner releases its private scenario scope."
       label="Request cancellation" close={() => setConfirm(false)} apply={() => {
         setConfirm(false);

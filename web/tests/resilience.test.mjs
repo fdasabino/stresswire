@@ -64,6 +64,8 @@ test("progress uses persisted steps and treats report readiness separately", () 
   assert.equal(canDownload({ state: "inconclusive", cleanup: "released" }), true);
   assert.equal(downloadReady("application/json; charset=utf-8", "json"), true);
   assert.equal(downloadReady("application/yaml", "yaml"), true);
+  assert.equal(downloadReady("application/xml; charset=utf-8", "xml"), true);
+  assert.equal(downloadReady("application/json", "xml"), false);
   assert.equal(downloadReady("text/html", "json"), false);
 });
 
@@ -93,7 +95,7 @@ test("only a recorded verified case pass establishes resilience", () => {
   assert.match(passMeaning(historical), /Legacy/);
   assert.match(passMeaning(verified), /recovery were verified/);
   assert.match(passMeaning({ ...verified, intent: "application_only" }), /Only application/);
-  assert.equal(intentSummary([verified, verified]), "Verified resilience");
+  assert.equal(intentSummary([verified, verified]), "Verify fault and recovery");
   assert.equal(intentSummary([historical, verified]), "Mixed intents");
   assert.equal(intentSummary([]), "Intent unavailable");
   for (const state of Object.keys(states).filter(value => value !== "passed")) {

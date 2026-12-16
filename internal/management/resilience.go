@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"errors"
 	"net/http"
+	"net/url"
 	"slices"
 	"strconv"
 	"strings"
@@ -30,6 +31,8 @@ func (a *API) MountResilience(store *storage.Store, runner *resilience.Runner) {
 	a.mount("/test-runs/{run}", get(m.run))
 	a.mount("/test-runs/{run}/cancel", post(m.cancel))
 	a.mount("/test-runs/{run}/report", get(m.report))
+	a.mount("/test-runs/{run}/report/junit", get(m.junit))
+	a.mount("/test-runs/{run}/traffic/{request}", get(m.traffic))
 }
 
 type resilienceAPI struct {
@@ -336,11 +339,22 @@ type runReference struct {
 }
 
 func (m resilienceAPI) history(w http.ResponseWriter, r *http.Request) {
-	before, limit, ok := pagination(w, r, "before", storage.MaxRevision)
+	query, err := url.ParseQuery(r.URL.RawQuery)
+	view := query["view"]
+	if len(view) != 0 && (len(view) != 1 || view[0] != "summary") {
+		fail(w, http.StatusBadRequest, "invalid_query", "invalid run history view")
+		return
+	}
+	query.Del("view")
+	before, limit, ok := paginateQuery(w, query, err, "before", storage.MaxRevision)
 	if !ok {
 		return
 	}
-	items, err := m.store.Runs(r.Context(), before, limit+1)
+	list := m.store.Runs
+	if len(view) != 0 {
+		list = m.store.RunHistory
+	}
+	items, err := list(r.Context(), before, limit+1)
 	if err != nil {
 		m.handle(w, r, err)
 		return
@@ -392,15 +406,56 @@ func (m resilienceAPI) cancel(w http.ResponseWriter, r *http.Request) {
 	}
 }
 
-func (m resilienceAPI) report(w http.ResponseWriter, r *http.Request) {
+func (m resilienceAPI) finishedRun(w http.ResponseWriter, r *http.Request) (resilience.Run, bool) {
 	run, ok := m.readRun(w, r)
 	if !ok {
-		return
+		return run, false
 	}
 	if run.State == resilience.Queued || run.State == resilience.Running {
 		fail(w, http.StatusConflict, "run_in_progress", "a report is available after the run finishes")
+		return run, false
+	}
+	return run, true
+}
+
+func (m resilienceAPI) report(w http.ResponseWriter, r *http.Request) {
+	run, ok := m.finishedRun(w, r)
+	if !ok {
 		return
 	}
 	w.Header().Set("Content-Disposition", `attachment; filename="stresswire-test-report.json"`)
 	writeJSON(w, http.StatusOK, run)
+}
+
+func (m resilienceAPI) junit(w http.ResponseWriter, r *http.Request) {
+	run, ok := m.finishedRun(w, r)
+	if !ok {
+		return
+	}
+	body, err := resilience.JUnit(run)
+	if err != nil {
+		fail(w, http.StatusServiceUnavailable, "export_failure", "could not export this test report")
+		return
+	}
+	w.Header().Set("Content-Type", "application/xml")
+	w.Header().Set("Content-Disposition", `attachment; filename="stresswire-test-report.xml"`)
+	w.WriteHeader(http.StatusOK)
+	_, _ = w.Write(body)
+}
+
+func (m resilienceAPI) traffic(w http.ResponseWriter, r *http.Request) {
+	run, ok := m.readRun(w, r)
+	if !ok {
+		return
+	}
+	raw := r.PathValue("request")
+	id, err := strconv.ParseUint(raw, 10, 64)
+	if err == nil && id != 0 && id <= storage.MaxRevision && strconv.FormatUint(id, 10) == raw &&
+		m.recent != nil && m.runner.OwnsTraffic(run.ID) && run.HasObservation(id) {
+		if entry, found := m.recent.Request(id); found {
+			data(w, http.StatusOK, entry)
+			return
+		}
+	}
+	fail(w, http.StatusNotFound, "traffic_unavailable", "the associated traffic event is unavailable")
 }

@@ -23,9 +23,16 @@ Milestone closed on 14 December 2026. The [publication record](docs/release-publ
 | E3 | Deferred | Outside the approved v0.2.0 scope |
 | E4 · Deterministic recipes | Complete | [Repeatability, three fault cases and three negative controls](docs/checkpoint-e4-report.md) |
 
-## v0.3.0 console · U4 backlog
+## v0.3.0 console
 
-The U2 functional and visual review accepted guided authoring. These refinements are deferred to U4 and require separate approval.
+| Work | Status | Evidence |
+| --- | --- | --- |
+| U1 · Product onboarding | Complete | [First-service journey](https://github.com/fdasabino/stresswire/pull/12) |
+| U2 · Guided authoring | Complete | [Scenario and resilience test authoring](https://github.com/fdasabino/stresswire/pull/13) |
+| U3 · Results and evidence | Complete | [Accepted results and visual review](https://github.com/fdasabino/stresswire/pull/14), [closure checks](docs/verification.md#results-and-evidence-browser-coverage) |
+| U4 · Product refinement | Approved | Application-wide visual and interaction refinements |
+
+### U4 refinement scope
 
 - Strengthen the visual hierarchy of primary actions and supporting information.
 - Make better use of available desktop space.

@@ -93,6 +93,10 @@ func readYAML(w http.ResponseWriter, r *http.Request) (config.Document, bool) {
 
 func pagination(w http.ResponseWriter, r *http.Request, key string, maxCursor uint64) (uint64, int, bool) {
 	query, err := url.ParseQuery(r.URL.RawQuery)
+	return paginateQuery(w, query, err, key, maxCursor)
+}
+
+func paginateQuery(w http.ResponseWriter, query url.Values, err error, key string, maxCursor uint64) (uint64, int, bool) {
 	cursor, cursorOK := queryInteger(query, key, 0, 0, maxCursor)
 	limit, limitOK := queryInteger(query, "limit", 50, 1, telemetry.MaxEventPage)
 	for name := range query {

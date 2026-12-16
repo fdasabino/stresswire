@@ -22,6 +22,8 @@ Evaluate application status, latency, selected headers and exact JSON scalar pre
 
 Use schema migration 2 to add portable test definitions, revision metadata and bounded run history. The data plane has no SQLite or runner dependency. Writes to SQLite occur before execution admission and at bounded progress checkpoints. Test lifecycle events are redacted hints. The durable run record is authoritative.
 
+The management history summary projects case identifiers, intent, timestamps and assertion counts from durable reports. The console reads the full record when a user opens an individual run. For traffic lookup, the runner remembers which retained run IDs were admitted in its process. Management requires both a saved observation and its exact request ID in that process's bounded event ring. Previous-process or overwritten completions are unavailable. Lookup supplements the saved evidence and does not participate in assertion evaluation or persist additional traffic data.
+
 ## E1 case intent and compatibility
 
 Extend suite version 1 and the management API additively. A case accepts `intent: verified`, `intent: application_only` or `intent: legacy`. An omitted intent follows the same validation, execution and assertion rules as the original format. Each newly admitted run records the effective intent on every case. The combination of intent and existing case state determines the claim. A run-level `passed` means every case met its own contract. It does not certify every case as verified.

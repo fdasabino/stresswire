@@ -90,6 +90,19 @@ func (r *Recent) Window() Window {
 	return r.windowLocked()
 }
 
+// Request finds a completion by process-local request ID in the retained ring.
+func (r *Recent) Request(id uint64) (Entry, bool) {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	for offset := uint64(0); offset < min(r.latest, EventCapacity); offset++ {
+		slot := &r.slots[(r.latest-1-offset)%EventCapacity]
+		if slot.kind == "request_completed" && slot.request.ID == id {
+			return Entry{Sequence: slot.sequence, At: slot.at, Kind: slot.kind, Request: new(slot.request)}, true
+		}
+	}
+	return Entry{}, false
+}
+
 func (r *Recent) windowLocked() Window {
 	window := Window{Latest: r.latest, Capacity: EventCapacity}
 	if r.latest > 0 {

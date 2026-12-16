@@ -148,6 +148,8 @@ The same authoring journey runs nine experiments per viewport, including an inte
 
 Use `make smoke-browser` for cancellation, stream reconnect, restart retention and editing regressions. Use `CGO_ENABLED=0 make smoke-cli` to check the E4 controls against JSON, JUnit and command exit codes. The Go verified-intent tests exercise pending requests, sampling and capture overflow.
 
+For U3 closure, run `node tests/browser/authoring.mjs` after rebuilding the binary. Hosted CI uses Playwright Chromium with `STRESSWIRE_BROWSER_ENGINE=chromium`. The desktop and compact journeys count summary and detail requests on two history pages, compare downloaded JUnit with the CLI output, inspect a sampled traffic completion and check that unsuccessful verified cases display intent without a verified claim. Leave `STRESSWIRE_CAPTURE_DIR` unset to run these checks without capturing screenshots. `go test ./internal/management ./internal/storage -run 'Test(OpenAPIResilience|UpgradeVersionOneAndRecoverAbandonedRun)$'` exercises the additive endpoints, legacy summaries and lookup boundaries including rollover and request ID reuse.
+
 ## Release candidates after v0.1.0
 
 - Push a stabilization or release branch to run standard CI and the native release verification workflow. The native workflow also supports manual dispatch with an optional candidate version.

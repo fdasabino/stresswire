@@ -46,6 +46,19 @@ type Run struct {
 	DiagnosticGuidance []DiagnosticHelp `json:"diagnostic_guidance,omitempty"`
 }
 
+func (r Run) HasObservation(id uint64) bool {
+	for _, test := range r.Tests {
+		for _, step := range test.Steps {
+			if step.Evidence != nil && slices.ContainsFunc(step.Evidence.Observations, func(sample ProxyEvidence) bool {
+				return sample.RequestID == id
+			}) {
+				return true
+			}
+		}
+	}
+	return false
+}
+
 // ReportSizeFailure retains run metadata and case definitions when the
 // recorded step results cannot be persisted.
 func (r Run) ReportSizeFailure() Run {
@@ -67,6 +80,16 @@ type RunSummary struct {
 	CompletedAt        time.Time     `json:"completed_at,omitzero"`
 	Duration           time.Duration `json:"duration,omitzero"`
 	Cleanup            string        `json:"cleanup"`
+	History            *RunHistory   `json:"history,omitempty"`
+}
+
+// RunHistory is the compact projection of the recorded cases and assertions.
+type RunHistory struct {
+	StartedAt  time.Time     `json:"started_at,omitzero"`
+	CaseID     string        `json:"case_id,omitempty"`
+	CaseCount  int           `json:"case_count"`
+	Intents    []CaseIntent  `json:"intents"`
+	Assertions map[State]int `json:"assertions"`
 }
 
 type TestResult struct {

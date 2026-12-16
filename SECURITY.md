@@ -39,6 +39,8 @@ The application must propagate the one-step context only on test dependency call
 
 Evaluate decoded response fields in bounded memory. Persist authored expectations and safe observations such as HTTP status, duration, count and redacted fault classification. Response headers, raw bodies and capability material are excluded from execution evidence. Avoid real secrets in definition paths, header expectations and JSON literals. Resource ceilings include one run, fixed deadlines, a 64 KiB response bound, bounded observations, retained history and a database page limit. See [resilience limits and evidence semantics](docs/resilience-testing.md).
 
+Run traffic lookup uses the existing management authorization and returns only a redacted completion already retained in memory. It requires a sampled observation from the same process, so reused request IDs after restart cannot link older reports to current traffic. JUnit export is a management attachment with the same authorization as JSON export.
+
 ## CLI automation and report artifacts
 
 Connecting commands require an explicitly configured numeric loopback management address and private operator token file. The client does not consult environment proxies or follow redirects. Pass the file path in arguments. The bearer value is read from the file and used in a request header. The browser launcher receives only the credential-free URL. `ui` prints a one-time bootstrap code to stdout for manual entry, so run it in a private terminal and keep that output out of CI and terminal sharing.

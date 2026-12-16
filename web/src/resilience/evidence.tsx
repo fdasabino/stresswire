@@ -1,10 +1,13 @@
-import { Badge, Card, faultNames, outcomeNames } from "../ui";
+import { useState } from "react";
+import type { Client, RequestEntry } from "../api";
+import { Badge, Button, Card, faultNames, outcomeNames, utcDate } from "../ui";
+import { isStatus, useRead } from "./data";
 import {
   active, applicationAssertion, assertionNames, captureSummary, caseIntents, diagnosticGroups, evidenceReason, expectation, isRequest,
-  observation, passMeaning, phaseName, planProgress,
+  observation, passMeaning, phaseName, planProgress, runAPI,
 } from "./model";
 import type { CaseResult, RequestStep, Run, StepResult } from "./model";
-import { RunStatus } from "./view";
+import { Problem, RunStatus, TestIntent } from "./view";
 
 type Evidence = NonNullable<StepResult["evidence"]>;
 type Sample = Evidence["observations"][number];
@@ -92,7 +95,32 @@ function RequestSummary({ step, result }: { step: RequestStep; result: StepResul
   </>;
 }
 
-function RequestDetails({ step, result }: { step: RequestStep; result: StepResult }) {
+function RetainedTraffic({ client, runID, id }: { client: Client; runID: number; id: number }) {
+  const event = useRead<RequestEntry>(client, runAPI(runID) + "/traffic/" + id);
+  if (event.loading) return <p role="status">Looking up retained traffic…</p>;
+  if (isStatus(event.error, 404)) return <p role="status">Associated traffic is unavailable. The saved observation remains above.</p>;
+  if (event.error) return <Problem title="Could not look up retained traffic" error={event.error} retry={event.reload} />;
+  const entry = event.value?.data;
+  if (!entry) return null;
+  return <div className="inset">
+    <strong>Retained traffic event #{entry.sequence}</strong>
+    <div><code>{entry.request.method} {entry.request.path}</code> · {entry.request.status ? "HTTP " + entry.request.status : "No final HTTP status"}</div>
+    <small>Recorded {utcDate(entry.at)} UTC</small>
+  </div>;
+}
+
+function RecordedSample({ sample, client, runID }: { sample: Sample; client: Client; runID: number }) {
+  const [lookup, setLookup] = useState(false);
+  return <li>
+    <span className="mono small muted">Request #{sample.request_id}{sample.fault_after && <> · Fault after {sample.fault_after}</>}</span>
+    <SampleOutcome sample={sample} />
+    <Button aria-expanded={lookup} aria-label={(lookup ? "Hide" : "Look up") + " traffic for request " + sample.request_id}
+      onClick={() => setLookup(value => !value)}>{lookup ? "Hide traffic" : "Look up traffic"}</Button>
+    {lookup && <RetainedTraffic client={client} runID={runID} id={sample.request_id} />}
+  </li>;
+}
+
+function RequestDetails({ step, result, client, runID }: { step: RequestStep; result: StepResult; client: Client; runID: number }) {
   const evidence = result.evidence;
   const codes = new Set<string>(evidence?.diagnostics?.map(item => item.code));
   const covered = (reason: string) => codes.has(reason)
@@ -119,10 +147,8 @@ function RequestDetails({ step, result }: { step: RequestStep; result: StepResul
       <h3>Proxy observations</h3>
       {evidence && <>
         <span className="small muted">{captureSummary(evidence)}</span>
-        <ul>{evidence.observations.map(sample => <li key={sample.request_id}>
-          <span className="mono small muted">Request #{sample.request_id}{sample.fault_after && <> · Fault after {sample.fault_after}</>}</span>
-          <SampleOutcome sample={sample} />
-        </li>)}</ul>
+        <ul>{evidence.observations.map(sample =>
+          <RecordedSample key={sample.request_id} sample={sample} client={client} runID={runID} />)}</ul>
         {evidence.observations.some(item => item.fault === "rate_limit") &&
           <p>These observations cannot establish retry timing or backoff.</p>}
         {limitations.length > 0 && <ul className="resilience-limitations" aria-label="Evidence limitations">
@@ -135,8 +161,8 @@ function RequestDetails({ step, result }: { step: RequestStep; result: StepResul
   </div>;
 }
 
-export function CaseEvidence({ test, showOutcome, running, guidance }: {
-  test: CaseResult; showOutcome: boolean; running: boolean; guidance: Guidance;
+export function CaseEvidence({ test, showOutcome, running, guidance, client, runID }: {
+  test: CaseResult; showOutcome: boolean; running: boolean; guidance: Guidance; client: Client; runID: number;
 }) {
   const { definition } = test;
   const progress = planProgress(test);
@@ -144,7 +170,7 @@ export function CaseEvidence({ test, showOutcome, running, guidance }: {
   return <Card className="case-evidence">
     <div className="between">
       <div className="actions"><h2>{definition.id}</h2>
-        {showOutcome && <><RunStatus state={test.state} />{caseIntents[test.intent ?? "legacy"]}</>}
+        {showOutcome && <><RunStatus state={test.state} /><TestIntent>{caseIntents[test.intent ?? "legacy"]}</TestIntent></>}
       </div>
       <div className="actions muted">
         <span>Application <code>{definition.target}</code></span>
@@ -171,7 +197,7 @@ export function CaseEvidence({ test, showOutcome, running, guidance }: {
             {label}
             <RequestSummary step={step} result={result} />
           </summary>
-          <RequestDetails step={step} result={result} />
+          <RequestDetails step={step} result={result} client={client} runID={runID} />
         </details> : <div className="control-step">{label}<span className="mono small muted">{result?.duration}</span></div>}
         {result?.reason && <p>{evidenceReason(result.reason)}</p>}
       </li>;

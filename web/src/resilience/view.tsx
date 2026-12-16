@@ -12,6 +12,10 @@ export function RunStatus({ state }: { state: State }) {
   return <Badge tone={tone}>{label}</Badge>;
 }
 
+export function TestIntent({ children }: { children: ReactNode }) {
+  return <span className="test-intent"><span className="muted small">Test intent</span> {children}</span>;
+}
+
 export function Sections({ current }: { current: "suites" | "history" }) {
   return <nav className="actions" aria-label="Resilience sections">
     <Link to={suiteList} aria-current={current === "suites" ? "page" : undefined}

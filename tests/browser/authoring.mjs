@@ -46,8 +46,13 @@ async function journey(browser, width, height, layout) {
   const page = await ctx.newPage();
   const errors = [];
   const writes = [];
+  const runReads = [];
   page.on("pageerror", error => errors.push(error.message));
-  page.on("request", r => { if (r.method() !== "GET") writes.push(new URL(r.url()).pathname); });
+  page.on("request", r => {
+    const url = new URL(r.url());
+    if (r.method() !== "GET") writes.push(url.pathname);
+    else if (url.pathname.startsWith("/api/v1/test-runs")) runReads.push(url.pathname + url.search);
+  });
   page.setDefaultTimeout(6000);
   const text = s => page.getByText(s, { exact: false }).first().waitFor();
   const btn = name => page.getByRole("button", { name, exact: true }).first();
@@ -176,6 +181,10 @@ async function journey(browser, width, height, layout) {
       }
       throw new Error("Keyboard could not reach " + locator);
     }
+    async function keyboardStep(index) {
+      await keyboard(btn("Next step"));
+      await page.locator(".resilience-steps li").nth(index).locator('[aria-pressed="true"]').waitFor({ state: "attached" });
+    }
     async function edit(id, scenario, recipe = false) {
       await nav("/resilience");
       await link(suite);
@@ -197,6 +206,19 @@ async function journey(browser, width, height, layout) {
       await btn("Download JSON").click();
       const download = await downloading;
       assert.deepEqual(JSON.parse(await readFile(await download.path(), "utf8")), report);
+    }
+    async function checkJUnit(report) {
+      const downloading = page.waitForEvent("download");
+      const downloadResponse = page.waitForResponse(r => r.url().endsWith("/test-runs/" + report.id + "/report/junit"));
+      await btn("Download JUnit").click();
+      const [download, response] = await Promise.all([downloading, downloadResponse]);
+      assert.equal(response.status(), 200);
+      assert.equal(response.headers()["content-type"], "application/xml");
+      assert.equal(download.suggestedFilename(), "stresswire-run-" + report.id + ".xml");
+      const { stdout } = await run(binary, ["report", "--run", String(report.id), "--format", "junit",
+        "--management", management, "--token-file", file]);
+      assert.equal(await readFile(await download.path(), "utf8"), stdout);
+      console.log(layout, "JUnit download matches CLI for run", report.id, report.state);
     }
     async function execute(id, state, keyboardOnly = false) {
       await text("Execution plan");
@@ -228,7 +250,12 @@ async function journey(browser, width, height, layout) {
       if (!beforeResults) {
         const card = page.locator(".case-evidence");
         const overview = await page.locator(".run-overview").innerText();
-        assert(overview.includes({ application_only: "Application only", legacy: "Legacy", verified: "Verified resilience" }[intent]));
+        const intentLabel = { application_only: "Application only", legacy: "Legacy", verified: "Verify fault and recovery" }[intent];
+        assert.equal((await page.locator(".run-overview .test-intent").innerText()).replace(/\s+/g, " "), "Test intent " + intentLabel);
+        assert.equal(await page.locator('[aria-label="Run state"] .badge').innerText(), state[0].toUpperCase() + state.slice(1));
+        if (intent === "verified") {
+          assert.equal(/the intended fault and recovery were verified/.test(await card.innerText()), state === "passed");
+        }
         assert(overview.includes("Cleanup · Released"));
         const visible = await card.innerText();
         assert.equal(await card.locator("details[open]").count(), 0);
@@ -275,11 +302,24 @@ async function journey(browser, width, height, layout) {
             assert.match(await expanded.innerText(), /retry_after = 7/);
             assert.match(await expanded.innerText(), /cannot establish retry timing or backoff/);
           }
+          if (id === "outage" && sample) {
+            const lookup = page.waitForResponse(r => r.url().endsWith("/traffic/" + sample.request_id));
+            await keyboard(expanded.getByRole("button", { name: "Look up traffic for request " + sample.request_id }));
+            const response = await lookup;
+            assert.equal(response.status(), 200);
+            const { data: event } = await response.json();
+            assert.equal(event.request.request_id, sample.request_id);
+            assert.equal(event.request.outcome, sample.outcome);
+            await expanded.getByText("Retained traffic event #" + event.sequence).waitFor();
+            assert.match(await expanded.innerText(), /GET \/bank\/\[redacted\]/);
+            console.log(layout, "Retained request", sample.request_id, "matched event", event.sequence);
+          }
           if (id === "outage" || id === "rate-limit") await shot("result-" + id + "-details");
-          await page.keyboard.press("Enter");
+          await keyboard(row.locator("summary"));
           await expanded.waitFor({ state: "hidden" });
         }
         await checkDownload(report);
+        if (["outage", "wrong-status", "missing-context"].includes(id)) await checkJUnit(report);
       }
       return result.steps;
     }
@@ -293,14 +333,14 @@ async function journey(browser, width, height, layout) {
     assert.equal(await field("Dependency scenario").inputValue(), "outage");
     await shot("05-setup");
     await keyboard(btn("Use banking recipe"));
-    await keyboard(btn("Next step"));
-    await keyboard(btn("Next step"));
+    await keyboardStep(1);
+    await keyboardStep(2);
     await shot("03-expectations");
     await keyboard(btn("Advanced editor"));
     assert.equal(await field("Application path").inputValue(), "/snapshot");
     await keyboard(btn("Guided editor"));
-    await keyboard(btn("Next step"));
-    await keyboard(btn("Next step"));
+    await keyboardStep(3);
+    await keyboardStep(4);
     await shot("06-recovery");
     assert(!writes.some(path => path.endsWith("/validate")), "Next step submitted the form");
     await keyboard(btn("Review test"));
@@ -375,7 +415,7 @@ async function journey(browser, width, height, layout) {
     await shot("result-suite");
     if (!beforeResults) {
       const suiteText = await page.locator("main").innerText();
-      for (const name of ["Application only", "Legacy", "Verified resilience"]) assert(suiteText.includes(name));
+      for (const name of ["Application only", "Legacy", "Verify fault and recovery"]) assert(suiteText.includes(name));
     }
     await link("/resilience/suites/mixed/tests/original");
     await execute("original", "passed");
@@ -395,18 +435,42 @@ async function journey(browser, width, height, layout) {
       }
     }
     await shot("result-mixed");
-    if (!beforeResults) await checkDownload(mixed);
+    if (!beforeResults) {
+      await checkDownload(mixed);
+      await checkJUnit(mixed);
+    }
+    const historyPath = "/api/v1/test-runs?view=summary&limit=8";
+    const firstPageResponse = beforeResults ? undefined : page.waitForResponse(r => r.url() === base + historyPath);
+    const firstPageReads = runReads.length;
     await link("/resilience/history");
     await page.locator("main").getByText("guided / deadline", { exact: true }).filter({ visible: true }).waitFor();
     if (!beforeResults) {
-      for (const [id, label] of [[9, "Mixed intents"], [8, "Legacy"], [7, "Application only"], [2, "Verified resilience"]]) {
+      for (const [id, label] of [[9, "Mixed intents"], [8, "Legacy"], [7, "Application only"], [2, "Verify fault and recovery"]]) {
         const row = page.getByRole("link", { name: "Open run " + id, exact: true }).locator("xpath=ancestor::tr | ancestor::li");
         assert((await row.innerText()).includes(label));
       }
+      // Wait past the former polling interval to catch deferred fan-out or idle refreshes.
+      await sleep(3200);
+      assert.deepEqual(runReads.slice(firstPageReads), [historyPath]);
     }
     await shot("result-history");
+    const olderPageReads = runReads.length;
+    const olderHistoryPath = historyPath + "&before=2";
+    const olderPageResponse = beforeResults ? undefined : page.waitForResponse(r => r.url() === base + olderHistoryPath);
     await btn("Older runs").click();
     await page.locator("main").getByText("guided / outage", { exact: true }).filter({ visible: true }).waitFor();
+    if (!beforeResults) {
+      assert.deepEqual(runReads.slice(olderPageReads), [olderHistoryPath]);
+      const sizes = [];
+      for (const [response, count] of [[await firstPageResponse, 8], [await olderPageResponse, 1]]) {
+        const body = await response.body();
+        const { data: { items } } = JSON.parse(body);
+        assert.equal(items.length, count);
+        assert(items.every(item => item.history && !("tests" in item)));
+        sizes.push(body.length);
+      }
+      console.log(layout, "Run history used one summary GET per page (" + sizes.join(" and ") + " bytes) and no run or report GETs");
+    }
     await link("/resilience/runs/1");
     await text("Download JSON");
     if (!beforeResults) {
@@ -453,7 +517,8 @@ async function journey(browser, width, height, layout) {
 
 try {
   if (!before) await run(process.env.GO || "go", ["build", "-o", example, "./examples/resilience"]);
-  const browser = await chromium.launch({ channel: "chrome", headless: true });
+  const channel = process.env.STRESSWIRE_BROWSER_ENGINE === "chromium" ? undefined : "chrome";
+  const browser = await chromium.launch({ channel, headless: true });
   try {
     console.log("Chrome", browser.version());
     await journey(browser, 1440, 960, "desktop");
