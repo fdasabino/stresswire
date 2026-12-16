@@ -507,6 +507,7 @@ dialog .actions { justify-content: flex-end; }
 
 /* Recorded resilience results */
 .run-overview, .case-evidence { overflow-wrap: anywhere; }
+.test-intent { display: inline-flex; align-items: baseline; flex-wrap: wrap; gap: 4px; padding-inline: 5px; }
 .run-overview summary { cursor: pointer; color: var(--primary); font-weight: 500; font-size: 13px; }
 .run-overview select { min-width: 0; }
 .case-diagnostics { display: grid; gap: 8px; color: var(--amber); background: var(--amber-soft); border-radius: 6px; padding: 10px 14px; }

@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import { APIError } from "../api";
 import type { Client } from "../api";
-import { active, downloadReady, root, suiteAPI } from "./model";
+import { active, downloadReady, root, runHistoryAPI, suiteAPI } from "./model";
 import type { RunPage, SuiteRecord } from "./model";
 
 type Payload<T> = { data: T; etag: string | null };
@@ -34,8 +34,8 @@ export function useRead<T>(client: Client, path: string, hint = 0, interval = 0,
   return { ...current, loading: current === undefined, reload: () => setRetry(n => n + 1) };
 }
 
-export function useLatestRun(client: Client, hint: number) {
-  const result = useRead<RunPage>(client, "/test-runs?limit=1", hint, 3000);
+export function useLatestRun(client: Client, hint: number, summary = false) {
+  const result = useRead<RunPage>(client, summary ? runHistoryAPI(1) : "/test-runs?limit=1", hint, 3000);
   const latest = result.value?.data.items[0];
   return { ...result, latest, occupied: latest && active(latest.state) ? latest : undefined };
 }
@@ -82,7 +82,7 @@ export function yamlRequest(yaml: string, etag?: string): RequestInit {
   return { method: "POST", headers, body: yaml };
 }
 
-export async function download(client: Client, path: string, name: string, kind: "json" | "yaml") {
+export async function download(client: Client, path: string, name: string, kind: "json" | "yaml" | "xml") {
   const response = await client.fetch(path);
   if (!downloadReady(response.headers.get("Content-Type"), kind)) {
     throw new APIError(502, "report_type", "Stresswire returned an unexpected download format.");

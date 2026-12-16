@@ -544,6 +544,39 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/test-runs/{run}/report/junit": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["exportTestRunJUnit"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/test-runs/{run}/traffic/{request}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** @description Look up a saved proxy observation in the current process event ring. Returns 404 for an unmatched sample, a previous-process run or an event outside retention. */
+        get: operations["getTestRunTraffic"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
 }
 export type webhooks = Record<string, never>;
 export interface components {
@@ -677,14 +710,15 @@ export interface components {
             action: string;
             resource?: string;
         };
-        Event: {
+        RequestCompletion: {
             sequence: number;
             /** Format: date-time */
             at: string;
             /** @constant */
             kind: "request_completed";
             request: components["schemas"]["RequestEvent"];
-        } | {
+        };
+        Event: components["schemas"]["RequestCompletion"] | {
             sequence: number;
             /** Format: date-time */
             at: string;
@@ -957,6 +991,19 @@ export interface components {
             duration?: string;
             /** @enum {string} */
             cleanup: "pending" | "released" | "released_on_restart";
+            history?: components["schemas"]["TestRunHistory"];
+        };
+        TestRunHistory: {
+            /** Format: date-time */
+            started_at?: string;
+            case_id?: string;
+            case_count: number;
+            intents: components["schemas"]["ResilienceCaseIntent"][];
+            assertions: {
+                passed?: number;
+                failed?: number;
+                inconclusive?: number;
+            };
         };
         TestRun: {
             /** @description Troubleshooting actions keyed by diagnostic code. Presence in this list is not evidence that a problem occurred. */
@@ -2610,6 +2657,8 @@ export interface operations {
             query?: {
                 limit?: components["parameters"]["Limit"];
                 before?: components["parameters"]["Before"];
+                /** @description Use summary to include compact history metadata. Omitting view preserves the original list shape. */
+                view?: "summary";
             };
             header?: never;
             path?: never;
@@ -2722,6 +2771,65 @@ export interface operations {
             403: components["responses"]["Error403"];
             404: components["responses"]["Error404"];
             409: components["responses"]["TestError409"];
+            503: components["responses"]["TestError503"];
+        };
+    };
+    exportTestRunJUnit: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                run: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description A JUnit XML projection of the retained terminal run. */
+            200: {
+                headers: {
+                    "Content-Disposition"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/xml": string;
+                };
+            };
+            400: components["responses"]["Error400"];
+            401: components["responses"]["Error401"];
+            403: components["responses"]["Error403"];
+            404: components["responses"]["Error404"];
+            409: components["responses"]["TestError409"];
+            503: components["responses"]["TestError503"];
+        };
+    };
+    getTestRunTraffic: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                run: number;
+                request: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The redacted request completion associated with the saved observation. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        data: components["schemas"]["RequestCompletion"];
+                    };
+                };
+            };
+            400: components["responses"]["Error400"];
+            401: components["responses"]["Error401"];
+            403: components["responses"]["Error403"];
+            404: components["responses"]["Error404"];
             503: components["responses"]["TestError503"];
         };
     };

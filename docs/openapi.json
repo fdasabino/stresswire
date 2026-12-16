@@ -2763,6 +2763,17 @@
           },
           {
             "$ref": "#/components/parameters/Before"
+          },
+          {
+            "name": "view",
+            "in": "query",
+            "description": "Use summary to include compact history metadata. Omitting view preserves the original list shape.",
+            "schema": {
+              "type": "string",
+              "enum": [
+                "summary"
+              ]
+            }
           }
         ]
       }
@@ -2919,6 +2930,124 @@
         "parameters": [
           {
             "name": "run",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 9007199254740991
+            }
+          }
+        ]
+      }
+    },
+    "/test-runs/{run}/report/junit": {
+      "get": {
+        "operationId": "exportTestRunJUnit",
+        "responses": {
+          "200": {
+            "description": "A JUnit XML projection of the retained terminal run.",
+            "content": {
+              "application/xml": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            },
+            "headers": {
+              "Content-Disposition": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/Error400"
+          },
+          "401": {
+            "$ref": "#/components/responses/Error401"
+          },
+          "403": {
+            "$ref": "#/components/responses/Error403"
+          },
+          "404": {
+            "$ref": "#/components/responses/Error404"
+          },
+          "409": {
+            "$ref": "#/components/responses/TestError409"
+          },
+          "503": {
+            "$ref": "#/components/responses/TestError503"
+          }
+        },
+        "parameters": [
+          {
+            "name": "run",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 9007199254740991
+            }
+          }
+        ]
+      }
+    },
+    "/test-runs/{run}/traffic/{request}": {
+      "get": {
+        "operationId": "getTestRunTraffic",
+        "description": "Look up a saved proxy observation in the current process event ring. Returns 404 for an unmatched sample, a previous-process run or an event outside retention.",
+        "responses": {
+          "200": {
+            "description": "The redacted request completion associated with the saved observation.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "required": [
+                    "data"
+                  ],
+                  "properties": {
+                    "data": {
+                      "$ref": "#/components/schemas/RequestCompletion"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/Error400"
+          },
+          "401": {
+            "$ref": "#/components/responses/Error401"
+          },
+          "403": {
+            "$ref": "#/components/responses/Error403"
+          },
+          "404": {
+            "$ref": "#/components/responses/Error404"
+          },
+          "503": {
+            "$ref": "#/components/responses/TestError503"
+          }
+        },
+        "parameters": [
+          {
+            "name": "run",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 9007199254740991
+            }
+          },
+          {
+            "name": "request",
             "in": "path",
             "required": true,
             "schema": {
@@ -3457,33 +3586,36 @@
           }
         }
       },
+      "RequestCompletion": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "sequence",
+          "at",
+          "kind",
+          "request"
+        ],
+        "properties": {
+          "sequence": {
+            "type": "integer",
+            "minimum": 1
+          },
+          "at": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "kind": {
+            "const": "request_completed"
+          },
+          "request": {
+            "$ref": "#/components/schemas/RequestEvent"
+          }
+        }
+      },
       "Event": {
         "oneOf": [
           {
-            "type": "object",
-            "additionalProperties": false,
-            "required": [
-              "sequence",
-              "at",
-              "kind",
-              "request"
-            ],
-            "properties": {
-              "sequence": {
-                "type": "integer",
-                "minimum": 1
-              },
-              "at": {
-                "type": "string",
-                "format": "date-time"
-              },
-              "kind": {
-                "const": "request_completed"
-              },
-              "request": {
-                "$ref": "#/components/schemas/RequestEvent"
-              }
-            }
+            "$ref": "#/components/schemas/RequestCompletion"
           },
           {
             "type": "object",
@@ -4669,6 +4801,62 @@
               "released",
               "released_on_restart"
             ]
+          },
+          "history": {
+            "$ref": "#/components/schemas/TestRunHistory"
+          }
+        }
+      },
+      "TestRunHistory": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "case_count",
+          "intents",
+          "assertions"
+        ],
+        "properties": {
+          "started_at": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "case_id": {
+            "type": "string",
+            "pattern": "^[a-z][a-z0-9_-]{0,62}$"
+          },
+          "case_count": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 8
+          },
+          "intents": {
+            "type": "array",
+            "maxItems": 3,
+            "items": {
+              "$ref": "#/components/schemas/ResilienceCaseIntent"
+            }
+          },
+          "assertions": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [],
+            "properties": {
+              "passed": {
+                "type": "integer",
+                "minimum": 1,
+                "maximum": 256
+              },
+              "failed": {
+                "type": "integer",
+                "minimum": 1,
+                "maximum": 256
+              },
+              "inconclusive": {
+                "type": "integer",
+                "minimum": 1,
+                "maximum": 256
+              }
+            }
           }
         }
       },

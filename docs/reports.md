@@ -2,6 +2,8 @@
 
 Use `stresswire test --json report.json --junit report.xml` or the retained export command `stresswire report --run ID --format json|junit` with management credentials. Output files are create-only. A failed assertion still produces reports. Startup or admission failures before a run is acknowledged have no durable report. When the CLI loses connectivity, the managed process may retain a report that can be exported later.
 
+In the console, open a terminal run from Run history and select **Download JSON** or **Download JUnit**. Both downloads use the saved run and the authenticated management session. JUnit uses the CLI formatter.
+
 ## JSON
 
 JSON is the existing Checkpoint D persisted record. It contains the run and suite IDs, captured definition and catalog revisions, timestamps, state, duration, and scoped cleanup. Those revisions identify the inputs to a run. The exported JSON record currently has no standalone report-format version. Cases retain their original definitions, ordered steps, assertion results, redacted observations, and evidence limitations. Observation samples can be reduced to fit the report limit. Use the correlated count and `report_observation_samples_truncated` limitation to interpret a shorter sample list. Duration strings use Go’s duration notation. See the [run schema](openapi.json) and [resilience evidence contract](resilience-testing.md).

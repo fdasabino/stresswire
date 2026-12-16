@@ -96,6 +96,18 @@ func TestUpgradeVersionOneAndRecoverAbandonedRun(t *testing.T) {
 	if err := store.db.QueryRow("SELECT report FROM resilience_runs WHERE id=?", historical.ID).Scan(&after); err != nil || after != before {
 		t.Fatalf("restart rewrote the historical report: %v", err)
 	}
+	history, err := store.RunHistory(t.Context(), run.ID, 1)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(history) != 1 || history[0].ID != historical.ID || history[0].History == nil {
+		t.Fatalf("incorrect historical page: %+v", history)
+	}
+	summary := history[0].History
+	if summary.CaseID != "original" || summary.CaseCount != 1 || !summary.StartedAt.IsZero() ||
+		!slices.Equal(summary.Intents, []resilience.CaseIntent{resilience.IntentLegacy}) || len(summary.Assertions) != 0 {
+		t.Fatalf("incorrect historical summary: %+v", summary)
+	}
 	if err := store.RecoverRuns(t.Context()); err != nil {
 		t.Fatal(err)
 	}

@@ -26,6 +26,8 @@ export const runRoute = (run: number) => root + "/runs/" + run;
 export const suiteAPI = (id: string) => "/test-suites/" + encodeURIComponent(id);
 export const caseAPI = (suite: string, id: string) => suiteAPI(suite) + "/tests/" + encodeURIComponent(id);
 export const runAPI = (run: number) => "/test-runs/" + run;
+export const runHistoryAPI = (limit: number, before?: number) =>
+  "/test-runs?view=summary&limit=" + limit + (before ? "&before=" + before : "");
 
 export const states: Record<State, { label: string; tone: string }> = {
   queued: { label: "Queued", tone: "neutral" },
@@ -76,7 +78,7 @@ export const allowedHeaders = ["Content-Type", "Cache-Control", "Retry-After", "
 export const caseIntents: Record<Schema["ResilienceCaseIntent"], string> = {
   legacy: "Legacy",
   application_only: "Application only",
-  verified: "Verified resilience",
+  verified: "Verify fault and recovery",
 };
 
 export function directApplicationCase(test: TestCase) {
@@ -338,14 +340,18 @@ export function evidenceReason(value: string) {
   return evidenceReasons[value] ?? value.replaceAll("_", " ");
 }
 
-export function downloadReady(contentType: string | null, kind: "json" | "yaml") {
+export function downloadReady(contentType: string | null, kind: "json" | "yaml" | "xml") {
   return contentType?.split(";")[0].trim() === "application/" + kind;
 }
 
 // The saved suite can change after execution. Only the recorded case intent
 // establishes what a pass means, including for reports predating intent.
 export function intentSummary(cases: Pick<CaseResult, "intent">[]) {
-  const labels = new Set(cases.map(item => caseIntents[item.intent ?? "legacy"]));
+  return summarizeIntents(cases.map(item => item.intent ?? "legacy"));
+}
+
+export function summarizeIntents(intents: Schema["ResilienceCaseIntent"][]) {
+  const labels = new Set(intents.map(item => caseIntents[item]));
   if (labels.size > 1) return "Mixed intents";
   return [...labels][0] ?? "Intent unavailable";
 }

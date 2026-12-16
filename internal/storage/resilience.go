@@ -246,22 +246,57 @@ func (s *Store) Run(ctx context.Context, id uint64) (run resilience.Run, err err
 }
 
 func (s *Store) Runs(ctx context.Context, before uint64, limit int) ([]resilience.RunSummary, error) {
+	return s.runs(ctx, before, limit, false)
+}
+
+func (s *Store) RunHistory(ctx context.Context, before uint64, limit int) ([]resilience.RunSummary, error) {
+	return s.runs(ctx, before, limit, true)
+}
+
+func (s *Store) runs(ctx context.Context, before uint64, limit int, history bool) ([]resilience.RunSummary, error) {
 	if before == 0 {
 		before = MaxRevision + 1
 	}
-	return readRows(ctx, s.db, "SELECT "+runColumns+" FROM resilience_runs WHERE id < ? ORDER BY id DESC LIMIT ?", scanRunSummary, before, limit)
+	columns := runColumns + ", NULL"
+	if history {
+		// Project from the existing report for both old and new records. Only
+		// these scalars and counts cross the SQLite boundary for each page row.
+		columns = runColumns + `, (
+			SELECT json_object(
+				'started_at', json_extract(CAST(report AS TEXT), '$.started_at'),
+				'case_id', CASE count(*) WHEN 1 THEN max(json_extract(t.value, '$.definition.id')) END,
+				'case_count', count(*),
+				'intents', json_group_array(DISTINCT coalesce(nullif(json_extract(t.value, '$.intent'), ''), 'legacy')),
+				'assertions', json((
+					SELECT json_group_object(state, total)
+					FROM (
+						SELECT json_extract(a.value, '$.state') AS state, count(*) AS total
+						FROM json_each(CAST(report AS TEXT), '$.tests') AS result,
+						     json_each(result.value, '$.steps') AS step,
+						     json_each(step.value, '$.assertions') AS a
+						GROUP BY state
+					)
+				))
+			)
+			FROM json_each(CAST(report AS TEXT), '$.tests') AS t
+		)`
+	}
+	return readRows(ctx, s.db, "SELECT "+columns+" FROM resilience_runs WHERE id < ? ORDER BY id DESC LIMIT ?", scanRunSummary, before, limit)
 }
 
 func scanRunSummary(row *sql.Rows) (result resilience.RunSummary, err error) {
 	var queued string
-	var completed sql.NullString
-	err = row.Scan(&result.ID, &result.Suite, &result.DefinitionRevision, &result.State, &queued, &completed, &result.Duration, &result.Cleanup)
+	var completed, history sql.NullString
+	err = row.Scan(&result.ID, &result.Suite, &result.DefinitionRevision, &result.State, &queued, &completed, &result.Duration, &result.Cleanup, &history)
 	if err != nil {
 		return result, err
 	}
 	result.QueuedAt, err = time.Parse(time.RFC3339Nano, queued)
 	if err == nil && completed.Valid {
 		result.CompletedAt, err = time.Parse(time.RFC3339Nano, completed.String)
+	}
+	if err == nil && history.Valid {
+		err = json.Unmarshal([]byte(history.String), &result.History, config.JSONOptions())
 	}
 	return result, err
 }

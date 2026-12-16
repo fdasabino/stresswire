@@ -192,7 +192,7 @@ export async function exerciseResilience({
   await click(`a[href="${suite}"]`);
 
   const passed = await runCase("fallback-and-recovery", "Passed");
-  await contains("verified run intent", "Verified resilience", ".run-overview");
+  await contains("verified run intent", "Verify fault and recovery", ".run-overview");
   await contains("verified pass explained", "the intended fault and recovery were verified", ".case-evidence");
   await contains("recovery assertion", "Recovery verification");
   await click(`nav a[href="${app}"]`);
@@ -281,7 +281,7 @@ export async function exerciseResilience({
   await status("Inconclusive");
   await click('nav a[href="/app/"]');
   await contains("overview shows a persisted run", "Run #" + cancelled);
-  await contains("overview includes the recorded intent", "Verified resilience");
+  await contains("overview includes the recorded intent", "Verify fault and recovery");
   await click(`nav a[href="${app}"]`);
   await click(`a[href="${suite}"]`);
   await click(`a[href="${suite}/tests/fallback-and-recovery"]`);

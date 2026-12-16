@@ -46,6 +46,7 @@ type Runner struct {
 	mu       sync.Mutex
 	active   *execution
 	recovery uint64
+	traffic  [RunRetention]uint64
 }
 
 type execution struct {
@@ -164,6 +165,9 @@ func (r *Runner) Start(ctx context.Context, record SuiteRecord, testID string) (
 	if err := r.store.EnqueueRun(ctx, &work.run); err != nil {
 		return 0, err
 	}
+	if r.recent != nil {
+		r.traffic[work.run.ID%RunRetention] = work.run.ID
+	}
 	life, cancel := context.WithTimeout(r.ctx, maxRunTime)
 	job := &execution{id: work.run.ID, cancel: cancel, done: make(chan struct{})}
 	r.active = job
@@ -238,6 +242,13 @@ func (r *Runner) NeedsRecovery(id uint64) bool {
 	r.mu.Lock()
 	defer r.mu.Unlock()
 	return r.recovery != 0 && r.recovery == id
+}
+
+// OwnsTraffic excludes historical runs whose request IDs may have been reused.
+func (r *Runner) OwnsTraffic(id uint64) bool {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	return id != 0 && r.traffic[id%RunRetention] == id
 }
 
 func (r *Runner) Cancel(id uint64) bool {
