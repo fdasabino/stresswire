@@ -6,7 +6,7 @@ Load testing measures how a system behaves as traffic or concurrency increases. 
 
 ## Install
 
-The [v0.2.0 Developer Preview](https://github.com/fdasabino/stresswire/releases/tag/v0.2.0) targets macOS arm64 and Intel, Linux amd64 and arm64, and Windows amd64. Download the archive for your system, verify its SHA-256 checksum, and extract the executable. The console is embedded and runs without Node.js. [Releases](https://github.com/fdasabino/stresswire/releases), [platform verification](docs/platform-compatibility.md), [archive verification](docs/distribution.md)
+The [v0.3.0 Developer Preview](https://github.com/fdasabino/stresswire/releases/tag/v0.3.0) targets macOS arm64 and Intel, Linux amd64 and arm64, and Windows amd64. Download the archive for your system, verify its SHA-256 checksum, and extract the executable. The console is embedded and runs without Node.js. [Releases](https://github.com/fdasabino/stresswire/releases), [platform verification](docs/platform-compatibility.md), [archive verification](docs/distribution.md)
 
 To install from a source checkout, use Go 1.27.5. From the repository root in a POSIX shell, install the executable into `bin/`.
 
@@ -17,7 +17,15 @@ GOBIN="$PWD/bin" go install -mod=readonly -trimpath ./cmd/stresswire
 
 On Windows PowerShell, set `$env:GOBIN = Join-Path (Get-Location) 'bin'`, run the same `go install` command and invoke `./bin/stresswire.exe`. For a downloaded archive, use the path to the extracted executable in the examples below.
 
-## Quickstart
+## Try a bank outage locally
+
+Use a build of this branch for the new demo. The published v0.3.0 preview predates this command. From the directory containing the executable, run `./stresswire demo` on macOS or Linux, or `.\stresswire.exe demo` in PowerShell. No application, credentials, project files or network service are required.
+
+The bank normally returns 42. Stresswire injects HTTP 503 into one bank request. The application returns its cached balance of 40 with HTTP 200. The test checks the fallback and verifies that the bank responds again with a live balance after the fault is removed.
+
+Run `./stresswire demo --case missing-context` to see why HTTP 200 alone cannot prove recovery. Exit 3 is intentional. To inspect a fresh result, use `./stresswire demo --console` in a private terminal and open the printed URL manually. See [exports and console access](docs/cli.md#local-demo).
+
+## Quickstart with a source checkout
 
 For standalone verified HTTP 503, latency and HTTP 429 experiments and their negative controls, see the [banking recipes](examples/resilience/recipes/README.md) and [v0.2.0 Developer Preview notes](docs/release-notes-v0.2.0.md).
 

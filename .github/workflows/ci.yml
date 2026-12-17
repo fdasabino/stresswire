@@ -70,3 +70,5 @@ jobs:
         run: STRESSWIRE_BROWSER_ENGINE=chromium node tests/browser/onboarding.mjs
       - name: Verify results, evidence, and run history in Chromium
         run: STRESSWIRE_BROWSER_ENGINE=chromium node tests/browser/authoring.mjs
+      - name: Verify temporary demo sessions and authenticated exports in Chromium
+        run: STRESSWIRE_BROWSER_ENGINE=chromium node tests/browser/demo.mjs

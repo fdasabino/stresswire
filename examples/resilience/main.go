@@ -15,6 +15,7 @@ import (
 	"syscall"
 	"time"
 
+	"github.com/fdasabino/stresswire/internal/banking"
 	"github.com/fdasabino/stresswire/internal/httpserver"
 	"github.com/fdasabino/stresswire/internal/proxy"
 	"github.com/fdasabino/stresswire/internal/security"
@@ -53,20 +54,10 @@ func serve(ctx context.Context, app, dependency, proxyURL string) error {
 		return http.ErrUseLastResponse
 	}}
 	defer client.CloseIdleConnections()
-	appHandler := http.NewServeMux()
-	appHandler.HandleFunc("GET /balance", account(client, url.JoinPath("balance").String()))
-	appHandler.HandleFunc("GET /snapshot", snapshot(client, url.JoinPath("balance").String(), true))
-	// Negative control for the recipe suite. Only this route drops the capability.
-	appHandler.HandleFunc("GET /unscoped", snapshot(client, url.JoinPath("balance").String(), false))
-	bank := http.NewServeMux()
-	bank.HandleFunc("GET /balance", func(w http.ResponseWriter, r *http.Request) {
-		if r.Header.Get(proxy.ContextHeader) != "" {
-			http.Error(w, "unexpected test context at dependency", http.StatusBadRequest)
-			return
-		}
-		w.Header().Set("Content-Type", "application/json")
-		_, _ = io.WriteString(w, `{"balance":42}`)
-	})
+	target := url.JoinPath("balance").String()
+	appHandler := banking.Application(client, target)
+	appHandler.HandleFunc("GET /balance", account(client, target))
+	bank := banking.Bank()
 	server := func(handler http.Handler) *http.Server {
 		return &http.Server{Handler: handler, ReadHeaderTimeout: time.Second, WriteTimeout: time.Second}
 	}

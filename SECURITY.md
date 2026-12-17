@@ -2,6 +2,10 @@
 
 Stresswire is intended for authorised development and testing. The default listener is `127.0.0.1:8080`. Binding a non-loopback address explicitly exposes an unauthenticated HTTP endpoint. Limit access to trusted callers and environments with suitable network isolation.
 
+## Local demonstration
+
+The demo binds temporary IPv4 loopback ports. Its synthetic application, bank and proxy are accessible to other local processes. Use a trusted host and a private temporary directory. Only `demo --console` starts management and creates a temporary operator credential. Treat the terminal code and token file as private. This is the normal privileged console, so changing a service can send real traffic. Closing the tab leaves the process running until interruption or its ten-minute limit. A forced kill may leave temporary state.
+
 ## Trust boundaries
 
 - Protect the YAML file and process launch arguments. The operator controls which destinations receive traffic and what synthetic responses are emitted. Do not store credentials in the upstream URL, route, identifier, or synthetic response.

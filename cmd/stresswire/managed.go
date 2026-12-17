@@ -60,6 +60,21 @@ func serveManaged(ctx context.Context, opts managedOptions, doc config.Document,
 	}
 	defer managementListener.Close()
 
+	return serveBoundManaged(ctx, opts, doc, cfg, logger, managedBindings{
+		proxy: proxyListener, management: managementListener, targets: targets,
+	})
+}
+
+// A demo owns already-bound ephemeral listeners and seeds its private database
+// before exposing the API. Normal managed startup uses the existing catalog.
+type managedBindings struct {
+	proxy, management net.Listener
+	targets           map[string]url.URL
+	seed              *resilience.Suite
+	ready             chan<- struct{}
+}
+
+func serveBoundManaged(ctx context.Context, opts managedOptions, doc config.Document, cfg config.Server, logger *slog.Logger, b managedBindings) (result error) {
 	startup, cancelStartup := context.WithTimeout(ctx, managedStartupTimeout)
 	defer cancelStartup()
 	store, err := storage.Open(startup, opts.database)
@@ -89,6 +104,11 @@ func serveManaged(ctx context.Context, opts managedOptions, doc config.Document,
 	if err := store.RecoverRuns(startup); err != nil {
 		return fmt.Errorf("recover resilience runs: %w", err)
 	}
+	if b.seed != nil {
+		if _, err := store.WriteSuite(startup, *b.seed, 0); err != nil {
+			return fmt.Errorf("seed demo suite: %w", err)
+		}
+	}
 	cancelStartup()
 
 	serving, stop := context.WithCancel(ctx)
@@ -96,9 +116,9 @@ func serveManaged(ctx context.Context, opts managedOptions, doc config.Document,
 	runner := resilience.NewRunner(serving, store, handler, func() (config.Document, uint64) {
 		view := controller.View()
 		return view.Document, view.Revision.ID
-	}, targets, recent, logger)
+	}, b.targets, recent, logger)
 	buildInfo, _ := debug.ReadBuildInfo()
-	api := management.New(managementListener.Addr().String(), token, executableVersion(buildInfo), controller, recorder, recent, logger)
+	api := management.New(b.management.Addr().String(), token, executableVersion(buildInfo), controller, recorder, recent, logger)
 	api.MountResilience(store, runner)
 	httpManagement := &http.Server{
 		Handler: api, DisableGeneralOptionsHandler: true,
@@ -110,13 +130,16 @@ func serveManaged(ctx context.Context, opts managedOptions, doc config.Document,
 	defer stopStreaming()
 	done := make(chan error, 2)
 	go func() {
-		done <- proxy.Serve(serving, proxyListener, cfg, handler, logger)
+		done <- proxy.Serve(serving, b.proxy, cfg, handler, logger)
 	}()
 	go func() {
-		done <- httpserver.Serve(serving, managementListener, httpManagement, cfg.ShutdownTimeout)
+		done <- httpserver.Serve(serving, b.management, httpManagement, cfg.ShutdownTimeout)
 	}()
-	logger.Info("proxy listening", "address", proxyListener.Addr().String())
-	logger.Info("management listening", "address", managementListener.Addr().String())
+	logger.Info("proxy listening", "address", b.proxy.Addr().String())
+	logger.Info("management listening", "address", b.management.Addr().String())
+	if b.ready != nil {
+		close(b.ready)
+	}
 	select {
 	case <-controller.Fatal():
 		stop()

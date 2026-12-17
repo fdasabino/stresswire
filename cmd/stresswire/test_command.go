@@ -9,6 +9,7 @@ import (
 	"log/slog"
 	"net"
 	"net/http"
+	"net/url"
 	"os"
 	"path/filepath"
 	"strconv"
@@ -39,15 +40,27 @@ func testCommand(parent context.Context, flags *flag.FlagSet, args []string, out
 	if *deadline <= 0 || *deadline > 10*time.Minute || *testID != "" && !resilience.ValidID(*testID) {
 		return invalidInput, invalid(errors.New("--timeout must be positive and at most 10m; --case must be an identifier"))
 	}
-	if *jsonPath != "" && filepath.Clean(*jsonPath) == filepath.Clean(*xmlPath) {
-		return invalidInput, invalid(errors.New("JSON and JUnit require separate output destinations"))
-	}
 	managed := connection.address != "" || connection.tokenPath != "" || *suiteID != ""
 	if managed && (!resilience.ValidID(*suiteID) || project != (projectFlags{})) ||
 		!managed && (project.configPath == "" || project.targetsPath == "" || project.suitePath == "") {
 		return invalidInput, invalid(errors.New("choose --config, --targets and --suite-file, or --management, --token-file and --suite"))
 	}
 
+	return withReports(out, diag, *jsonPath, *xmlPath, func() (resilience.Run, []byte, error) {
+		ctx, cancel := context.WithTimeout(parent, *deadline)
+		defer cancel()
+		if managed {
+			return runManagedTest(ctx, connection, *suiteID, *testID)
+		}
+		report, err := runStandaloneTest(ctx, project, *testID, diag)
+		return report, nil, err
+	})
+}
+
+func withReports(out, diag io.Writer, jsonPath, xmlPath string, execute func() (resilience.Run, []byte, error)) (code exitCode, result error) {
+	if jsonPath != "" && filepath.Clean(jsonPath) == filepath.Clean(xmlPath) {
+		return invalidInput, invalid(errors.New("JSON and JUnit require separate output destinations"))
+	}
 	// Reserve create-only destinations before a suite can call the application.
 	reports := make(map[string]*os.File, 2)
 	defer func() {
@@ -55,7 +68,7 @@ func testCommand(parent context.Context, flags *flag.FlagSet, args []string, out
 			result = errors.Join(result, file.Close(), os.Remove(path))
 		}
 	}()
-	for _, path := range []string{*jsonPath, *xmlPath} {
+	for _, path := range []string{jsonPath, xmlPath} {
 		if path == "" || path == "-" {
 			continue
 		}
@@ -80,30 +93,21 @@ func testCommand(parent context.Context, flags *flag.FlagSet, args []string, out
 		return nil
 	}
 
-	ctx, cancel := context.WithTimeout(parent, *deadline)
-	defer cancel()
-	var report resilience.Run
-	var raw []byte
-	var err error
-	if managed {
-		report, raw, err = runManagedTest(ctx, connection, *suiteID, *testID)
-	} else {
-		report, err = runStandaloneTest(ctx, project, *testID, diag)
-	}
+	report, raw, err := execute()
 	outcome := ok
 	if report.ID != 0 && terminal(report) {
 		outcome = exitForRun(report)
 		var writeErr error
-		if *jsonPath != "" {
-			writeErr = writeReport(*jsonPath, "json", report, raw)
+		if jsonPath != "" {
+			writeErr = writeReport(jsonPath, "json", report, raw)
 		}
-		if *xmlPath != "" {
+		if xmlPath != "" {
 			xmlReport := report
 			var commandErr cliError
 			if errors.As(err, &commandErr) && commandErr.code == cleanupError {
 				xmlReport.Cleanup = "recovery_required"
 			}
-			writeErr = errors.Join(writeErr, writeReport(*xmlPath, "junit", xmlReport, nil))
+			writeErr = errors.Join(writeErr, writeReport(xmlPath, "junit", xmlReport, nil))
 		}
 		fmt.Fprintf(diag, "Run %d · %s · cleanup %s\n", report.ID, report.State, report.Cleanup)
 		writeDiagnostics(diag, report)
@@ -147,6 +151,10 @@ func runStandaloneTest(ctx context.Context, project projectFlags, selected strin
 		return report, fmt.Errorf("bind standalone proxy; check that its configured port is free: %w", err)
 	}
 	defer listener.Close()
+	return runPrivateTest(ctx, listener, settings.Server, document, targets, suite, selected, started, diag)
+}
+
+func runPrivateTest(ctx context.Context, listener net.Listener, server config.Server, document config.Document, targets map[string]url.URL, suite resilience.Suite, selected string, started time.Time, diag io.Writer) (report resilience.Run, result error) {
 	directory, err := os.MkdirTemp("", "stresswire-run-")
 	if err != nil {
 		return report, fmt.Errorf("create private test state: %w", err)
@@ -183,7 +191,7 @@ func runStandaloneTest(ctx context.Context, project projectFlags, selected strin
 		return view.Document, view.Revision.ID
 	}, targets, nil, logger)
 	served := make(chan error, 1)
-	go func() { served <- proxy.Serve(life, listener, settings.Server, handler, logger) }()
+	go func() { served <- proxy.Serve(life, listener, server, handler, logger) }()
 	defer func() {
 		stop()
 		if err := <-served; err != nil {

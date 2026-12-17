@@ -41,6 +41,7 @@ func invalid(err error) error { return cliError{invalidInput, err} }
 
 const help = `Usage: stresswire <command> [flags]
 
+  demo      Run a self-contained local banking resilience experiment
   init      Write a starter configuration, targets and resilience suite
   start     Start the proxy in file or managed mode
   status    Query an authenticated local managed instance
@@ -110,6 +111,8 @@ func dispatch(ctx context.Context, args []string, out, diag io.Writer) (exitCode
 		return ok, validate(flags, rest, out)
 	case "status", "ui", "report":
 		return ok, manageCommand(ctx, name, flags, rest, out, diag)
+	case "demo":
+		return demoCommand(ctx, flags, rest, out, diag)
 	case "test":
 		return testCommand(ctx, flags, rest, out, diag)
 	case "version":

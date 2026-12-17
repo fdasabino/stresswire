@@ -9,6 +9,7 @@ from pathlib import Path
 import re
 import socket
 import subprocess
+import sys
 import tarfile
 import tempfile
 import time
@@ -63,6 +64,19 @@ with tempfile.TemporaryDirectory(prefix="stresswire-onboarding-") as directory:
     started = time.monotonic()
     if args.archive:
         install_archive(args.archive, executable, args.revision)
+        installed = time.monotonic()
+        # The first demonstration uses only the packaged executable. Exclude
+        # download time and keep the external harness out of the measured path.
+        first = subprocess.run([executable, "demo"], cwd=work, env={**os.environ, "PATH": ""},
+                               capture_output=True, encoding="utf-8", timeout=40, check=True)
+        finished = time.monotonic()
+        assert not first.stdout and "Verified resilience passed" in first.stderr
+        assert "cleanup released" in first.stderr and list(work.iterdir()) == [executable]
+        print(first.stderr, flush=True)
+        print(f"D1 rehearsal {args.archive.name} sha256={hashlib.sha256(executable.read_bytes()).hexdigest()} "
+              f"install={installed-started:.3f}s execution={finished-installed:.3f}s "
+              f"first_verified={finished-started:.3f}s", flush=True)
+        subprocess.run([sys.executable, "-B", "tests/cli/demo.py", executable], check=True)
     else:
         subprocess.run(["go", "install", "-mod=readonly", "-trimpath", "./cmd/stresswire"], check=True,
                        env={**os.environ, "GOBIN": directory, "CGO_ENABLED": "0"})
