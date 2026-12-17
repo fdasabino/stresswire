@@ -1,23 +1,23 @@
 {
   "index.html": {
-    "file": "assets/index-CEN7KJe9.js",
+    "file": "assets/index-tBJ-ZQc-.js",
     "name": "index",
     "src": "index.html",
     "isEntry": true,
     "css": [
-      "assets/index-DjcfvGDm.css"
+      "assets/index-C0o4zOPx.css"
     ],
     "assets": [
+      "assets/ibm-plex-mono-latin-400-normal-DMJ8VG8y.woff2",
+      "assets/ibm-plex-mono-latin-400-normal-CvHOgSBP.woff",
+      "assets/ibm-plex-mono-latin-500-normal-DSY6xOcd.woff2",
+      "assets/ibm-plex-mono-latin-500-normal-CB9ihrfo.woff",
       "assets/ibm-plex-sans-latin-400-normal-CDDApCn2.woff2",
       "assets/ibm-plex-sans-latin-400-normal-CYLoc0-x.woff",
       "assets/ibm-plex-sans-latin-500-normal-6ng42L7E.woff2",
       "assets/ibm-plex-sans-latin-500-normal-BgVn5rGT.woff",
       "assets/ibm-plex-sans-latin-600-normal-CuJfVYMP.woff2",
-      "assets/ibm-plex-sans-latin-600-normal-Cu4Hd6ag.woff",
-      "assets/ibm-plex-mono-latin-400-normal-DMJ8VG8y.woff2",
-      "assets/ibm-plex-mono-latin-400-normal-CvHOgSBP.woff",
-      "assets/ibm-plex-mono-latin-500-normal-DSY6xOcd.woff2",
-      "assets/ibm-plex-mono-latin-500-normal-CB9ihrfo.woff"
+      "assets/ibm-plex-sans-latin-600-normal-Cu4Hd6ag.woff"
     ]
   },
   "node_modules/@fontsource/ibm-plex-mono/files/ibm-plex-mono-latin-400-normal.woff": {

@@ -207,10 +207,9 @@ async function journey(browser, width, height, layout) {
       }
       throw new Error("Keyboard could not reach " + locator);
     }
+    // Both step and mode changes move focus on the next animation frame.
+    const editorFocus = page.locator(".author-anchor:focus");
     async function keyboardStep(index) {
-      // The editor moves focus on the next animation frame. Wait for that
-      // transition before the next simulated keystroke.
-      const editorFocus = page.locator(".author-anchor:focus");
       await editorFocus.waitFor();
       await keyboard(btn("Next step"));
       await page.locator(".step-navigator").getByText(new RegExp("^Step " + (index + 1) + " of ")).waitFor();
@@ -372,6 +371,7 @@ async function journey(browser, width, height, layout) {
     await checkCompactActions("guided-assertion-field", field("Expected status"), editorFooter);
     await checkCompactActions("guided-editor", btn("Remove assertion"), editorFooter);
     await keyboard(btn("Advanced editor"));
+    await editorFocus.waitFor();
     assert.equal(await field("Application path").inputValue(), "/snapshot");
     const faultOption = field("Selected assertion").getByRole("option", { name: /Expected fault injected/ });
     await field("Selected assertion").selectOption(await faultOption.getAttribute("value"));
