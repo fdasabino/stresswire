@@ -13,7 +13,7 @@ reports=$(mktemp -d)
 sh examples/ci/run.sh recipes "$reports" --case outage
 ```
 
-Read `$?` immediately. Inspect `$reports/recipes.json` and `$reports/recipes.xml`. For a failing rehearsal use `sh examples/ci/run.sh controls "$reports/wrong" --case wrong-status`. For an inconclusive one use `sh examples/ci/run.sh controls "$reports/missing" --case missing-context`. The control reports are named `controls.json` and `controls.xml`.
+Read `$?` immediately. The Linux runner also uses curl, tar, sha256sum and jq for package and report checks. Inspect `$reports/recipes.json` and `$reports/recipes.xml`. For a failing rehearsal use `sh examples/ci/run.sh controls "$reports/wrong" --case wrong-status`. For an inconclusive one use `sh examples/ci/run.sh controls "$reports/missing" --case missing-context`. The control reports are named `controls.json` and `controls.xml`.
 
 ## How the job protects the gate
 

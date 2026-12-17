@@ -17,7 +17,7 @@ For example, a bank normally returns a balance of 42. During a simulated HTTP 50
 
 ## Try a bank outage locally
 
-**Unreleased D1** adds a self-contained experiment. The published v0.3.0 executable has no `demo` command. After [building D1](docs/install.md#build-the-unreleased-demo), run from the checkout root (use `.\\bin\\stresswire.exe` in PowerShell).
+**Unreleased D1** adds a self-contained experiment. The published v0.3.0 executable has no `demo` command. After [building D1](docs/install.md#build-the-unreleased-demo), run from the checkout root (use `.\bin\stresswire.exe` in PowerShell).
 
 ```sh
 ./bin/stresswire demo

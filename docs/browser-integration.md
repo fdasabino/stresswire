@@ -4,18 +4,17 @@ The management listener serves the local Stresswire console at `/app/`. Its appl
 
 ## Establish a session
 
-For a temporary session on **unreleased D1**, see [demo console access](cli.md#local-demo). For a persistent v0.3.0 experiment, jump to [guided authoring](#author-a-test-in-the-console). To explore a fresh empty catalog, run these commands from the checkout root with ports 8080 and 8082 free. Use a new private state directory. To work with the preconfigured example instead, use `make run-managed`.
+For a temporary session on **unreleased D1**, see [demo console access](cli.md#local-demo). For a persistent v0.3.0 experiment, jump to [guided authoring](#author-a-test-in-the-console). To explore an empty catalog with [the published executable](install.md), use a fresh working directory and free ports 8080 and 8082. The following commands assume a POSIX shell. For a source build, set `export STRESSWIRE_BINARY="$PWD/bin/stresswire"` in the checkout root after `make build`.
 
 ```sh
-make build
-mkdir -m 700 .stresswire
-./bin/stresswire start --db .stresswire/stresswire.db
+mkdir -m 700 .stresswire &&
+  "$STRESSWIRE_BINARY" start --db .stresswire/stresswire.db
 ```
 
-In a second private terminal from the same directory, run the following command. Adjust the management address and token file for a custom instance. Add `--no-open` if you already have the page open.
+In a second private terminal in that directory, set `STRESSWIRE_BINARY` to the same absolute path. Request a one-time code and open the printed URL manually. Adjust the management address and token path for a custom instance.
 
 ```sh
-./bin/stresswire ui --management 127.0.0.1:8082 --token-file .stresswire/management.token
+"$STRESSWIRE_BINARY" ui --no-open --management 127.0.0.1:8082 --token-file .stresswire/management.token
 ```
 
 Enter only the one-time code in **Bootstrap code** and select **Start session**. The browser clears the input, redeems the code and holds the session in tab memory. Run `stresswire ui` again after expiry, reload or restart. **End session** revokes this tab’s session. The management connection and event stream are independent of proxy forwarding. Losing the stream leaves you with historical observations.

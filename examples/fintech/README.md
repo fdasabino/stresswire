@@ -27,7 +27,7 @@ For fixed ports, keep 8080, 8091 and 8092 free. In one terminal run the followin
 python3 examples/fintech/server.py http://127.0.0.1:8080/bank/ledger 8091 8092
 ```
 
-In the installation terminal run the standalone test. JSON goes to stdout. Stop the fixture with Ctrl+C afterward.
+In the installation terminal run the standalone test. JSON goes to stdout. Stop the fixture with Ctrl+C afterward. Python may print `KeyboardInterrupt` when the manual server stops. Check the test exit in the other terminal.
 
 ```sh
 "$STRESSWIRE_BINARY" test --config examples/fintech/stresswire.yaml \

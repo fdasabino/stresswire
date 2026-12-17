@@ -52,13 +52,18 @@ First try the [banking tutorial](first-resilience-test.md). In standalone mode t
 
 Managed mode runs a previously saved suite using its current revision. Add suites in the console or through the managed import API. The command will not import suite files or write catalog state in this mode. If an admission request’s result is uncertain, consult retained history before retrying. An interrupted or timed-out CLI attempts bounded cancellation of an acknowledged run. On a lost connection or process change, it may be unable to confirm cleanup. Inspect the managed instance before re-running.
 
-These commands use a source-built binary and the database from the [legacy banking walkthrough](../examples/resilience/README.md). Import that suite before running the commands. Replace `1` with the ID returned by `test` before using `report`.
+These commands use a source-built binary and the database from the [legacy banking walkthrough](../examples/resilience/README.md). Import that suite before running the commands.
 
 ```sh
 ./bin/stresswire status --management 127.0.0.1:8082 --token-file .stresswire/resilience/management.token
 ./bin/stresswire ui --no-open --management 127.0.0.1:8082 --token-file .stresswire/resilience/management.token
 ./bin/stresswire test --management 127.0.0.1:8082 --token-file .stresswire/resilience/management.token \
   --suite account-resilience --case fallback-and-recovery --json managed-run.json --junit managed-run.xml
+```
+
+Replace `1` with the run ID returned by `test` before using `report`.
+
+```sh
 ./bin/stresswire report --management 127.0.0.1:8082 --token-file .stresswire/resilience/management.token \
   --run 1 --format junit --output retained-run.xml
 ```

@@ -51,6 +51,7 @@ jobs:
         id: run
         shell: bash
         run: |
+          # The driver owns the two loopback fixtures and cleans up on exit.
           project=recipes
           if [[ "$EXPERIMENT" != outage ]]; then project=controls; fi
           reports=$(mktemp -d)
@@ -75,6 +76,7 @@ jobs:
           CODE: ${{ steps.run.outputs.code }}
           BASE: ${{ steps.run.outputs.base }}
         run: |
+          # Export success alone does not establish a verified result.
           if [[ -z "$CODE" ]]; then echo 'Missing execution status' >&2; exit 1; fi
           if [[ "$CODE" != 0 ]]; then exit "$CODE"; fi
           test "$EXPERIMENT" = outage
