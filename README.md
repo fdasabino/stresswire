@@ -6,24 +6,24 @@ For example, a bank normally returns a balance of 42. During a simulated HTTP 50
 
 ## Install
 
-[Install the v0.3.0 Developer Preview](docs/install.md) for macOS (Apple silicon or Intel), Linux (arm64 or amd64) or Windows x64. The native executable includes the console. No Go or Node.js installation is needed to run it.
+[Install the v0.4.0 Developer Preview](docs/install.md) for macOS (Apple silicon or Intel), Linux (arm64 or amd64) or Windows x64. The native executable includes the console. No Go or Node.js installation is needed to run it.
 
 | Goal | Start here |
 | --- | --- |
-| Run a local experiment on v0.3.0 | [Verified bank outage](docs/first-resilience-test.md) using the packaged runner and a synthetic Go fixture |
+| Run a local experiment on v0.4.0 | [Verified bank outage](docs/first-resilience-test.md) using the packaged runner and a synthetic Go fixture |
 | Test my application | [Route one dependency](docs/integration-recipes.md) with [Go](examples/ecommerce/README.md), [Node.js / TypeScript](examples/ai-fallback/README.md) or [Python](examples/fintech/README.md) |
 | Use the console | [Connect, author a test and inspect a run](docs/browser-integration.md) |
 | Require a passing test in CI | [Packaged GitHub Actions example](docs/ci-resilience.md) and [JSON / JUnit evidence](docs/reports.md) |
 
 ## Try a bank outage locally
 
-**Unreleased D1** adds a self-contained experiment. The published v0.3.0 executable has no `demo` command. After [building D1](docs/install.md#build-the-unreleased-demo), run from the checkout root (use `.\bin\stresswire.exe` in PowerShell).
+In the directory containing the verified executable, run this command. In PowerShell use `.\stresswire.exe demo`.
 
 ```sh
-./bin/stresswire demo
+./stresswire demo
 ```
 
-The embedded application, proxy and bank run on temporary loopback ports. Expect a verified pass and exit 0. Try `./bin/stresswire demo --case missing-context` for an intentional inconclusive result (exit 3). Use `./bin/stresswire demo --console` in a private terminal to inspect a fresh run. [Demo exports and shutdown](docs/cli.md#local-demo)
+The embedded application, proxy and bank run on temporary loopback ports. Expect a verified pass and exit 0. Try `./stresswire demo --case missing-context` for an intentional inconclusive result (exit 3). Use `./stresswire demo --console` in a private terminal to inspect a fresh run. [Demo exports and shutdown](docs/cli.md#local-demo)
 
 ## Reference
 

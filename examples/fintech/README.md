@@ -8,7 +8,7 @@ GET `/balance` calls `/bank/ledger`. The [Python handler](server.py) uses `get_a
 
 ## Run the fixture
 
-Use Python 3 (tested on 3.9.6) with the standard library. First, [install v0.3.0](../../docs/install.md). From the repository root in the POSIX installation shell, the following command starts the app and provider, runs the test and stops both processes.
+Use Python 3 (tested on 3.9.6) with the standard library. First, [install v0.4.0](../../docs/install.md). From the repository root in the POSIX installation shell, the following command starts the app and provider, runs the test and stops both processes.
 
 ```sh
 reports=$(mktemp -d)

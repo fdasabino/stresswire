@@ -1,6 +1,6 @@
 # Verified banking recipes
 
-Run these examples from the repository root with Go 1.27.5 and a POSIX shell. Use the [installed v0.3.0 executable](../../../docs/install.md) with `STRESSWIRE_BINARY` set in this shell. For a source build, unset that variable and run `make build` first. All traffic stays on loopback and uses synthetic data.
+Run these examples from the repository root with Go 1.27.5 and a POSIX shell. Use the [installed v0.4.0 executable](../../../docs/install.md) with `STRESSWIRE_BINARY` set in this shell. For a source build, unset that variable and run `make build` first. All traffic stays on loopback and uses synthetic data.
 
 ```sh
 reports=$(mktemp -d)

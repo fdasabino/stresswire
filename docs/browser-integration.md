@@ -4,7 +4,7 @@ The management listener serves the local Stresswire console at `/app/`. Its appl
 
 ## Establish a session
 
-For a temporary session on **unreleased D1**, see [demo console access](cli.md#local-demo). For a persistent v0.3.0 experiment, jump to [guided authoring](#author-a-test-in-the-console). To explore an empty catalog with [the published executable](install.md), use a fresh working directory and free ports 8080 and 8082. The following commands assume a POSIX shell. For a source build, set `export STRESSWIRE_BINARY="$PWD/bin/stresswire"` in the checkout root after `make build`.
+For a temporary session on **v0.4.0**, see [demo console access](cli.md#local-demo). For a persistent v0.4.0 experiment, jump to [guided authoring](#author-a-test-in-the-console). To explore an empty catalog with [the published executable](install.md), use a fresh working directory and free ports 8080 and 8082. The following commands assume a POSIX shell. For a source build, set `export STRESSWIRE_BINARY="$PWD/bin/stresswire"` in the checkout root after `make build`.
 
 ```sh
 mkdir -m 700 .stresswire &&
@@ -54,7 +54,7 @@ For a resilience experiment, stop the example first. Follow the [banking tutoria
 
 ## Author a test in the console
 
-Use the [installed v0.3.0 executable](install.md) and the [matching checkout](first-resilience-test.md#run-the-verified-outage). The commands here use a POSIX shell. For a source build, set `export STRESSWIRE_BINARY="$PWD/bin/stresswire"` in the checkout root. Stop other tutorial processes before reusing ports.
+Use the [installed v0.4.0 executable](install.md) and the [matching checkout](first-resilience-test.md#run-the-verified-outage). The commands here use a POSIX shell. For a source build, set `export STRESSWIRE_BINARY="$PWD/bin/stresswire"` in the checkout root. Stop other tutorial processes before reusing ports.
 
 Start the [synthetic application](../examples/resilience/README.md) with `go run ./examples/resilience` unless it is already running. For the banking recipes, use a fresh managed database and the [recipe catalog](../examples/resilience/recipes/stresswire.yaml). In a second terminal from the checkout, run
 

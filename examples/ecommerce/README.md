@@ -8,7 +8,7 @@ GET `/checkout` calls `/payments/authorize`. The service strips `/payments` befo
 
 ## Run the fixture
 
-Use Go 1.27.5 and [install v0.3.0](../../docs/install.md). From the repository root in the POSIX installation shell, the following command starts the app and provider, runs the test and stops both processes.
+Use Go 1.27.5 and [install v0.4.0](../../docs/install.md). From the repository root in the POSIX installation shell, the following command starts the app and provider, runs the test and stops both processes.
 
 ```sh
 reports=$(mktemp -d)

@@ -1,10 +1,10 @@
 # Run your first Stresswire test
 
-This walkthrough uses the **published v0.3.0 executable** and a synthetic app. If you have an unreleased D1 build, [the embedded demo](cli.md#local-demo) runs the same outage without the fixture. Already have a test app? [Connect one dependency](integration-recipes.md).
+This walkthrough uses the **published v0.4.0 executable** and a synthetic app. [The embedded demo](cli.md#local-demo) runs the same outage without the fixture. Already have a test app? [Connect one dependency](integration-recipes.md).
 
 ## Run the verified outage
 
-[Install the executable](install.md) and keep `STRESSWIRE_BINARY` set in that shell. Obtain the [matching example source](https://github.com/fdasabino/stresswire/tree/v0.3.0) with `git clone --branch v0.3.0 --depth 1 https://github.com/fdasabino/stresswire.git` or use an existing matching checkout. Run the following from the repository root. Go 1.27.5 builds the sample application and bank. The first build can download modules.
+[Install the executable](install.md) and keep `STRESSWIRE_BINARY` set in that shell. Obtain the [matching example source](https://github.com/fdasabino/stresswire/tree/v0.4.0) with `git clone --branch v0.4.0 --depth 1 https://github.com/fdasabino/stresswire.git` or use an existing matching checkout. Run the following from the repository root. Go 1.27.5 builds the sample application and bank. The first build can download modules.
 
 ### macOS or Linux
 

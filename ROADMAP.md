@@ -43,12 +43,14 @@ Milestone closed on 14 December 2026. The [publication record](docs/release-publ
 - Improve the typographic hierarchy of headings, labels and supporting text.
 - Make progress through the workflow clearer.
 
-## v0.4.0 developer adoption · Unreleased
+## v0.4.0 developer adoption · Developer Preview
+
+[Published on 17 December 2026](https://github.com/fdasabino/stresswire/releases/tag/v0.4.0) from `07bb59bbf24bd7123c69e961413388f474771938`. [Publication record](docs/release-publication-v0.4.0.md)
 
 | Work | Status | Evidence and scope |
 | --- | --- | --- |
 | D1 · First local resilience experiment | Complete | [Implementation and closure](https://github.com/fdasabino/stresswire/pull/18), [demo commands](docs/cli.md#local-demo), [native verification](docs/platform-compatibility.md#d1-native-demo-verification) |
 | D2 · Developer documentation and adoption | Complete | [PR #19](https://github.com/fdasabino/stresswire/pull/19), [native installation](docs/install.md), [first verified test](docs/first-resilience-test.md), [integration guides](docs/integration-recipes.md), [packaged CI](docs/ci-resilience.md) and [accepted revision check](https://github.com/fdasabino/stresswire/actions/runs/50045909914) |
-| D3 · Developer Preview release preparation | Candidate preparation | [Package verification](docs/distribution.md#candidate-verification), [release gates](docs/release-readiness.md#publication-sequence) and [preview notes](docs/release-notes-v0.4.0.md). Publication requires approval. |
+| D3 · Developer Preview release preparation | Complete | [PR #21](https://github.com/fdasabino/stresswire/pull/21), [Package verification](docs/distribution.md#candidate-verification), [release gates](docs/release-readiness.md#publication-sequence) and [preview notes](docs/release-notes-v0.4.0.md). |
 
-Five minutes is a first-use target. Automated native rehearsals exclude download and human interaction. Independent usability studies remain part of beta and release validation. Tagging and publication require separate approval. E3, D4 and Finton integration remain deferred.
+Five minutes is a first-use target. Automated native rehearsals exclude download and human interaction. Independent usability studies remain part of beta and release validation. E3, D4 and Finton integration remain deferred.

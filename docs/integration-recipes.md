@@ -1,6 +1,6 @@
 # Connect your application
 
-Use a disposable test environment with synthetic data. Pick one safe application endpoint and one dependency whose failure has a predictable fallback. The [first test](first-resilience-test.md) provides a working example for v0.3.0.
+Use a disposable test environment with synthetic data. Pick one safe application endpoint and one dependency whose failure has a predictable fallback. The [first test](first-resilience-test.md) provides a working example for v0.4.0.
 
 ## Route one dependency
 

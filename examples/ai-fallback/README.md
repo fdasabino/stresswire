@@ -8,7 +8,7 @@ GET `/answer` calls `/provider/generate`. The [TypeScript handler](server.ts) re
 
 ## Run the fixture
 
-Use Node.js 26 (CI uses 26.15.0) with direct TypeScript execution. First, [install v0.3.0](../../docs/install.md). From the repository root in the POSIX installation shell, the following command starts the app and provider, runs the test and stops both processes.
+Use Node.js 26 (CI uses 26.15.0) with direct TypeScript execution. First, [install v0.4.0](../../docs/install.md). From the repository root in the POSIX installation shell, the following command starts the app and provider, runs the test and stops both processes.
 
 ```sh
 reports=$(mktemp -d)

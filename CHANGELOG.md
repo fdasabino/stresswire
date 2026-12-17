@@ -1,8 +1,8 @@
 # Changelog
 
-## [v0.4.0 · Developer Preview candidate](docs/release-notes-v0.4.0.md) · Unpublished
+## [v0.4.0 · Developer Preview](docs/release-notes-v0.4.0.md) · 17 December 2026
 
-Self-contained local experiments, developer onboarding and stronger verification of native packages. The published v0.3.0 binary predates `demo`.
+Run a self-contained banking experiment with `stresswire demo`, inspect its evidence with `--console` and export JSON or JUnit reports. This preview adds installation and integration guides, a packaged GitHub Actions example and stronger verification of native archives and licence inventories. [Publication record](docs/release-publication-v0.4.0.md)
 
 ## [v0.3.0 · Developer Preview](docs/release-notes-v0.3.0.md) · 17 December 2026
 
