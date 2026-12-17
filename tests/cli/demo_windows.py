@@ -1,5 +1,6 @@
-"""Drive the packaged demo in a native Windows pseudoconsole without logging credentials."""
+"""Drive the packaged demo in a native Windows console without logging credentials."""
 
+from contextlib import ExitStack
 import ctypes as c
 from ctypes import wintypes as w
 import json
@@ -10,25 +11,11 @@ import socket
 import subprocess
 import sys
 import tempfile
-import threading
-
-
-class StartupInfoEx(c.Structure):
-    _fields_ = [("cb", w.DWORD), ("reserved", w.LPWSTR), ("desktop", w.LPWSTR),
-                ("title", w.LPWSTR), ("settings", w.DWORD * 8), ("show", w.WORD),
-                ("reserved_size", w.WORD), ("reserved_bytes", c.c_void_p),
-                ("stdin", w.HANDLE), ("stdout", w.HANDLE), ("stderr", w.HANDLE),
-                ("attributes", c.c_void_p)]
-
-
-class ProcessInfo(c.Structure):
-    _fields_ = [("process", w.HANDLE), ("thread", w.HANDLE), ("pid", w.DWORD), ("tid", w.DWORD)]
+import time
 
 
 kernel = c.WinDLL("kernel32", use_last_error=True)
-PSEUDOCONSOLE = 0x00020016
-CREATE_UNICODE_ENVIRONMENT = 0x400
-EXTENDED_STARTUPINFO_PRESENT = 0x00080000
+CTRL_C_EVENT = 0
 
 
 def check(ok):
@@ -84,71 +71,64 @@ def exercise(binary, root):
                                   text=True, timeout=20).strip()
     subprocess.run(["icacls", root, "/inheritance:r", "/grant:r", f"*{sid}:(OI)(CI)F"],
                    stdout=subprocess.DEVNULL, check=True, timeout=20)
-    read_in, write_in = os.pipe()
-    read_out, write_out = os.pipe()
-    console = w.HANDLE()
-    # COORD is two packed 16-bit integers. ConPTY owns the console handles after creation.
-    hr = kernel.CreatePseudoConsole(200 | (40 << 16), w.HANDLE(msvcrt.get_osfhandle(read_in)),
-                                    w.HANDLE(msvcrt.get_osfhandle(write_out)), 0, c.byref(console))
-    if hr:
-        raise OSError(f"CreatePseudoConsole failed: {hr:#x}")
-    os.close(read_in)
-    os.close(write_out)
-    ready = threading.Event()
-
-    def drain():
-        pending = b""
-        with os.fdopen(read_out, "rb", buffering=0) as reader:
-            while chunk := reader.read(4096):
-                pending = (pending + chunk)[-8192:]
-                if b"One-time code" in pending and b"Open Run history" in pending:
-                    ready.set()
-
-    reader = threading.Thread(target=drain, daemon=True)
-    reader.start()
-    info, proc = StartupInfoEx(), ProcessInfo()
-    info.cb = c.sizeof(info)
-    size = c.c_size_t()
-    kernel.InitializeProcThreadAttributeList(None, 1, 0, c.byref(size))
-    attributes = c.create_string_buffer(size.value)
-    check(kernel.InitializeProcThreadAttributeList(attributes, 1, 0, c.byref(size)))
+    # Never broadcast a control event to the CI agent. Allocate a console
+    # exclusively for this driver and the demo, with real device handles.
+    kernel.FreeConsole()
+    check(kernel.AllocConsole())
     try:
-        check(kernel.UpdateProcThreadAttribute(attributes, 0, PSEUDOCONSOLE, console,
-                                               c.c_size_t(c.sizeof(console)), None, None))
-        info.attributes = c.addressof(attributes)
-        command = c.create_unicode_buffer(subprocess.list2cmdline([str(binary), "demo", "--console"]))
-        env = dict(os.environ, TEMP=str(root), TMP=str(root), PATH="")
-        block = c.create_unicode_buffer("".join(f"{k}={v}\0" for k, v in sorted(env.items(), key=lambda x: x[0].upper())) + "\0")
-        check(kernel.CreateProcessW(str(binary), command, None, None, False,
-                                    EXTENDED_STARTUPINFO_PRESENT | CREATE_UNICODE_ENVIRONMENT,
-                                    block, str(root), c.byref(info), c.byref(proc)))
-        try:
-            assert ready.wait(30), "interactive login did not become ready"
-            ports = inspect_state(proc.pid, root)
-            # Send the Ctrl+C input byte to the console host, never terminate to simulate success.
-            os.write(write_in, b"\x03")
-            assert kernel.WaitForSingleObject(w.HANDLE(proc.process), 15000) == 0, "Ctrl+C shutdown timeout"
-            status = w.DWORD()
-            check(kernel.GetExitCodeProcess(w.HANDLE(proc.process), c.byref(status)))
-            assert status.value == 130, f"unexpected Ctrl+C exit {status.value}"
-            assert not list(root.iterdir()), "private state survived Ctrl+C"
-            for port in ports:
-                with socket.socket() as sock:
-                    sock.settimeout(1)
-                    assert sock.connect_ex(("127.0.0.1", port)) != 0, "listener survived shutdown"
-            print("D1 Windows ConPTY Ctrl+C exit 130, all four listeners released and private state removed")
-        finally:
-            handle = w.HANDLE(proc.process)
-            if kernel.WaitForSingleObject(handle, 0) == 258:
-                kernel.TerminateProcess(handle, 1)
-                kernel.WaitForSingleObject(handle, 5000)
-            kernel.CloseHandle(handle)
-            kernel.CloseHandle(w.HANDLE(proc.thread))
+        # Clear any inherited ignore flag. The driver's handler is process-local.
+        check(kernel.SetConsoleCtrlHandler(None, False))
+
+        @c.WINFUNCTYPE(w.BOOL, w.DWORD)
+        def handle(event):
+            return event == CTRL_C_EVENT
+
+        check(kernel.SetConsoleCtrlHandler(handle, True))
+        with ExitStack() as devices:
+            keyboard = os.open("CONIN$", os.O_RDONLY | os.O_BINARY)
+            devices.callback(os.close, keyboard)
+            screen = os.open("CONOUT$", os.O_RDWR | os.O_BINARY)
+            devices.callback(os.close, screen)
+            proc = subprocess.Popen([binary, "demo", "--console"], cwd=root,
+                                    stdin=keyboard, stdout=screen, stderr=screen,
+                                    env=dict(os.environ, TEMP=str(root), TMP=str(root), PATH=""))
+            try:
+                output = w.HANDLE(msvcrt.get_osfhandle(screen))
+                wait_for_prompt(proc, output)
+                ports = inspect_state(proc.pid, root)
+                processes = (w.DWORD * 8)()
+                count = kernel.GetConsoleProcessList(processes, len(processes))
+                assert count == 2 and set(processes[:count]) == {os.getpid(), proc.pid}
+                check(kernel.GenerateConsoleCtrlEvent(CTRL_C_EVENT, 0))
+                code = proc.wait(timeout=15)
+                assert code == 130, f"unexpected Ctrl+C exit {code}"
+                assert not list(root.iterdir()), "private state survived Ctrl+C"
+                for port in ports:
+                    with socket.socket() as sock:
+                        sock.settimeout(1)
+                        assert sock.connect_ex(("127.0.0.1", port)) != 0, "listener survived shutdown"
+            finally:
+                if proc.poll() is None:
+                    proc.kill()
+                    proc.wait(timeout=5)
     finally:
-        kernel.DeleteProcThreadAttributeList(attributes)
-        kernel.ClosePseudoConsole(console)
-        os.close(write_in)
-        reader.join(timeout=5)
+        kernel.FreeConsole()
+    print("D1 Windows interactive CTRL_C_EVENT exit 130, four listeners released and private state removed")
+
+
+def wait_for_prompt(proc, output):
+    # Check the screen buffer directly. Never copy a credential to the test log.
+    text = c.create_unicode_buffer(8192)
+    read = w.DWORD()
+    deadline = time.monotonic() + 30
+    while time.monotonic() < deadline:
+        assert proc.poll() is None, f"demo ended early: {proc.returncode}"
+        check(kernel.ReadConsoleOutputCharacterW(output, text, len(text), 0, c.byref(read)))
+        compact = "".join(text[:read.value].split())
+        if "One-timecode" in compact and "OpenRunhistory" in compact:
+            return
+        time.sleep(0.1)
+    raise TimeoutError("interactive login did not become ready")
 
 
 if __name__ == "__main__":
