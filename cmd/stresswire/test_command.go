@@ -2,6 +2,7 @@ package main
 
 import (
 	"context"
+	"database/sql"
 	"errors"
 	"flag"
 	"fmt"
@@ -154,7 +155,17 @@ func runStandaloneTest(ctx context.Context, project projectFlags, selected strin
 	return runPrivateTest(ctx, listener, settings.Server, document, targets, suite, selected, started, diag)
 }
 
+// database/sql can finish an automatic rollback before Commit sees cancellation.
+// Retain the transaction error and any explicit cleanup failure alongside the cause.
+func privateRunError(ctx context.Context, err error) error {
+	if errors.Is(err, sql.ErrTxDone) && ctx.Err() != nil {
+		return errors.Join(ctx.Err(), err)
+	}
+	return err
+}
+
 func runPrivateTest(ctx context.Context, listener net.Listener, server config.Server, document config.Document, targets map[string]url.URL, suite resilience.Suite, selected string, started time.Time, diag io.Writer) (report resilience.Run, result error) {
+	defer func() { result = privateRunError(ctx, result) }()
 	directory, err := os.MkdirTemp("", "stresswire-run-")
 	if err != nil {
 		return report, fmt.Errorf("create private test state: %w", err)
