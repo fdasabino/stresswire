@@ -45,7 +45,7 @@ Milestone closed on 14 December 2026. The [publication record](docs/release-publ
 
 ## v0.4.0 developer adoption · Developer Preview
 
-[Published on 17 December 2026](https://github.com/fdasabino/stresswire/releases/tag/v0.4.0) from `07bb59bbf24bd7123c69e961413388f474771938`.
+[Published on 17 December 2026](https://github.com/fdasabino/stresswire/releases/tag/v0.4.0) from `07bb59bbf24bd7123c69e961413388f474771938`. [Publication record](docs/release-publication-v0.4.0.md)
 
 | Work | Status | Evidence and scope |
 | --- | --- | --- |
