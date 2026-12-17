@@ -1,6 +1,6 @@
 # Release readiness
 
-Stresswire v0.1.0 is a published Apache 2.0 Developer Preview. The original release, archives and checksums are recorded in the publication report. Use the candidate gates below for subsequent releases. [Public release](https://github.com/fdasabino/stresswire/releases/tag/v0.1.0) · [Publication record](checkpoint-g3-report.md)
+The latest published Developer Preview is [v0.3.0](release-notes-v0.3.0.md). Use the gates below to prepare [v0.4.0](release-notes-v0.4.0.md). The first preview has a historical publication record. [First public release](https://github.com/fdasabino/stresswire/releases/tag/v0.1.0) · [Publication record](checkpoint-g3-report.md)
 
 | Gate | State |
 | --- | --- |
@@ -26,3 +26,13 @@ The source audit used the original licence files and generated bundled notices. 
 ## Before public distribution
 
 Approve the final release revision and platform support wording. Build the public artifacts from that revision, regenerate checksums and SBOMs, and verify those exact artifacts. Public tagging and distribution require separate approval. [Distribution procedure](distribution.md), [remaining verification limits](checkpoint-g1-report.md#remaining-release-blockers-and-operator-actions)
+
+## Publication sequence
+
+1. **Freeze.** Record the clean reviewed main commit and tree, hosted checks, tag targets and existing release asset IDs and hashes. Confirm the new version is unused. Run two separate versioned platform dispatches at that commit. Reject a moved head. Archive the original workflow ZIP, payload, job URLs, toolchain and runner versions before the 30-day CI retention window expires.
+2. **Compare.** Verify both [candidate payloads](distribution.md#candidate-verification). Compare the five archives and `SHA256SUMS` byte for byte. The outer workflow ZIP can have different transport metadata. Record both ZIP hashes separately. Stop on any payload discrepancy. Keep the first reviewed bytes for publication.
+3. **Exercise.** Require five green native jobs, verified outage and inconclusive control, authenticated console exports, cleanup and the packaged Linux gate. Rehearse the [upgrade procedure](release-notes-v0.4.0.md#upgrading-from-an-earlier-preview) from v0.1.0, v0.1.1, v0.2.0 and v0.3.0 on private copies. Preserve suite and catalog revisions, original outcomes and redaction. Verify rollback using untouched backups.
+4. **Stop for approval.** Present the exact SHA, digests, native and upgrade evidence, notes, limitations and recommendation. A candidate workflow grants no authority to create a tag or release.
+5. **Only after explicit approval**, tag the reviewed SHA and verify its resolved commit. Stage a GitHub Developer Preview prerelease with the five original archives and checksum file. Check asset names, lengths and hashes against the first reviewed set. Never replace historical tags or assets.
+6. **After publication**, download all six public files into an empty directory. Compare bytes and GitHub asset digests with the approved set. Repeat native installation and demo checks. Confirm the tag target, prerelease flag, prior release inventory and absence of unexpected assets. Halt promotion on any discrepancy.
+7. **Align public references.** Update the installer manifest digest, version, revision, archive links, README, example instructions and CLI availability. Pin the packaged workflow to the reviewed fixture SHA, version and Linux amd64 archive digest together. Run it against the public download, including negative controls. Update the changelog and publication record. These references depend on hashes produced after the source freeze. Keep the original tag and packages unchanged.

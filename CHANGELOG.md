@@ -1,5 +1,13 @@
 # Changelog
 
+## [v0.4.0 · Developer Preview candidate](docs/release-notes-v0.4.0.md) · Unpublished
+
+Self-contained local experiments, developer onboarding and stronger verification of native packages. The published v0.3.0 binary predates `demo`.
+
+## [v0.3.0 · Developer Preview](docs/release-notes-v0.3.0.md) · 17 December 2026
+
+The embedded console gained guided onboarding and test authoring, authenticated report downloads, retained evidence lookup and accessible compact layouts.
+
 ## [v0.2.0 · Developer Preview](docs/release-publication-v0.2.0.md) · 14 December 2026
 
 Verified cases now require evidence of the intended fault, application behaviour and recovery. Step diagnostics explain gaps in dependency evidence. The [release notes](docs/release-notes-v0.2.0.md) cover compatibility and three repeatable banking recipes.

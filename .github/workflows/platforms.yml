@@ -6,7 +6,7 @@ name: Release platform verification
   workflow_dispatch:
     inputs:
       version:
-        description: Optional candidate version, for example v0.1.1
+        description: Optional candidate version, for example v0.4.0
         type: string
         required: false
 
@@ -15,6 +15,8 @@ permissions:
 
 jobs:
   package:
+    outputs:
+      manifest: ${{ steps.package.outputs.manifest }}
     runs-on: ubuntu-24.04
     timeout-minutes: 15
     env:
@@ -29,15 +31,26 @@ jobs:
       - run: go mod download
       - run: go mod verify
       - name: Build and verify all five CGO-free release archives
+        id: package
+        shell: bash
         env:
           CANDIDATE_VERSION: ${{ inputs.version }}
         run: |
           test -z "$(git status --porcelain --untracked-files=all)"
-          args=(--out "$RUNNER_TEMP/stresswire-release")
+          python3 -c 'import platform,zlib; print(platform.python_version(),zlib.ZLIB_RUNTIME_VERSION)'
+          echo "$ImageOS $ImageVersion"
+          go version
+          output="$RUNNER_TEMP/stresswire-release"
+          args=(--out "$RUNNER_TEMP/build")
           if [[ -n "$CANDIDATE_VERSION" ]]; then args+=(--version "$CANDIDATE_VERSION"); fi
           python3 scripts/release.py "${args[@]}"
-          cd "$RUNNER_TEMP/stresswire-release"
+          mkdir "$output"
+          cp "$RUNNER_TEMP/build/"{*.tar.gz,*.zip,SHA256SUMS} "$output/"
+          python3 -B scripts/verify_release.py "$output" --revision "$GITHUB_SHA" --version "$CANDIDATE_VERSION"
+          python3 -B scripts/test_verify_release.py "$output" "$GITHUB_SHA" "$CANDIDATE_VERSION"
+          cd "$output"
           sha256sum --check SHA256SUMS
+          echo "manifest=$(sha256sum SHA256SUMS | cut -d' ' -f1)" >> "$GITHUB_OUTPUT"
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: release-candidate-${{ github.sha }}
@@ -46,7 +59,7 @@ jobs:
             ${{ runner.temp }}/stresswire-release/*.zip
             ${{ runner.temp }}/stresswire-release/SHA256SUMS
           if-no-files-found: error
-          retention-days: 7
+          retention-days: 30
   native:
     needs: package
     strategy:
@@ -94,6 +107,9 @@ jobs:
           name: release-candidate-${{ github.sha }}
           path: ${{ runner.temp }}/stresswire-release
       - name: Verify the exact candidate archive on the native platform
+        env:
+          CANDIDATE_VERSION: ${{ inputs.version }}
+          MANIFEST_SHA: ${{ needs.package.outputs.manifest }}
         shell: bash
         run: |
           platform="$(go env GOHOSTOS)-$(go env GOHOSTARCH)"
@@ -101,4 +117,25 @@ jobs:
           test "$#" -eq 1
           test -f "$1"
           if [ "$RUNNER_OS" = Windows ]; then python=python; else python=python3; fi
-          "$python" scripts/smoke-onboarding.py --archive "$1" --revision "$GITHUB_SHA"
+          "$python" -B scripts/smoke-onboarding.py --archive "$1" --revision "$GITHUB_SHA" \
+            --version "$CANDIDATE_VERSION" --manifest-sha256 "$MANIFEST_SHA"
+          install_dir="$(mktemp -d)"
+          if [ "$RUNNER_OS" = Windows ]; then
+            "$python" -m zipfile -e "$1" "$install_dir"
+            executable="$install_dir/$platform/stresswire.exe"
+          else
+            tar -xzf "$1" -C "$install_dir"
+            executable="$install_dir/$platform/stresswire"
+          fi
+          "$executable" version --json
+          "$executable" demo
+          if [ "$platform" = linux-amd64 ]; then
+            export STRESSWIRE_BINARY="$executable"
+            python3 -B tests/cli/recipes.py
+            reports="$(mktemp -d)"
+            sh examples/ci/run.sh recipes "$reports" --case outage
+            test -s "$reports/recipes.xml"
+            jq -e '.suite == "bank-recipes" and .state == "passed" and .cleanup == "released"
+              and (.tests | length) == 1 and .tests[0].definition.id == "outage"
+              and .tests[0].intent == "verified" and .tests[0].state == "passed"' "$reports/recipes.json"
+          fi

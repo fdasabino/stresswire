@@ -10,18 +10,30 @@ go mod verify
 (cd web && npm ci --ignore-scripts --no-audit --no-fund)
 make web-verify
 test -z "$(git status --porcelain --untracked-files=all)" && \
-  python3 scripts/release.py --version v0.3.0 --out dist/v0.3.0
+  python3 scripts/release.py --version v0.4.0 --out dist/v0.4.0
 ```
 
 The builder uses `CGO_ENABLED=0`, `-mod=readonly` and `-trimpath`. It includes the checked-in reproducible web bundle. Run the frontend verification before packaging. The bootstrap process can obtain Go modules and frontend dev tooling from the pinned manifests. Node is unnecessary for running the released executable.
 
-Versioned archives are named `stresswire-<version>-<os>-<architecture>`, with `.tar.gz` for macOS/Linux and `.zip` for Windows. `--version` requires a clean checkout and takes a version such as `v0.3.0` independently of a Git tag. Omit it for commit-named development archives. Unversioned output built from a modified tree gets a `-local` marker. `BUILDINFO.json` and `stresswire version --json` record the full revision and modified status and include the product version on a versioned build.
+Versioned archives are named `stresswire-<version>-<os>-<architecture>`, with `.tar.gz` for macOS/Linux and `.zip` for Windows. `--version` requires a clean checkout and takes a version such as `v0.4.0` independently of a Git tag. Omit it for commit-named development archives. Unversioned output built from a modified tree gets a `-local` marker. `BUILDINFO.json` and `stresswire version --json` record the full revision and modified status and include the product version on a versioned build.
 
 Each archive contains the executable, project licence and notice, embedded-browser notices, Go runtime and linked-module notices, `BUILDINFO.json` and an SPDX 2.3 JSON SBOM. Use the [native installation guide](install.md) for executable verification against the published manifest. For a complete local candidate, run `shasum -a 256 -c SHA256SUMS` or `sha256sum -c SHA256SUMS` in its archive directory and compare the results with the reviewed digests.
 
 Archives use sorted names and fixed archive metadata. Reproduction requires identical source, Go toolchain, build configuration and compression tooling. [First-test tutorial](first-resilience-test.md), [SPDX 2.3 package fields](https://spdx.github.io/spdx-spec/v2.3.1/package-information/)
 
 The [release platform workflow](../.github/workflows/platforms.yml) verifies candidate archives for stabilization and release branches. Its manual dispatch accepts an optional version for a candidate build. The package job shares one checksummed archive set with all five native verification jobs. Use the workflow run ID, full commit SHA and manifest to identify the reviewed artifacts.
+
+## Candidate verification
+
+Use the [platform workflow](../.github/workflows/platforms.yml) with the explicit version input `v0.4.0` on green main. A push build uses commit names. Verify the run's actual commit. For a downloaded bundle, first check its ZIP digest against the workflow artifact record. Keep the six files together in a fresh directory. On the clean source checkout with its verified Go modules, set `REVISION`, `MANIFEST_SHA` and `PAYLOAD` from the independent review record.
+
+```sh
+python3 -B scripts/verify_release.py "$PAYLOAD" --revision "$REVISION" \
+  --version v0.4.0 --manifest-sha256 "$MANIFEST_SHA"
+python3 -B scripts/test_verify_release.py "$PAYLOAD" "$REVISION" v0.4.0
+```
+
+The Python standard-library verifier checks all five archives without running their programs. It compares binary build settings, linked modules, inventory relationships and original notices against the source and build toolchain. Each native job also checks its independently supplied version, manifest digest, executable metadata and real installation. Only execute trusted packages after successful verification. See the [approval and publication sequence](release-readiness.md#publication-sequence).
 
 ## Docker
 

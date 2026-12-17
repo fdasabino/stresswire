@@ -3,6 +3,7 @@ package main
 import (
 	"bytes"
 	"context"
+	"database/sql"
 	"encoding/json/v2"
 	"encoding/xml"
 	"errors"
@@ -31,6 +32,33 @@ import (
 	"github.com/fdasabino/stresswire/internal/resilience"
 	"go.yaml.in/yaml/v3"
 )
+
+func TestPrivateRunError(t *testing.T) {
+	expired, cancel := context.WithTimeout(t.Context(), 0)
+	defer cancel()
+	stopped, stop := context.WithCancel(t.Context())
+	stop()
+	rollback := fmt.Errorf("commit: %w", sql.ErrTxDone)
+	for _, tc := range []struct {
+		ctx        context.Context
+		err, cause error
+	}{
+		{expired, rollback, context.DeadlineExceeded},
+		{stopped, rollback, context.Canceled},
+		{t.Context(), rollback, nil},
+		{expired, io.ErrUnexpectedEOF, nil},
+		{expired, nil, nil},
+	} {
+		got := privateRunError(tc.ctx, tc.err)
+		if !errors.Is(got, tc.err) || (tc.cause == nil && got != tc.err) || (tc.cause != nil && !errors.Is(got, tc.cause)) {
+			t.Errorf("error %v, want %v with cause %v", got, tc.err, tc.cause)
+		}
+	}
+	var explicit cliError
+	if !errors.As(privateRunError(expired, cleanupFailure(rollback, io.ErrClosedPipe)), &explicit) || explicit.code != cleanupError {
+		t.Fatal("lost cleanup failure")
+	}
+}
 
 func invoke(t *testing.T, ctx context.Context, args ...string) (exitCode, string, string) {
 	t.Helper()
