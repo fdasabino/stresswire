@@ -12,6 +12,14 @@ All release candidates target CGO-free executables containing the console, local
 
 The [hosted platform matrix](../.github/workflows/platforms.yml) runs on stabilization and release branch pushes and supports manual dispatch. It builds and checksums one archive set per run. Each native job checks its host OS and architecture, runs the CGO-free test suite and source onboarding, and then checks the checksum, executable identity and onboarding of its downloaded candidate archive. The primary Linux CI job runs race detection and fuzzing. On Windows, the CLI cancellation fixture uses context cancellation because Go cannot send `os.Interrupt` to a child process on that platform. Use a private local NTFS directory with operator-managed ACLs. The table above reflects v0.1.0 evidence. [Historical hosted platform run](https://github.com/fdasabino/stresswire/actions/runs/48844818962) · [Go signal documentation](https://go.dev/src/os/signal/doc.go)
 
+## D1 native demo verification
+
+The [native archive check](../scripts/smoke-onboarding.py) runs the packaged executable with an empty PATH. It repeats both demo outcomes ten times per target, checks the reports, then verifies listener and temporary file cleanup. The GitHub-hosted Linux checks use a separate network namespace with only loopback enabled. The macOS checks restrict outbound sockets to localhost during the repeats.
+
+On Windows the [console check](../tests/cli/demo_windows.py) runs `demo --console` in an isolated Windows console, verifies the interactive login prompt and sends a native Ctrl+C console event. It checks the exit code, all four loopback listeners and the removal of the temporary state directory. The harness inspects NTFS grants on the live directory, database, WAL, any other sidecars and operator token under a private parent. Windows inherits those permissions. Use a private operator-controlled NTFS temporary directory.
+
+The bundled experiment requires no external service after installation. Its listeners and outbound targets use numeric loopback addresses. The Windows check samples live TCP connections and uses unusable proxy addresses during the repeats. It does not block all outbound traffic. The guarantee covers the supplied configuration. An authenticated operator can change services to point outside the machine. Browser background traffic and obtaining the archive are outside this check.
+
 ## Browser matrix
 
 The [console smoke driver](../tests/browser/smoke.mjs) supports installed Chrome and the checksum-locked Playwright Chromium, Firefox and WebKit engines. The cross-engine driver exercises the same local test fixture and workflows. WebKit validation is a distinct check from actual Safari.

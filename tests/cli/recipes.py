@@ -115,11 +115,12 @@ def execute(name, address):
         return check_reports(name, Path(directory), project, result)
 
 
-for name, (_, code, _) in CASES.items():
-    with socket.socket() as listener:
-        listener.bind(("127.0.0.1", 0))
-        address = listener.getsockname()
-    first = execute(name, address)
-    second = execute(name, address)
-    assert first == second, f"{name} semantic mismatch"
-    print(f"{name} · exit {code} twice · matching evidence, JSON/JUnit and cleanup", flush=True)
+if __name__ == "__main__":
+    for name, (_, code, _) in CASES.items():
+        with socket.socket() as listener:
+            listener.bind(("127.0.0.1", 0))
+            address = listener.getsockname()
+        first = execute(name, address)
+        second = execute(name, address)
+        assert first == second, f"{name} semantic mismatch"
+        print(f"{name} · exit {code} twice · matching evidence, JSON/JUnit and cleanup", flush=True)

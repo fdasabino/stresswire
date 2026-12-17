@@ -41,7 +41,7 @@ func invoke(t *testing.T, ctx context.Context, args ...string) (exitCode, string
 
 func TestCLIHelpValidationAndInitialization(t *testing.T) {
 	ctx := context.Background()
-	for _, name := range []string{"init", "start", "status", "ui", "validate", "test", "report", "version"} {
+	for _, name := range []string{"demo", "init", "start", "status", "ui", "validate", "test", "report", "version"} {
 		code, out, diag := invoke(t, ctx, "help", name)
 		if code != ok || !strings.Contains(out, "Usage") || diag != "" {
 			t.Errorf("help %s: %d %q %q", name, code, out, diag)

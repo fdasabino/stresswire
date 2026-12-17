@@ -15,6 +15,7 @@ Run `stresswire help` or `stresswire help <command>` for available flags. Use fl
 
 | Command | Flags and behavior |
 | --- | --- |
+| `demo` | Run the embedded banking example. Optional flags include `--case outage` (default) or `--case missing-context`, `--console`, `--json PATH` and `--junit PATH`. |
 | `init` | `--dir DIR` defaults to the current directory. Creates `stresswire.yaml`, `targets.yaml`, and `suite.yaml` for the banking fixture. Existing files are protected. |
 | `start` | `--config FILE` selects file mode. `--db FILE` enables managed mode and makes `--config FILE` an optional initial catalog. Managed options include `--management-listen HOST:PORT` (defaults to `127.0.0.1:8082`), `--token-file FILE`, `--targets FILE` (also `--test-targets`), and `--managed-request-logs`. Pre-create a private database directory. |
 | `status` | `--management HOST:PORT --token-file FILE` selects one existing managed instance. `--json` returns the management status envelope. |
@@ -25,6 +26,25 @@ Run `stresswire help` or `stresswire help <command>` for available flags. Use fl
 | `version` | `--json` returns the available Go toolchain, platform, module version and VCS metadata. Version fields can be absent in an unversioned build. |
 
 Legacy leading server flags still start the proxy, so `stresswire -config FILE` and `stresswire -db FILE` remain valid. Error statuses now follow the CLI contract below. The operator token defaults to `management.token` beside the database when starting managed mode. Connecting commands require the file path explicitly. They connect directly over numeric loopback, with no redirects or environment proxy. Keep the token file private.
+
+## Local demo
+
+Run these commands from the directory containing a demo-capable binary. Use `.\stresswire.exe` in PowerShell.
+
+```sh
+./stresswire demo
+./stresswire demo --json outage.json --junit outage.xml
+./stresswire demo --case missing-context
+./stresswire demo --console
+```
+
+Each invocation runs one fresh experiment in a private temporary directory. The outage case checks a healthy bank read, one injected HTTP 503, fallback and verified recovery. Exit 0 requires passing assertions and confirmed run cleanup. The second case deliberately omits the test context during the outage. Exit 3 means the application responded but the fault and recovery could not be established. Choose fresh export paths or use `-` for one stdout format. No reports are written by default.
+
+Only `--console` opens a management listener. Enter the single-use code in **Bootstrap code**, choose **Start session**, then open **Resilience** → **Run history** and the printed run ID. Inspect the assertions and download reports before stopping the demo. When stderr is redirected, or if the code expires, use the displayed `ui --no-open` command in a private terminal with the path to your binary. The browser never opens automatically. This session has normal management privileges.
+
+Execution has a 30-second budget plus bounded cleanup. Console mode retains the new run until Ctrl+C (exit 130) or ten minutes from launch (run exit status). Signing out ends the browser session only. A forced kill can leave private temporary files. Use a private local temporary directory, including restrictive NTFS permissions on Windows.
+
+For your own application, start a separate project with `init`, replace the target and dependency settings, and route your development client through the proxy. Follow the [context propagation examples](integration-recipes.md), adapt the assertions and validate before running a test. Keep test data isolated.
 
 ## Run tests
 

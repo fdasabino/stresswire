@@ -9,6 +9,7 @@ from pathlib import Path
 import re
 import socket
 import subprocess
+import sys
 import tarfile
 import tempfile
 import time
@@ -63,6 +64,38 @@ with tempfile.TemporaryDirectory(prefix="stresswire-onboarding-") as directory:
     started = time.monotonic()
     if args.archive:
         install_archive(args.archive, executable, args.revision)
+        installed = time.monotonic()
+        # The first demonstration uses only the packaged executable. Exclude
+        # download time and keep the external harness out of the measured path.
+        first = subprocess.run([executable, "demo"], cwd=work, env={**os.environ, "PATH": ""},
+                               capture_output=True, encoding="utf-8", timeout=40, check=True)
+        finished = time.monotonic()
+        assert not first.stdout and "Verified resilience passed" in first.stderr
+        assert "cleanup released" in first.stderr and list(work.iterdir()) == [executable]
+        print(first.stderr, flush=True)
+        print(f"D1 rehearsal {args.archive.name} sha256={hashlib.sha256(executable.read_bytes()).hexdigest()} "
+              f"install={installed-started:.3f}s execution={finished-installed:.3f}s "
+              f"first_verified={finished-started:.3f}s", flush=True)
+        checks = [sys.executable, "-B", "tests/cli/demo.py", executable]
+        # Restrict only the packaged rehearsals on disposable hosted runners.
+        if os.environ.get("RUNNER_ENVIRONMENT") == "github-hosted":
+            if sys.platform == "linux":
+                # Set up loopback in a fresh network namespace, then drop privileges
+                # before starting either the harness or the candidate.
+                setup = ('/usr/sbin/ip link set lo up; '
+                         'exec /usr/bin/setpriv --reuid "$1" --regid "$2" --clear-groups '
+                         '--no-new-privs "$3" -B "$4" "$5"')
+                checks = ["sudo", "-n", "unshare", "--net", "--", "/bin/sh", "-ec", setup,
+                          "offline", str(os.getuid()), str(os.getgid()), sys.executable,
+                          "tests/cli/demo.py", executable]
+                print("D1 Linux isolated network namespace with only loopback", flush=True)
+            elif sys.platform == "darwin":
+                profile = '(version 1)(allow default)(deny network-outbound)(allow network-outbound (remote ip "localhost:*"))'
+                checks = ["/usr/bin/sandbox-exec", "-p", profile, *checks]
+                print("D1 macOS sandbox denying non-loopback outbound sockets", flush=True)
+        subprocess.run(checks, check=True)
+        if os.name == "nt":
+            subprocess.run([sys.executable, "-B", "tests/cli/demo_windows.py", executable], check=True, timeout=110)
     else:
         subprocess.run(["go", "install", "-mod=readonly", "-trimpath", "./cmd/stresswire"], check=True,
                        env={**os.environ, "GOBIN": directory, "CGO_ENABLED": "0"})
