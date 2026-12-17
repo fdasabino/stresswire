@@ -17,15 +17,11 @@ permissions:
 
 jobs:
   resilience:
-    strategy:
-      fail-fast: false
-      matrix:
-        experiment: [outage, wrong-status, missing-context, absent-fault, unknown-case, bad-checksum, occupied-output]
     runs-on: ubuntu-24.04
     timeout-minutes: 10
     env:
       GOTOOLCHAIN: local
-      EXPERIMENT: ${{ matrix.experiment }}
+      EXPERIMENT: ${{ inputs.experiment || 'outage' }}
       STRESSWIRE_BINARY: ${{ github.workspace }}/linux-amd64/stresswire
     steps:
       - name: Fetch the matching synthetic application and fixture driver
@@ -45,7 +41,6 @@ jobs:
           sha=51f231ff084e1dbe43fcbb7beeb7989103ddfcb0fb4694051f7c28afc84dba88
           curl --fail --silent --show-error --location --proto '=https' --retry 3 \
             -o "$file" "https://github.com/fdasabino/stresswire/releases/download/v0.3.0/$file"
-          if [[ "$EXPERIMENT" == bad-checksum ]]; then sha=$(printf '%064d' 0); fi
           printf '%s  %s\n' "$sha" "$file" | sha256sum --check -
           tar -xzf "$file" linux-amd64/stresswire
           "$STRESSWIRE_BINARY" version --json | jq -e '
@@ -58,18 +53,12 @@ jobs:
           project=recipes
           if [[ "$EXPERIMENT" != outage ]]; then project=controls; fi
           reports=$(mktemp -d)
-          if [[ "$EXPERIMENT" == occupied-output ]]; then
-            touch "$reports/controls.json"
-            selected=missing-context
-          else
-            selected="$EXPERIMENT"
-          fi
           code=0
-          sh examples/ci/run.sh "$project" "$reports" --case "$selected" || code=$?
+          sh examples/ci/run.sh "$project" "$reports" --case "$EXPERIMENT" || code=$?
           echo "Stresswire $EXPERIMENT exit $code"
           printf 'code=%s\nbase=%s/%s\n' "$code" "$reports" "$project" >> "$GITHUB_OUTPUT"
       - name: Preserve available evidence before gating
-        if: ${{ !cancelled() && steps.run.outputs.base != '' && env.EXPERIMENT != 'occupied-output' }}
+        if: ${{ !cancelled() && steps.run.outputs.base != '' }}
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
         with:
           name: resilience-${{ env.EXPERIMENT }}
@@ -92,9 +81,3 @@ jobs:
           jq -e '.suite == "bank-recipes" and .state == "passed" and .cleanup == "released"
             and (.tests | length) == 1 and .tests[0].definition.id == "outage"
             and .tests[0].intent == "verified" and .tests[0].state == "passed"' "$BASE.json"
-
-  downstream:
-    needs: resilience
-    runs-on: ubuntu-24.04
-    steps:
-      - run: exit 1

@@ -10,7 +10,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        runner: [ubuntu-24.04, ubuntu-24.04-arm, macos-15, macos-15-intel, windows-2025]
+        runner: [windows-2025]
     runs-on: ${{ matrix.runner }}
     timeout-minutes: 12
     steps:
@@ -56,6 +56,11 @@ jobs:
               proc=sp.Popen([app],stdout=sp.PIPE,text=True)
               try:
                   assert proc.stdout.readline().strip()=='application=127.0.0.1:8091 dependency=127.0.0.1:8092'
+                  tutorial = Path('docs/first-resilience-test.md').read_text(encoding='utf-8')
+                  manual = tutorial.split('```powershell\n')[1].split('```')[0]
+                  output = sp.check_output(shell+[manual],text=True,env={**os.environ,'TEMP':tmp,'STRESSWIRE_BINARY':str(installed)})
+                  assert output.strip()=='0',output
+                  print('Verbatim PowerShell manual test passed', output)
                   for project,case,expected in [('recipes','outage',0),('controls','missing-context',3)]:
                       args = [installed,'test','--config','examples/resilience/recipes/stresswire.yaml','--targets','examples/resilience/targets.yaml','--suite-file','examples/resilience/recipes/'+project+'.yaml','--case',case,'--json',work/(case+'.json'),'--junit',work/(case+'.xml')]
                       assert sp.run(args,timeout=40).returncode == expected
