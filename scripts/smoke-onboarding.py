@@ -10,49 +10,44 @@ import re
 import socket
 import subprocess
 import sys
-import tarfile
 import tempfile
 import time
 from xml.etree import ElementTree
-import zipfile
+
+from verify_release import contents, filenames, identity, manifest, require
 
 
-def install_archive(path, executable, revision):
-    checksums = {}
-    for line in path.with_name("SHA256SUMS").read_text(encoding="utf-8").splitlines():
-        digest, filename = line.split("  ", 1)
-        checksums[filename] = digest
-    assert hashlib.sha256(path.read_bytes()).hexdigest() == checksums[path.name], "archive checksum mismatch"
+def install_archive(path, executable, revision, version, manifest_sha):
     host = subprocess.check_output(["go", "env", "GOHOSTOS", "GOHOSTARCH"], text=True).splitlines()
-    platform = "/".join(host)
     target = "-".join(host)
-    assert path.name.endswith(f"-{target}.zip" if host[0] == "windows" else f"-{target}.tar.gz")
-    if host[0] == "windows":
-        with zipfile.ZipFile(path) as archive:
-            metadata = json.loads(archive.read(f"{target}/BUILDINFO.json"))
-            binary = archive.read(f"{target}/{executable.name}")
-    else:
-        with tarfile.open(path, "r:gz") as archive:
-            with archive.extractfile(f"{target}/BUILDINFO.json") as info:
-                metadata = json.load(info)
-            with archive.extractfile(f"{target}/{executable.name}") as binary_file:
-                binary = binary_file.read()
-    assert metadata["target"] == target and metadata["revision"] == revision and not metadata["working_tree_modified"]
-    assert hashlib.sha256(binary).hexdigest() == metadata["binary_sha256"], "binary checksum mismatch"
-    executable.write_bytes(binary)
+    # Older local invocations only supplied the archive path and revision.
+    if version is None:
+        match = re.match(r"stresswire-(v[0-9.]+)-", path.name)
+        version = match[1] if match else ""
+    names = filenames(revision, version)
+    require(path.name == names[target], "archive does not match the requested platform or version")
+    rows = manifest(path.parent, names, manifest_sha)
+    files = contents(path, target, rows[path.name])
+    name, metadata = identity(files, target, revision, version)
+    executable.write_bytes(files[name])
     executable.chmod(0o700)
-    version = json.loads(subprocess.check_output([executable, "version", "--json"], text=True))
-    assert version["platform"] == platform and version["revision"] == revision and not version["modified"]
-    assert version["go"] == metadata["go"]
-    if "version" in metadata:
-        assert version["version"] == metadata["version"]
-    print(f"verified {path.name} at {revision}", flush=True)
+    actual = json.loads(subprocess.check_output([executable, "version", "--json"], text=True, timeout=15))
+    require(actual["platform"] == "/".join(host) and actual["revision"] == revision and
+            actual["modified"] is False and actual["go"] == metadata["go"] and
+            actual.get("version", "") == version, "unexpected native executable metadata")
+    print(f"verified {path.name} at {revision} version={version} go={actual['go']}", flush=True)
 
 
 parser = argparse.ArgumentParser(description=__doc__)
 parser.add_argument("--archive", type=Path, help="native archive with SHA256SUMS beside it")
 parser.add_argument("--revision", help="expected full build revision for --archive")
+parser.add_argument("--version", help="expected release version (empty for commit-named packages)")
+parser.add_argument("--manifest-sha256", help="expected SHA-256 from the independent package job")
 args = parser.parse_args()
+if not __debug__:
+    parser.error("smoke checks require Python assertions")
+if not args.archive and (args.version is not None or args.manifest_sha256 is not None):
+    parser.error("version and manifest pin require --archive")
 if bool(args.archive) != bool(args.revision):
     parser.error("--archive and --revision must be supplied together")
 
@@ -63,7 +58,7 @@ with tempfile.TemporaryDirectory(prefix="stresswire-onboarding-") as directory:
     app = work / f"application{suffix}"
     started = time.monotonic()
     if args.archive:
-        install_archive(args.archive, executable, args.revision)
+        install_archive(args.archive, executable, args.revision, args.version, args.manifest_sha256)
         installed = time.monotonic()
         # The first demonstration uses only the packaged executable. Exclude
         # download time and keep the external harness out of the measured path.
@@ -101,6 +96,8 @@ with tempfile.TemporaryDirectory(prefix="stresswire-onboarding-") as directory:
                        env={**os.environ, "GOBIN": directory, "CGO_ENABLED": "0"})
         print(f"source installation (existing toolchain/cache): {time.monotonic()-started:.3f}s", flush=True)
     subprocess.run([executable, "version", "--json"], check=True)
+    invalid = subprocess.run([executable, "test", "--bad-flag"], capture_output=True, timeout=10)
+    require(invalid.returncode == 2, "invalid invocation did not exit 2")
     subprocess.run([executable, "init", "--dir", work / "project"], check=True)
     project = work / "project"
     subprocess.run([executable, "validate", "--config", project / "stresswire.yaml", "--targets",
