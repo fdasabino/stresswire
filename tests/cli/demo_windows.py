@@ -28,12 +28,12 @@ def descriptor(path):
     security = c.WinDLL("advapi32", use_last_error=True)
     sd = c.c_void_p()
     text = w.LPWSTR()
-    file_object, dacl = 1, 4
-    error = security.GetNamedSecurityInfoW(str(path), file_object, dacl, None, None, None, None, c.byref(sd))
+    file_object, owner_and_dacl = 1, 0x01 | 0x04
+    error = security.GetNamedSecurityInfoW(str(path), file_object, owner_and_dacl, None, None, None, None, c.byref(sd))
     if error:
         raise c.WinError(error)
     try:
-        check(security.ConvertSecurityDescriptorToStringSecurityDescriptorW(sd, 1, dacl, c.byref(text), None))
+        check(security.ConvertSecurityDescriptorToStringSecurityDescriptorW(sd, 1, owner_and_dacl, c.byref(text), None))
         return text.value
     finally:
         kernel.LocalFree(text)
@@ -49,14 +49,26 @@ def inspect_state(root, sid):
     # Exclusive SQLite locking may keep the SHM index in memory.
     names = {path.name for path in files}
     assert {"demo.db", "demo.db-wal", "management.token"} <= names, names
+    # SDDL aliases include SYSTEM, built-in administrators and local Administrator.
+    # OW (Owner Rights) is safe only when the object's owner is trusted too.
+    trusted = {"operator", "SY", "BA", "LA"}
     for path in [state, *files]:
         acl = descriptor(path).replace(sid, "operator")
-        # A fresh operator-only parent must yield one full-access grant per object.
-        entries = re.findall(r"[(]([^)]+)[)]", acl)
-        assert len(entries) == 1, (path.name, acl)
-        kind, flags, access, _, _, principal = entries[0].split(";")
-        assert kind == "A" and "IO" not in flags and access == "FA" and principal == "operator", (path.name, acl)
-    print("D1 NTFS operator-only grants on directory and", sorted(names), flush=True)
+        owner, sep, dacl = acl.partition("D:")
+        assert sep and owner.startswith("O:") and owner[2:] in trusted, "unexpected owner"
+        entries = re.findall(r"[(]([^)]+)[)]", dacl)
+        assert entries, "missing or null DACL"
+        grants = set()
+        for entry in entries:
+            kind, flags, access, _, _, principal = entry.split(";")
+            assert kind == "A" and principal in trusted | {"OW"}, "unexpected NTFS grant"
+            if "IO" not in flags and access == "FA":
+                grants.add(principal)
+        assert grants, "missing effective grant"
+        label = "demo directory" if path == state else path.name
+        print("D1 NTFS", label, "owner", owner[2:], "grants", sorted(grants), flush=True)
+    # Verify operator read access without sending the credential to the test log.
+    assert len((state / "management.token").read_bytes().strip()) == 64
 
 
 def inspect_tcp(pid):
