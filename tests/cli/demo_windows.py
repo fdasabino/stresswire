@@ -3,10 +3,10 @@
 from contextlib import ExitStack
 import ctypes as c
 from ctypes import wintypes as w
-import json
 import msvcrt
 import os
 from pathlib import Path
+import re
 import socket
 import subprocess
 import sys
@@ -23,45 +23,60 @@ def check(ok):
         raise c.WinError(c.get_last_error())
 
 
-def inspect_state(pid, root):
-    # Read the actual inherited DACL on every live file, including SQLite sidecars.
-    script = r"""
-    $ErrorActionPreference = 'Stop'
-    $root = $env:DEMO_TEST_ROOT
-    if ([IO.DriveInfo]::new([IO.Path]::GetPathRoot($root)).DriveFormat -ne 'NTFS') { throw 'Expected NTFS' }
-    $user = [Security.Principal.WindowsIdentity]::GetCurrent().User.Value
-    $state = @(Get-ChildItem -LiteralPath $root -Directory -Filter 'stresswire-demo-*')
-    if ($state.Count -ne 1) { throw 'Expected one temporary directory' }
-    $files = @(Get-ChildItem -LiteralPath $state[0].FullName -Force)
-    # SQLite's exclusive WAL mode can keep its shared-memory index in process.
-    # Check every sidecar that exists without requiring a separate SHM file.
-    foreach ($name in 'demo.db','demo.db-wal','management.token') {
-        if ($name -notin $files.Name) { throw "Missing $name" }
-    }
-    foreach ($item in ($state + $files)) {
-        $acl = Get-Acl -LiteralPath $item.FullName
-        $rules = @($acl.GetAccessRules($true,$true,[Security.Principal.SecurityIdentifier]) |
-            Where-Object { $_.AccessControlType -eq 'Allow' })
-        if ($user -notin @($rules | ForEach-Object { $_.IdentityReference.Value })) { throw 'Missing operator grant' }
-        foreach ($rule in $rules) {
-            if ($rule.IdentityReference.Value -notin $user,'S-1-5-18','S-1-5-32-544') { throw 'Unexpected NTFS grant' }
-        }
-    }
-    $tcp = @(Get-NetTCPConnection -OwningProcess $env:DEMO_TEST_PID)
-    $listeners = @($tcp | Where-Object State -eq 'Listen')
-    if ($listeners.Count -ne 4 -or @($listeners | Where-Object LocalAddress -ne '127.0.0.1').Count) {
-        throw 'Expected four IPv4 loopback listeners'
-    }
-    if (@($tcp | Where-Object { $_.State -eq 'Established' -and $_.RemoteAddress -ne '127.0.0.1' }).Count) {
-        throw 'Unexpected external connection'
-    }
-    ConvertTo-Json -InputObject @($listeners.LocalPort) -Compress
-    """
-    raw = subprocess.check_output(["pwsh", "-NoProfile", "-NonInteractive", "-Command", script],
-                                  env=dict(os.environ, DEMO_TEST_ROOT=str(root), DEMO_TEST_PID=str(pid)),
-                                  text=True, timeout=40)
-    print("D1 NTFS grants restricted on state directory, SQLite DB, WAL, all present sidecars and management.token", flush=True)
-    return json.loads(raw)
+def descriptor(path):
+    # Read the kernel DACL, including inherited ACEs on open SQLite files.
+    security = c.WinDLL("advapi32", use_last_error=True)
+    sd = c.c_void_p()
+    text = w.LPWSTR()
+    file_object, dacl = 1, 4
+    error = security.GetNamedSecurityInfoW(str(path), file_object, dacl, None, None, None, None, c.byref(sd))
+    if error:
+        raise c.WinError(error)
+    try:
+        check(security.ConvertSecurityDescriptorToStringSecurityDescriptorW(sd, 1, dacl, c.byref(text), None))
+        return text.value
+    finally:
+        kernel.LocalFree(text)
+        kernel.LocalFree(sd)
+
+
+def inspect_state(root, sid):
+    filesystem = c.create_unicode_buffer(32)
+    check(kernel.GetVolumeInformationW(root.anchor, None, 0, None, None, None, filesystem, len(filesystem)))
+    assert filesystem.value == "NTFS", filesystem.value
+    state, = root.glob("stresswire-demo-*")
+    files = list(state.iterdir())
+    # Exclusive SQLite locking may keep the SHM index in memory.
+    names = {path.name for path in files}
+    assert {"demo.db", "demo.db-wal", "management.token"} <= names, names
+    for path in [state, *files]:
+        acl = descriptor(path).replace(sid, "operator")
+        # A fresh operator-only parent must yield one full-access grant per object.
+        entries = re.findall(r"[(]([^)]+)[)]", acl)
+        assert len(entries) == 1, (path.name, acl)
+        kind, flags, access, _, _, principal = entries[0].split(";")
+        assert kind == "A" and "IO" not in flags and access == "FA" and principal == "operator", (path.name, acl)
+    print("D1 NTFS operator-only grants on directory and", sorted(names), flush=True)
+
+
+def inspect_tcp(pid):
+    raw = subprocess.check_output(["netstat.exe", "-ano", "-p", "tcp"], timeout=15,
+                                  stdin=subprocess.DEVNULL, stderr=subprocess.PIPE,
+                                  creationflags=subprocess.CREATE_NO_WINDOW)
+    ports = []
+    for line in raw.decode("ascii", "replace").splitlines():
+        fields = line.split()
+        if len(fields) != 5 or fields[0] != "TCP" or fields[-1] != str(pid):
+            continue
+        _, local, remote, state, _ = fields
+        if state == "LISTENING":
+            assert local.startswith("127.0.0.1:"), local
+            ports.append(int(local.split(":")[1]))
+        elif state == "ESTABLISHED":
+            assert remote.startswith("127.0.0.1:"), remote
+    assert len(set(ports)) == 4, ports
+    print("D1 four loopback listeners and no external established connections at inspection", flush=True)
+    return ports
 
 
 def exercise(binary, root):
@@ -95,10 +110,17 @@ def exercise(binary, root):
             try:
                 output = w.HANDLE(msvcrt.get_osfhandle(screen))
                 wait_for_prompt(proc, output)
-                ports = inspect_state(proc.pid, root)
+                ports = inspect_tcp(proc.pid)
+                try:
+                    inspect_state(root, sid)
+                except (AssertionError, OSError, ValueError) as error:
+                    # Still exercise Ctrl+C and cleanup if permission inspection fails.
+                    inspection_error = error
+                else:
+                    inspection_error = None
                 processes = (w.DWORD * 8)()
                 count = kernel.GetConsoleProcessList(processes, len(processes))
-                assert count == 2 and set(processes[:count]) == {os.getpid(), proc.pid}
+                assert count == 2 and set(processes[:count]) == {os.getpid(), proc.pid}, (count, list(processes))
                 check(kernel.GenerateConsoleCtrlEvent(CTRL_C_EVENT, 0))
                 code = proc.wait(timeout=15)
                 assert code == 130, f"unexpected Ctrl+C exit {code}"
@@ -114,6 +136,8 @@ def exercise(binary, root):
     finally:
         kernel.FreeConsole()
     print("D1 Windows interactive CTRL_C_EVENT exit 130, four listeners released and private state removed")
+    if inspection_error is not None:
+        raise inspection_error
 
 
 def wait_for_prompt(proc, output):
