@@ -25,6 +25,8 @@ Milestone closed on 14 December 2026. The [publication record](docs/release-publ
 
 ## v0.3.0 console · Developer Preview
 
+[Published on 17 December 2026](https://github.com/fdasabino/stresswire/releases/tag/v0.3.0) from `6369dd5b78d23cf2ef955545fac11450accb8ab0`.
+
 | Work | Status | Evidence |
 | --- | --- | --- |
 | U1 · Product onboarding | Complete | [First-service journey](https://github.com/fdasabino/stresswire/pull/12) |
@@ -40,3 +42,12 @@ Milestone closed on 14 December 2026. The [publication record](docs/release-publ
 - Reduce the density of the assertion editor.
 - Improve the typographic hierarchy of headings, labels and supporting text.
 - Make progress through the workflow clearer.
+
+## v0.4.0 developer adoption · Unreleased
+
+| Work | Status | Evidence and scope |
+| --- | --- | --- |
+| D1 · First local resilience experiment | Complete | [Implementation and closure](https://github.com/fdasabino/stresswire/pull/18), [demo commands](docs/cli.md#local-demo), [native verification](docs/platform-compatibility.md#d1-native-demo-verification) |
+| D2 · Developer documentation and adoption | Discovery only | Installation, integration guides, CI/CD examples and adoption workflows. Implementation requires approval. |
+
+Five minutes is a first-use target. Automated native rehearsals exclude download and human interaction. Independent usability studies remain part of beta and release validation. D3, E3, D4 and Finton integration remain deferred.

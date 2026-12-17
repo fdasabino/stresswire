@@ -46,7 +46,9 @@ def inspect_state(pid, root):
     $state = @(Get-ChildItem -LiteralPath $root -Directory -Filter 'stresswire-demo-*')
     if ($state.Count -ne 1) { throw 'Expected one temporary directory' }
     $files = @(Get-ChildItem -LiteralPath $state[0].FullName -Force)
-    foreach ($name in 'demo.db','demo.db-wal','demo.db-shm','management.token') {
+    # SQLite's exclusive WAL mode can keep its shared-memory index in process.
+    # Check every sidecar that exists without requiring a separate SHM file.
+    foreach ($name in 'demo.db','demo.db-wal','management.token') {
         if ($name -notin $files.Name) { throw "Missing $name" }
     }
     foreach ($item in ($state + $files)) {
@@ -71,7 +73,7 @@ def inspect_state(pid, root):
     raw = subprocess.check_output(["pwsh", "-NoProfile", "-NonInteractive", "-Command", script],
                                   env=dict(os.environ, DEMO_TEST_ROOT=str(root), DEMO_TEST_PID=str(pid)),
                                   text=True, timeout=40)
-    print("D1 NTFS grants restricted on state directory, SQLite DB/WAL/SHM and management.token", flush=True)
+    print("D1 NTFS grants restricted on state directory, SQLite DB, WAL, all present sidecars and management.token", flush=True)
     return json.loads(raw)
 
 
