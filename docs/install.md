@@ -2,6 +2,10 @@
 
 The [v0.3.0 Developer Preview](https://github.com/fdasabino/stresswire/releases/tag/v0.3.0) includes the proxy, standalone test runner and web console. No language runtime is required for the executable. **`stresswire demo` is unreleased.** Use the [verified banking test](first-resilience-test.md) with v0.3.0, or [build D1](#build-the-unreleased-demo) to try the self-contained experiment.
 
+## v0.4.0 candidate access
+
+The [v0.4.0 preview notes](release-notes-v0.4.0.md) describe the candidate. The public links and pins below still identify v0.3.0. Reviewers with the approved candidate files must use the separate candidate manifest digest, source revision and archive names from the review record. Never use a v0.3.0 digest for a v0.4.0 archive. [Candidate verification](distribution.md#candidate-verification)
+
 ## Choose a native archive
 
 Download [SHA256SUMS](https://github.com/fdasabino/stresswire/releases/download/v0.3.0/SHA256SUMS) and one archive into a fresh private directory. Use `uname -sm` on macOS or Linux to identify your machine.
