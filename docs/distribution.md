@@ -45,8 +45,8 @@ digest=$(docker buildx imagetools inspect "$base" --format '{{json .Manifest}}' 
   python3 -c 'import json, sys; print(json.load(sys.stdin)["digest"])')
 test -n "$digest" && docker buildx build --platform linux/arm64 --load \
   --build-arg "BASE_IMAGE=$base@$digest" -f Dockerfile \
-  -t stresswire-v0.3.0:local dist/v0.3.0
-sh scripts/smoke-container.sh stresswire-v0.3.0:local linux/arm64 dist/v0.3.0
+  -t stresswire-v0.4.0:local dist/v0.4.0
+sh scripts/smoke-container.sh stresswire-v0.4.0:local linux/arm64 dist/v0.4.0
 ```
 
 The image runs as UID/GID 65532, has no shell, and publishes no ports by default. Launch it with `--read-only --cap-drop=ALL --security-opt no-new-privileges` where practical. Managed mode requires a directory writable only by UID 65532 for SQLite and its token, such as a private bind mount or Docker volume provisioned by the operator. Use a private writable `/tmp` for standalone tests. The smoke uses temporary mounts, streams reports to the host and checks signal shutdown. G1 also verified managed state across container replacement with a private named volume. [Checkpoint G1 report](checkpoint-g1-report.md)

@@ -1,12 +1,12 @@
 # Require a verified resilience test in CI
 
-Use the [packaged GitHub Actions workflow](../.github/workflows/packaged-resilience.yml) to run the published **v0.3.0** Linux amd64 executable. It runs on pushes that change that workflow. Once the file is on the default branch, choose **Actions → Packaged resilience example → Run workflow** and select `outage` for the passing case. The other choices deliberately fail the job.
+Use the [packaged GitHub Actions workflow](../.github/workflows/packaged-resilience.yml) to run the published **v0.4.0** Linux amd64 executable. It runs on pushes that change that workflow. Once the file is on the default branch, choose **Actions → Packaged resilience example → Run workflow** and select `outage` for the passing case. The other choices deliberately fail the job.
 
 The [source-build workflow](../.github/workflows/resilience-example.yml) separately checks the repository's current executable against the checkout application. It retains its existing legacy suite and optional `deliberate_failure` banking test.
 
 ## Reproduce the packaged job locally
 
-[Install v0.3.0](install.md) and use the matching checkout as in the [first test](first-resilience-test.md). From the repository root in a POSIX shell with Go 1.27.5, run these commands with `STRESSWIRE_BINARY` set to the absolute verified executable path.
+[Install v0.4.0](install.md) and use the matching checkout as in the [first test](first-resilience-test.md). From the repository root in a POSIX shell with Go 1.27.5, run these commands with `STRESSWIRE_BINARY` set to the absolute verified executable path.
 
 ```sh
 reports=$(mktemp -d)

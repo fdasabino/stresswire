@@ -14,7 +14,7 @@ The [hosted platform matrix](../.github/workflows/platforms.yml) runs on stabili
 
 ## D1 native demo verification
 
-This section covers unreleased D1. For the published v0.3.0 executable, use the [installation guide](install.md).
+For the published v0.4.0 executable, use the [installation guide](install.md).
 
 The [native archive check](../scripts/smoke-onboarding.py) runs the packaged executable with an empty PATH. It repeats both demo outcomes ten times per target, checks the reports, then verifies listener and temporary file cleanup. The GitHub-hosted Linux checks use a separate network namespace with only loopback enabled. The macOS checks restrict outbound sockets to localhost during the repeats.
 

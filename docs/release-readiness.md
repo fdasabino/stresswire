@@ -1,6 +1,6 @@
 # Release readiness
 
-The latest published Developer Preview is [v0.3.0](release-notes-v0.3.0.md). Use the gates below to prepare [v0.4.0](release-notes-v0.4.0.md). The first preview has a historical publication record. [First public release](https://github.com/fdasabino/stresswire/releases/tag/v0.1.0) · [Publication record](checkpoint-g3-report.md)
+The latest published Developer Preview is [v0.4.0](release-notes-v0.4.0.md). The first preview has a historical publication record. [First public release](https://github.com/fdasabino/stresswire/releases/tag/v0.1.0) · [Publication record](checkpoint-g3-report.md)
 
 | Gate | State |
 | --- | --- |

@@ -1,6 +1,6 @@
 # Stresswire CLI
 
-**Published v0.3.0** supports the commands below except `demo`. [Install a native archive](install.md) or build the unreleased D1 executable from a checkout with the Go toolchain declared in `go.mod`.
+[Install the v0.4.0 native executable](install.md) or build the matching checkout with the Go toolchain declared in `go.mod`.
 
 ```sh
 go mod verify
@@ -15,7 +15,7 @@ Run `stresswire help` or `stresswire help <command>` for available flags. Use fl
 
 | Command | Flags and behavior |
 | --- | --- |
-| `demo` (unreleased) | Run the embedded banking example. Optional flags include `--case outage` (default) or `--case missing-context`, `--console`, `--json PATH` and `--junit PATH`. |
+| `demo` | Run the embedded banking example. Optional flags include `--case outage` (default) or `--case missing-context`, `--console`, `--json PATH` and `--junit PATH`. |
 | `init` | `--dir DIR` defaults to the current directory. Creates `stresswire.yaml`, `targets.yaml`, and `suite.yaml` for the banking fixture. Existing files are protected. |
 | `start` | `--config FILE` selects file mode. `--db FILE` enables managed mode and makes `--config FILE` an optional initial catalog. Managed options include `--management-listen HOST:PORT` (defaults to `127.0.0.1:8082`), `--token-file FILE`, `--targets FILE` (also `--test-targets`), and `--managed-request-logs`. Pre-create a private database directory. |
 | `status` | `--management HOST:PORT --token-file FILE` selects one existing managed instance. `--json` returns the management status envelope. |
@@ -29,7 +29,7 @@ Legacy leading server flags still start the proxy, so `stresswire -config FILE` 
 
 ## Local demo
 
-**Unreleased D1.** The published v0.3.0 archive supports the [standalone banking test](first-resilience-test.md). For these commands, change to the directory containing your D1 binary (for example `cd bin`). Use `.\stresswire.exe` in PowerShell.
+Use the directory containing the installed executable. In PowerShell use `.\stresswire.exe`.
 
 ```sh
 ./stresswire demo
