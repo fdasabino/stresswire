@@ -1,13 +1,19 @@
 import { useEffect, useRef, useState } from "react";
-import { APIError } from "../api";
 import type { Client } from "../api";
-import { active, downloadReady, root, runHistoryAPI, suiteAPI } from "./model";
+import { APIError } from "../api";
 import type { RunPage, SuiteRecord } from "./model";
+import { active, downloadReady, root, runHistoryAPI, suiteAPI } from "./model";
 
 type Payload<T> = { data: T; etag: string | null };
 type ReadState<T> = { path: string; value?: Payload<T>; error?: unknown };
 
-export function useRead<T>(client: Client, path: string, hint = 0, interval = 0, keepPolling?: (value: T) => boolean) {
+export function useRead<T>(
+  client: Client,
+  path: string,
+  hint = 0,
+  interval = 0,
+  keepPolling?: (value: T) => boolean,
+) {
   const [stored, setStored] = useState<ReadState<T>>();
   const [retry, setRetry] = useState(0);
   useEffect(() => {
@@ -23,28 +29,51 @@ export function useRead<T>(client: Client, path: string, hint = 0, interval = 0,
         if (keepPolling) again &&= keepPolling(value.data);
       } catch (error) {
         if (signal.aborted) return;
-        setStored(previous => ({ path, value: previous?.path === path ? previous.value : undefined, error }));
+        setStored((previous) => ({
+          path,
+          value: previous?.path === path ? previous.value : undefined,
+          error,
+        }));
       }
       if (!signal.aborted && again) timer = window.setTimeout(read, interval);
     }
     void read();
-    return () => { controller.abort(); window.clearTimeout(timer); };
+    return () => {
+      controller.abort();
+      window.clearTimeout(timer);
+    };
   }, [client, path, hint, interval, retry, keepPolling]);
   const current = stored?.path === path ? stored : undefined;
-  return { ...current, loading: current === undefined, reload: () => setRetry(n => n + 1) };
+  return {
+    ...current,
+    loading: current === undefined,
+    reload: () => setRetry((n) => n + 1),
+  };
 }
 
 export function useLatestRun(client: Client, hint: number, summary = false) {
-  const result = useRead<RunPage>(client, summary ? runHistoryAPI(1) : "/test-runs?limit=1", hint, 3000);
+  const result = useRead<RunPage>(
+    client,
+    summary ? runHistoryAPI(1) : "/test-runs?limit=1",
+    hint,
+    3000,
+  );
   const latest = result.value?.data.items[0];
-  return { ...result, latest, occupied: latest && active(latest.state) ? latest : undefined };
+  return {
+    ...result,
+    latest,
+    occupied: latest && active(latest.state) ? latest : undefined,
+  };
 }
 
 export function useAction() {
   const pending = useRef(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<unknown>();
-  async function perform(action: () => Promise<void>, onError?: (error: unknown) => void) {
+  async function perform(
+    action: () => Promise<void>,
+    onError?: (error: unknown) => void,
+  ) {
     if (pending.current) return;
     pending.current = true;
     setBusy(true);
@@ -67,7 +96,8 @@ export function isStatus(problem: unknown, status: number) {
 }
 
 export function suiteETag(etag: string | null) {
-  if (!etag || !/^"suite-[1-9][0-9]*"$/.test(etag)) throw new Error("Missing suite revision");
+  if (!etag || !/^"suite-[1-9][0-9]*"$/.test(etag))
+    throw new Error("Missing suite revision");
   return etag;
 }
 
@@ -82,10 +112,19 @@ export function yamlRequest(yaml: string, etag?: string): RequestInit {
   return { method: "POST", headers, body: yaml };
 }
 
-export async function download(client: Client, path: string, name: string, kind: "json" | "yaml" | "xml") {
+export async function download(
+  client: Client,
+  path: string,
+  name: string,
+  kind: "json" | "yaml" | "xml",
+) {
   const response = await client.fetch(path);
   if (!downloadReady(response.headers.get("Content-Type"), kind)) {
-    throw new APIError(502, "report_type", "Stresswire returned an unexpected download format.");
+    throw new APIError(
+      502,
+      "report_type",
+      "Stresswire returned an unexpected download format.",
+    );
   }
   saveBlob(await response.blob(), name);
 }

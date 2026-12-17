@@ -3,7 +3,9 @@ import type { components, operations } from "./api-schema";
 type Schema = components["schemas"];
 type Read<K extends keyof operations> = operations[K] extends {
   responses: { 200: { content: { "application/json": { data: infer T } } } };
-} ? T : never;
+}
+  ? T
+  : never;
 
 export type Service = Schema["Service"];
 export type Scenario = Schema["Scenario"];
@@ -24,7 +26,11 @@ export type Reset = Schema["StreamReset"];
 export type Gap = Schema["StreamGap"];
 
 export class APIError extends Error {
-  constructor(readonly status: number, readonly code: string, message: string) {
+  constructor(
+    readonly status: number,
+    readonly code: string,
+    message: string,
+  ) {
     super(message);
   }
 }
@@ -44,24 +50,42 @@ export class Client {
   async fetch(path: string, init: RequestInit = {}) {
     const headers = new Headers(init.headers);
     headers.set("X-Stresswire-Browser", "1");
-    if (this.session) headers.set("Authorization", "StresswireSession " + this.session);
-    const signal = init.signal && this.lifetime ? AbortSignal.any([init.signal, this.lifetime]) : init.signal ?? this.lifetime;
+    if (this.session)
+      headers.set("Authorization", "StresswireSession " + this.session);
+    const signal =
+      init.signal && this.lifetime
+        ? AbortSignal.any([init.signal, this.lifetime])
+        : (init.signal ?? this.lifetime);
     const response = await fetch("/api/v1" + path, {
-      ...init, headers, signal, mode: "same-origin", credentials: "omit", redirect: "error", cache: "no-store",
+      ...init,
+      headers,
+      signal,
+      mode: "same-origin",
+      credentials: "omit",
+      redirect: "error",
+      cache: "no-store",
       // Some engines serialize Origin as null on same-origin writes under
       // no-referrer. Send only the loopback origin so the exact check still works.
       referrerPolicy: "origin",
     });
     if (!response.ok) {
       if (response.status === 401 && this.session) this.expired?.();
-      const body: Schema["Error"] | undefined = await response.json().catch(() => undefined);
-      throw new APIError(response.status, body?.error?.code ?? "request_failed",
-        body?.error?.message ?? "The management request failed.");
+      const body: Schema["Error"] | undefined = await response
+        .json()
+        .catch(() => undefined);
+      throw new APIError(
+        response.status,
+        body?.error?.code ?? "request_failed",
+        body?.error?.message ?? "The management request failed.",
+      );
     }
     return response;
   }
 
-  async data<T>(path: string, init?: RequestInit): Promise<{ data: T; etag: string | null }> {
+  async data<T>(
+    path: string,
+    init?: RequestInit,
+  ): Promise<{ data: T; etag: string | null }> {
     const response = await this.fetch(path, init);
     const body: { data: T } = await response.json();
     return { data: body.data, etag: response.headers.get("ETag") };
@@ -74,6 +98,9 @@ export class Client {
   }
 
   mutate(path: string, method: string, etag: string) {
-    return this.data<Schema["Revision"]>(path, { method, headers: { "If-Match": etag } });
+    return this.data<Schema["Revision"]>(path, {
+      method,
+      headers: { "If-Match": etag },
+    });
   }
 }

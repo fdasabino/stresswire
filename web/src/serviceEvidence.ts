@@ -30,13 +30,23 @@ export function observations(entries: Entry[], revision: number) {
     if (!r.service) continue;
     const result = byService.get(r.service) ?? {};
     byService.set(r.service, result);
-    if (r.revision < (changedAt.get(r.service) ?? floor) || r.revision > revision) {
+    if (
+      r.revision < (changedAt.get(r.service) ?? floor) ||
+      r.revision > revision
+    ) {
       result.previous = entry;
       continue;
     }
     result.latest = entry;
-    if (r.outcome === "forwarded" && r.forwarded && !r.fault && !r.upstream_error &&
-      r.status >= 200 && r.status < 300) result.success = entry;
+    if (
+      r.outcome === "forwarded" &&
+      r.forwarded &&
+      !r.fault &&
+      !r.upstream_error &&
+      r.status >= 200 &&
+      r.status < 300
+    )
+      result.success = entry;
   }
   return byService;
 }
@@ -49,8 +59,15 @@ export function proxyBase(listen: string) {
 }
 
 export function proxyURL(listen: string, route: string) {
-  if (!/^\/[A-Za-z0-9._~/-]*$/.test(route) ||
-    (route !== "/" && route.split("/").slice(1).some(part => !part || part === "." || part === ".."))) return;
+  if (
+    !/^\/[A-Za-z0-9._~/-]*$/.test(route) ||
+    (route !== "/" &&
+      route
+        .split("/")
+        .slice(1)
+        .some((part) => !part || part === "." || part === ".."))
+  )
+    return;
   return proxyBase(listen) + route;
 }
 
@@ -59,6 +76,10 @@ export function sampleCommand(url: string, upstream: Service["upstream"]) {
   // suffix could select a different, more specific service.
   const local = /^https?:\/\/(?:127(?:\.\d{1,3}){3}|\[::1\])(?::\d+)?(?:\/|$)/i;
   if (local.test(url) && local.test(upstream)) {
-    return "curl -q --noproxy '*' -sS -o /dev/null -w 'HTTP %{http_code}\\n' '" + url + "'";
+    return (
+      "curl -q --noproxy '*' -sS -o /dev/null -w 'HTTP %{http_code}\\n' '" +
+      url +
+      "'"
+    );
   }
 }
