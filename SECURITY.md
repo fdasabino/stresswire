@@ -4,7 +4,7 @@ Stresswire is intended for authorised development and testing. The default liste
 
 ## Local demonstration
 
-The demo binds temporary IPv4 loopback ports. Its synthetic application, bank and proxy are accessible to other local processes. Use a trusted host and a private temporary directory. Only `demo --console` starts management and creates a temporary operator credential. Treat the terminal code and token file as private. This is the normal privileged console, so changing a service can send real traffic. Closing the tab leaves the process running until interruption or its ten-minute limit. A forced kill may leave temporary state.
+The [unreleased D1 demo](docs/cli.md#local-demo) binds temporary IPv4 loopback ports. Its synthetic application, bank and proxy are accessible to other local processes. Use a trusted host and a private temporary directory. Only `demo --console` starts management and creates a temporary operator credential. Treat the terminal code and token file as private. This is the normal privileged console, so changing a service can send real traffic. Closing the tab leaves the process running until interruption or its ten-minute limit. A forced kill may leave temporary state.
 
 ## Trust boundaries
 

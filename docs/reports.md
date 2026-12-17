@@ -1,8 +1,20 @@
 # Resilience reports
 
-Use `stresswire test --json report.json --junit report.xml` or the retained export command `stresswire report --run ID --format json|junit` with management credentials. Output files are create-only. A failed assertion still produces reports. Startup or admission failures before a run is acknowledged have no durable report. When the CLI loses connectivity, the managed process may retain a report that can be exported later.
+Add `--json report.json --junit report.xml` to a [standalone test](integration-recipes.md#run-locally) or use the [authenticated report command](cli.md#run-tests) for a retained run. Output files are create-only. A failed assertion still produces reports. Startup or admission failures before a run is acknowledged have no durable report. When the CLI loses connectivity, the managed process may retain a report that can be exported later.
 
 In the console, open a terminal run from Run history and select **Download JSON** or **Download JUnit**. Both downloads use the saved run and the authenticated management session. JUnit uses the CLI formatter.
+
+## What passed?
+
+Read each JSON `tests[]` entry or the corresponding JUnit case properties. The **intent** describes the requested proof. The **state** records the result.
+
+| Intent on a passing case | Established outcome |
+| --- | --- |
+| `verified` | Required application checks, attributed fault and recovery on the same dependency |
+| `application_only` | Configured application assertions only |
+| `legacy` or historical missing field | Original assertions under the original rules. Keep the recorded classification. |
+
+Check each case separately in a mixed suite. A failed assertion and inconclusive recovery can coexist. For [CI](ci-resilience.md), preserve the original test exit and check cleanup even when export succeeds.
 
 ## JSON
 

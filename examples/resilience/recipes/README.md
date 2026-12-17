@@ -1,9 +1,8 @@
 # Verified banking recipes
 
-Run these examples from the repository root with Go 1.27.5, Make and a POSIX shell. Use the source build with verified case support. All traffic stays on loopback and uses synthetic data.
+Run these examples from the repository root with Go 1.27.5 and a POSIX shell. Use the [installed v0.3.0 executable](../../../docs/install.md) with `STRESSWIRE_BINARY` set in this shell. For a source build, unset that variable and run `make build` first. All traffic stays on loopback and uses synthetic data.
 
 ```sh
-make build
 reports=$(mktemp -d)
 sh examples/ci/run.sh recipes "$reports"
 cat "$reports/recipes.json"
@@ -14,7 +13,7 @@ The [helper](../../ci/run.sh) starts the application and bank on ephemeral ports
 
 ## What a pass establishes
 
-Each [case](recipes.yaml) starts with an HTTP 200 live balance of 42 and an attributed bank response. The runner activates only its private scenario. The [application](../snapshot.go) forwards one incoming `X-Stresswire-Test-Context` value to the fixed proxy route `/bank/balance`. Stresswire consumes the value before calling the bank. Never log it, retain it between requests or forward it to other destinations.
+Each [case](recipes.yaml) starts with an HTTP 200 live balance of 42 and an attributed bank response. The runner activates only its private scenario. The [application](../../../internal/banking/snapshot.go) forwards one incoming `X-Stresswire-Test-Context` value to the fixed proxy route `/bank/balance`. Stresswire consumes the value before calling the bank. Never log it, retain it between requests or forward it to other destinations.
 
 During the fault the application must independently return HTTP 200, mode `fallback` and cached balance 40. The proxy must record the expected fault and exactly one attributed bank completion. After deactivation, `recovered` requires the earlier fault and a successful fault-free forward to the same bank. The application must again return HTTP 200 and live balance 42.
 
@@ -46,6 +45,6 @@ Without an established earlier fault, recovery remains inconclusive even with a 
 
 ## Repeatability and limits
 
-Run `python3 tests/cli/recipes.py` after `make build` to check all six cases twice. Each invocation gets a fresh fixture, private run and output directory. The check compares outcomes, assertions, counts, fault observations and diagnostics, ignoring IDs and timing. It also checks listener release and reuse. This check is included in `make smoke-cli`.
+For a source regression check, unset `STRESSWIRE_BINARY` and run `python3 tests/cli/recipes.py` after `make build` to check all six cases twice. Each invocation gets a fresh fixture, private run and output directory. The check compares outcomes, assertions, counts, fault observations and diagnostics, ignoring IDs and timing. It also checks listener release and reuse. This check is included in `make smoke-cli`.
 
 All scenarios use seed 42. Probabilities zero and one consume no random draws. For fractional probabilities, reproduce the same ordered calls from fresh scenario state. Concurrent requests can acquire different draws. Counts cover only calls attributed within the step's observation window. They cannot establish retry identity, order or backoff timing. The deadline case checks the application's timeout decision and proxy cancellation without measuring an exact elapsed duration.

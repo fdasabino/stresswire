@@ -1,0 +1,87 @@
+name: Packaged resilience example
+
+"on":
+  push:
+    branches: ['**']
+    paths:
+      - .github/workflows/packaged-resilience.yml
+  workflow_dispatch:
+    inputs:
+      experiment:
+        description: Only outage should pass
+        type: choice
+        default: outage
+        options: [outage, wrong-status, missing-context, absent-fault]
+
+permissions:
+  contents: read
+
+jobs:
+  resilience:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    env:
+      GOTOOLCHAIN: local
+      EXPERIMENT: ${{ inputs.experiment || 'outage' }}
+      STRESSWIRE_BINARY: ${{ github.workspace }}/linux-amd64/stresswire
+    steps:
+      - name: Fetch the matching synthetic application and fixture driver
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          repository: fdasabino/stresswire
+          ref: 6369dd5b78d23cf2ef955545fac11450accb8ab0
+          persist-credentials: false
+      - name: Set up Go for the fixture
+        uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5
+        with:
+          go-version-file: go.mod
+      - name: Verify the Linux x64 package before extraction
+        shell: bash
+        run: |
+          file=stresswire-v0.3.0-linux-amd64.tar.gz
+          sha=51f231ff084e1dbe43fcbb7beeb7989103ddfcb0fb4694051f7c28afc84dba88
+          curl --fail --silent --show-error --location --proto '=https' --retry 3 \
+            -o "$file" "https://github.com/fdasabino/stresswire/releases/download/v0.3.0/$file"
+          printf '%s  %s\n' "$sha" "$file" | sha256sum --check -
+          tar -xzf "$file" linux-amd64/stresswire
+          "$STRESSWIRE_BINARY" version --json | jq -e '
+            .version == "v0.3.0" and .platform == "linux/amd64" and .modified == false
+            and .revision == "6369dd5b78d23cf2ef955545fac11450accb8ab0"'
+      - name: Run a single isolated case
+        id: run
+        shell: bash
+        run: |
+          # The driver owns the two loopback fixtures and cleans up on exit.
+          project=recipes
+          if [[ "$EXPERIMENT" != outage ]]; then project=controls; fi
+          reports=$(mktemp -d)
+          code=0
+          sh examples/ci/run.sh "$project" "$reports" --case "$EXPERIMENT" || code=$?
+          echo "Stresswire $EXPERIMENT exit $code"
+          printf 'code=%s\nbase=%s/%s\n' "$code" "$reports" "$project" >> "$GITHUB_OUTPUT"
+      - name: Preserve available evidence before gating
+        if: ${{ !cancelled() && steps.run.outputs.base != '' }}
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        with:
+          name: resilience-${{ env.EXPERIMENT }}
+          path: |
+            ${{ steps.run.outputs.base }}.json
+            ${{ steps.run.outputs.base }}.xml
+          if-no-files-found: warn
+          retention-days: 7
+      - name: Require a verified outage and confirmed cleanup
+        if: ${{ !cancelled() }}
+        shell: bash
+        env:
+          CODE: ${{ steps.run.outputs.code }}
+          BASE: ${{ steps.run.outputs.base }}
+        run: |
+          # Export success alone does not establish a verified result.
+          if [[ -z "$CODE" ]]; then echo 'Missing execution status' >&2; exit 1; fi
+          if [[ "$CODE" != 0 ]]; then exit "$CODE"; fi
+          test "$EXPERIMENT" = outage
+          test -s "$BASE.json"
+          test -s "$BASE.xml"
+          jq -e '.suite == "bank-recipes" and .state == "passed" and .cleanup == "released"
+            and (.tests | length) == 1 and .tests[0].definition.id == "outage"
+            and .tests[0].intent == "verified" and .tests[0].state == "passed"' "$BASE.json"
