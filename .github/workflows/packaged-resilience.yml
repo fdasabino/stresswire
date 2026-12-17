@@ -2,6 +2,7 @@ name: Packaged resilience example
 
 "on":
   push:
+    branches: ['**']
     paths:
       - .github/workflows/packaged-resilience.yml
   workflow_dispatch:
@@ -77,6 +78,7 @@ jobs:
           if [[ -z "$CODE" ]]; then echo 'Missing execution status' >&2; exit 1; fi
           if [[ "$CODE" != 0 ]]; then exit "$CODE"; fi
           test "$EXPERIMENT" = outage
+          test -s "$BASE.json"
           test -s "$BASE.xml"
           jq -e '.suite == "bank-recipes" and .state == "passed" and .cleanup == "released"
             and (.tests | length) == 1 and .tests[0].definition.id == "outage"

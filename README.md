@@ -1,55 +1,35 @@
 # Stresswire
 
-Stresswire is a local HTTP reverse proxy and test runner for checking how an application handles dependency failures. Route an HTTP or HTTPS dependency through Stresswire, inject a fault, and assert what the application returns and what happens after recovery. Use it to test fallbacks, retry limits, timeouts, rate limiting and responses an application cannot parse.
+Stresswire is a local HTTP reverse proxy and test runner. It injects a dependency failure, checks your application's response and verifies recovery. The embedded console shows what happened on each request.
 
-Load testing measures how a system behaves as traffic or concurrency increases. Stresswire exercises specific failure cases at ordinary request volumes. Its resilience runner calls the application under test, and the application forwards a short-lived test context on calls to the proxied dependency. This lets Stresswire apply faults only to the test and attribute dependency observations to the right step.
+For example, a bank normally returns a balance of 42. During a simulated HTTP 503 the app serves a cached 40 with HTTP 200. A verified test checks the fallback, confirms that the intended bank call received the fault and checks for a live 42 after recovery.
 
 ## Install
 
-The [v0.3.0 Developer Preview](https://github.com/fdasabino/stresswire/releases/tag/v0.3.0) targets macOS arm64 and Intel, Linux amd64 and arm64, and Windows amd64. Download the archive for your system, verify its SHA-256 checksum, and extract the executable. The console is embedded and runs without Node.js. [Releases](https://github.com/fdasabino/stresswire/releases), [platform verification](docs/platform-compatibility.md), [archive verification](docs/distribution.md)
+[Install the v0.3.0 Developer Preview](docs/install.md) for macOS (Apple silicon or Intel), Linux (arm64 or amd64) or Windows x64. The native executable includes the console. No Go or Node.js installation is needed to run it.
 
-To install from a source checkout, use Go 1.27.5. From the repository root in a POSIX shell, install the executable into `bin/`.
-
-```sh
-GOBIN="$PWD/bin" go install -mod=readonly -trimpath ./cmd/stresswire
-./bin/stresswire version --json
-```
-
-On Windows PowerShell, set `$env:GOBIN = Join-Path (Get-Location) 'bin'`, run the same `go install` command and invoke `./bin/stresswire.exe`. For a downloaded archive, use the path to the extracted executable in the examples below.
+| Goal | Start here |
+| --- | --- |
+| Run a local experiment on v0.3.0 | [Verified bank outage](docs/first-resilience-test.md) using the packaged runner and a synthetic Go fixture |
+| Test my application | [Route one dependency](docs/integration-recipes.md) with [Go](examples/ecommerce/README.md), [Node.js / TypeScript](examples/ai-fallback/README.md) or [Python](examples/fintech/README.md) |
+| Use the console | [Connect, author a test and inspect a run](docs/browser-integration.md) |
+| Require a passing test in CI | [Packaged GitHub Actions example](docs/ci-resilience.md) and [JSON / JUnit evidence](docs/reports.md) |
 
 ## Try a bank outage locally
 
-Use a build of this branch for the new demo. The published v0.3.0 preview predates this command. From the directory containing the executable, run `./stresswire demo` on macOS or Linux, or `.\stresswire.exe demo` in PowerShell. No application, credentials, project files or network service are required.
-
-The bank normally returns 42. Stresswire injects HTTP 503 into one bank request. The application returns its cached balance of 40 with HTTP 200. The test checks the fallback and verifies that the bank responds again with a live balance after the fault is removed.
-
-Run `./stresswire demo --case missing-context` to see why HTTP 200 alone cannot prove recovery. Exit 3 is intentional. To inspect a fresh result, use `./stresswire demo --console` in a private terminal and open the printed URL manually. See [exports and console access](docs/cli.md#local-demo).
-
-## Quickstart with a source checkout
-
-For standalone verified HTTP 503, latency and HTTP 429 experiments and their negative controls, see the [banking recipes](examples/resilience/recipes/README.md) and [v0.2.0 Developer Preview notes](docs/release-notes-v0.2.0.md).
-
-From the source checkout, start the synthetic application and its banking dependency. The example uses loopback ports 8080, 8091 and 8092.
+**Unreleased D1** adds a self-contained experiment. The published v0.3.0 executable has no `demo` command. After [building D1](docs/install.md#build-the-unreleased-demo), run from the checkout root (use `.\\bin\\stresswire.exe` in PowerShell).
 
 ```sh
-go run ./examples/resilience
+./bin/stresswire demo
 ```
 
-Wait for the `application=… dependency=…` line. In a second terminal at the repository root, run the passing case with two fresh report paths.
+The embedded application, proxy and bank run on temporary loopback ports. Expect a verified pass and exit 0. Try `./bin/stresswire demo --case missing-context` for an intentional inconclusive result (exit 3). Use `./bin/stresswire demo --console` in a private terminal to inspect a fresh run. [Demo exports and shutdown](docs/cli.md#local-demo)
 
-```sh
-./bin/stresswire test --config examples/resilience/bootstrap.yaml \
-  --targets examples/resilience/targets.yaml --suite-file examples/resilience/suite.yaml \
-  --case fallback-and-recovery --json banking-run.json --junit banking-run.xml
-```
+## Reference
 
-The `banking-outage` scenario returns an injected HTTP 503 for dependency requests to `/balance`. The suite checks that the application sets `X-Test-Mode: fallback` during the outage, that the dependency call saw the injected fault, and that the application returns to its live balance after the fault is removed. The command exits `0` and releases its standalone proxy. The tutorial also covers `init`, offline validation, an assertion that exits `1`, and the embedded console. [First-test tutorial](docs/first-resilience-test.md), [suite YAML](examples/resilience/suite.yaml)
-
-## Operation and CI
-
-- **File mode.** Use `stresswire start --config FILE` for a proxy with services and scenarios defined in YAML. Supported faults include latency, HTTP errors, rate limits, replacement responses and malformed JSON. [Configuration](docs/configuration.md)
-- **Standalone tests.** Use `stresswire test` with a config, target allowlist and suite file. Each run owns a temporary proxy and an isolated scenario activation. Gate CI on the exit status and keep JSON for detailed evidence and JUnit for test tooling. [CI guide](docs/ci-resilience.md), [report formats](docs/reports.md)
-- **Managed mode.** Use `stresswire start --db FILE` with a private state directory for a local SQLite catalog, revisioned configuration and bounded run history. The embedded console serves on the separate loopback management listener. Use `stresswire ui` to mint a one-time browser code and open the console. [Managed example](examples/managed/README.md), [browser authentication](docs/browser-integration.md), [CLI reference](docs/cli.md)
+- [CLI and exit codes](docs/cli.md) · [Configuration](docs/configuration.md) · [Management API](docs/management-api.md) · [OpenAPI](docs/openapi.json)
+- [Scenarios and verified assertions](docs/resilience-testing.md) · [Banking recipes and negative controls](examples/resilience/recipes/README.md) · [Managed mode](examples/managed/README.md)
+- [Platform support](docs/platform-compatibility.md) · [Releases](https://github.com/fdasabino/stresswire/releases) · [Build and distribution](docs/distribution.md)
 
 ## Security and maturity
 

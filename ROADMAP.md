@@ -48,6 +48,6 @@ Milestone closed on 14 December 2026. The [publication record](docs/release-publ
 | Work | Status | Evidence and scope |
 | --- | --- | --- |
 | D1 · First local resilience experiment | Complete | [Implementation and closure](https://github.com/fdasabino/stresswire/pull/18), [demo commands](docs/cli.md#local-demo), [native verification](docs/platform-compatibility.md#d1-native-demo-verification) |
-| D2 · Developer documentation and adoption | Discovery only | Installation, integration guides, CI/CD examples and adoption workflows. Implementation requires approval. |
+| D2 · Developer documentation and adoption | Pending acceptance | [Installation](docs/install.md), [first verified test](docs/first-resilience-test.md), [integration guides](docs/integration-recipes.md) and [packaged CI](docs/ci-resilience.md). |
 
 Five minutes is a first-use target. Automated native rehearsals exclude download and human interaction. Independent usability studies remain part of beta and release validation. D3, E3, D4 and Finton integration remain deferred.

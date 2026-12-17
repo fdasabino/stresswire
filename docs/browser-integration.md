@@ -4,7 +4,7 @@ The management listener serves the local Stresswire console at `/app/`. Its appl
 
 ## Establish a session
 
-For a fresh catalog, run these commands from the checkout root with ports 8080 and 8082 free. Use a new private state directory. To work with the preconfigured example instead, use `make run-managed`.
+For a temporary session on **unreleased D1**, see [demo console access](cli.md#local-demo). For a persistent v0.3.0 experiment, jump to [guided authoring](#author-a-test-in-the-console). To explore a fresh empty catalog, run these commands from the checkout root with ports 8080 and 8082 free. Use a new private state directory. To work with the preconfigured example instead, use `make run-managed`.
 
 ```sh
 make build
@@ -55,15 +55,24 @@ For a resilience experiment, stop the example first. Follow the [banking tutoria
 
 ## Author a test in the console
 
-Start the [synthetic application](../examples/resilience/README.md) with `go run ./examples/resilience`. For the banking recipes, use a fresh managed database and the [recipe catalog](../examples/resilience/recipes/stresswire.yaml). In a second terminal from the checkout, run
+Use the [installed v0.3.0 executable](install.md) and the [matching checkout](first-resilience-test.md#run-the-verified-outage). The commands here use a POSIX shell. For a source build, set `export STRESSWIRE_BINARY="$PWD/bin/stresswire"` in the checkout root. Stop other tutorial processes before reusing ports.
+
+Start the [synthetic application](../examples/resilience/README.md) with `go run ./examples/resilience` unless it is already running. For the banking recipes, use a fresh managed database and the [recipe catalog](../examples/resilience/recipes/stresswire.yaml). In a second terminal from the checkout, run
 
 ```sh
 state=$(mktemp -d)
-./bin/stresswire start --db "$state/catalog.db" --config examples/resilience/recipes/stresswire.yaml \
+printf '%s\n' "$state"
+"$STRESSWIRE_BINARY" start --db "$state/catalog.db" --config examples/resilience/recipes/stresswire.yaml \
   --targets examples/resilience/targets.yaml
 ```
 
-Use the session instructions above with the token file in that new directory. Keep the application, proxy, bank and management ports free before starting the examples.
+Copy the private directory path printed before the startup logs. In a third private terminal at the checkout root, set `state` and `STRESSWIRE_BINARY` to the same absolute paths. Wait for `management listening`, then run the following.
+
+```sh
+"$STRESSWIRE_BINARY" ui --no-open --management 127.0.0.1:8082 --token-file "$state/management.token"
+```
+
+Open the printed URL, enter the one-time code and select **Start session**. In PowerShell, use a fresh private NTFS directory, `& $env:STRESSWIRE_BINARY` and the same arguments on one line.
 
 1. In **Scenarios**, review the saved rules or choose **New scenario**. The four starters set an HTTP 503, a 2s delay, an HTTP 429 with a seven-second Retry-After hint, or malformed JSON. They replace only the first rule’s fault parameters, retaining probability, matching and later rules. Response replacement and custom parameters remain in **Fault type**. For the outage example select `bank`, match `GET` and `/balance`, and use 100%. Save inactive. **Activate** on the scenario list affects live traffic immediately. A private run needs no live activation.
 2. In **Resilience**, create or open a suite and choose **New test**. Choose **Verified resilience** to require fault and recovery evidence. **Application only** can run direct requests with no scenario. With a scenario it still checks application behaviour only.
@@ -82,7 +91,7 @@ Read the application response and dependency evidence together under **Execution
 
 For missing attribution, check the dependency route through Stresswire, test context forwarding and the observation window. The report cannot determine the cause from missing calls. A later successful response alone cannot establish recovery. A complete forward without the expected fault can fail the case even when the application responds as expected. Check **Cleanup** independently of that outcome.
 
-**Run details** shows revisions and timestamps. **Download JSON** retrieves the [recorded report](reports.md) with its authored definition. Protect it as a project artifact.
+**Run details** shows revisions and timestamps. **Download JSON** retrieves the [recorded report](reports.md) with its authored definition. **Download JUnit** exports the same terminal run for CI. Both require the current authenticated session. Protect the files. **End session** signs out this tab. Stop the server and fixture with Ctrl+C in their terminals. The managed database and operator token remain in the private directory.
 
 ## Credential and policy contract
 

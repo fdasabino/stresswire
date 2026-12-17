@@ -1,6 +1,6 @@
 # Stresswire CLI
 
-Build from a checkout with the Go toolchain declared in `go.mod`.
+**Published v0.3.0** supports the commands below except `demo`. [Install a native archive](install.md) or build the unreleased D1 executable from a checkout with the Go toolchain declared in `go.mod`.
 
 ```sh
 go mod verify
@@ -15,7 +15,7 @@ Run `stresswire help` or `stresswire help <command>` for available flags. Use fl
 
 | Command | Flags and behavior |
 | --- | --- |
-| `demo` | Run the embedded banking example. Optional flags include `--case outage` (default) or `--case missing-context`, `--console`, `--json PATH` and `--junit PATH`. |
+| `demo` (unreleased) | Run the embedded banking example. Optional flags include `--case outage` (default) or `--case missing-context`, `--console`, `--json PATH` and `--junit PATH`. |
 | `init` | `--dir DIR` defaults to the current directory. Creates `stresswire.yaml`, `targets.yaml`, and `suite.yaml` for the banking fixture. Existing files are protected. |
 | `start` | `--config FILE` selects file mode. `--db FILE` enables managed mode and makes `--config FILE` an optional initial catalog. Managed options include `--management-listen HOST:PORT` (defaults to `127.0.0.1:8082`), `--token-file FILE`, `--targets FILE` (also `--test-targets`), and `--managed-request-logs`. Pre-create a private database directory. |
 | `status` | `--management HOST:PORT --token-file FILE` selects one existing managed instance. `--json` returns the management status envelope. |
@@ -29,7 +29,7 @@ Legacy leading server flags still start the proxy, so `stresswire -config FILE` 
 
 ## Local demo
 
-Run these commands from the directory containing a demo-capable binary. Use `.\stresswire.exe` in PowerShell.
+**Unreleased D1.** The published v0.3.0 archive supports the [standalone banking test](first-resilience-test.md). For these commands, change to the directory containing your D1 binary (for example `cd bin`). Use `.\stresswire.exe` in PowerShell.
 
 ```sh
 ./stresswire demo
@@ -38,13 +38,13 @@ Run these commands from the directory containing a demo-capable binary. Use `.\s
 ./stresswire demo --console
 ```
 
-Each invocation runs one fresh experiment in a private temporary directory. The outage case checks a healthy bank read, one injected HTTP 503, fallback and verified recovery. Exit 0 requires passing assertions and confirmed run cleanup. The second case deliberately omits the test context during the outage. Exit 3 means the application responded but the fault and recovery could not be established. Choose fresh export paths or use `-` for one stdout format. No reports are written by default.
+Each invocation runs one fresh experiment in a private temporary directory. The outage case checks a healthy bank read, one injected HTTP 503, fallback and verified recovery. Exit 0 requires passing assertions and confirmed run cleanup. The `missing-context` case deliberately omits the test context during the outage. Exit 3 means the application responded but the fault and recovery could not be established. Choose fresh export paths or use `-` for one stdout format. No reports are written by default.
 
 Only `--console` opens a management listener. Enter the single-use code in **Bootstrap code**, choose **Start session**, then open **Resilience** → **Run history** and the printed run ID. Inspect the assertions and download reports before stopping the demo. When stderr is redirected, or if the code expires, use the displayed `ui --no-open` command in a private terminal with the path to your binary. The browser never opens automatically. This session has normal management privileges.
 
 Execution has a 30-second budget plus bounded cleanup. Console mode retains the new run until Ctrl+C (exit 130) or ten minutes from launch (run exit status). Signing out ends the browser session only. A forced kill can leave private temporary files. Use a private local temporary directory, including restrictive NTFS permissions on Windows.
 
-For your own application, start a separate project with `init`, replace the target and dependency settings, and route your development client through the proxy. Follow the [context propagation examples](integration-recipes.md), adapt the assertions and validate before running a test. Keep test data isolated.
+For your own application, copy the [verified recipe](../examples/resilience/recipes/recipes.yaml) into a separate project. The `init` retry example uses legacy intent. Follow the [context propagation examples](integration-recipes.md), adapt the assertions and validate before running a test. Keep test data isolated.
 
 ## Run tests
 
@@ -52,16 +52,18 @@ First try the [banking tutorial](first-resilience-test.md). In standalone mode t
 
 Managed mode runs a previously saved suite using its current revision. Add suites in the console or through the managed import API. The command will not import suite files or write catalog state in this mode. If an admission request’s result is uncertain, consult retained history before retrying. An interrupted or timed-out CLI attempts bounded cancellation of an acknowledged run. On a lost connection or process change, it may be unable to confirm cleanup. Inspect the managed instance before re-running.
 
+These commands use a source-built binary and the database from the [legacy banking walkthrough](../examples/resilience/README.md). Import that suite before running the commands. Replace `1` with the ID returned by `test` before using `report`.
+
 ```sh
-./bin/stresswire status --management 127.0.0.1:8082 --token-file .stresswire/management.token
-./bin/stresswire ui --management 127.0.0.1:8082 --token-file .stresswire/management.token
-./bin/stresswire test --management 127.0.0.1:8082 --token-file .stresswire/management.token \
+./bin/stresswire status --management 127.0.0.1:8082 --token-file .stresswire/resilience/management.token
+./bin/stresswire ui --no-open --management 127.0.0.1:8082 --token-file .stresswire/resilience/management.token
+./bin/stresswire test --management 127.0.0.1:8082 --token-file .stresswire/resilience/management.token \
   --suite account-resilience --case fallback-and-recovery --json managed-run.json --junit managed-run.xml
-./bin/stresswire report --management 127.0.0.1:8082 --token-file .stresswire/management.token \
+./bin/stresswire report --management 127.0.0.1:8082 --token-file .stresswire/resilience/management.token \
   --run 1 --format junit --output retained-run.xml
 ```
 
-Use the reported run ID for export. Reports use create-only files. The `test` command reserves file destinations before it sends application traffic and removes unused reservations on normal exit. Choose new paths for repeat runs. [Report formats](reports.md), [configuration reference](configuration.md)
+Reports use create-only files. The `test` command reserves file destinations before it sends application traffic and removes unused reservations on normal exit. Choose new paths for repeat runs. [Report formats](reports.md), [configuration reference](configuration.md)
 
 ## Exit status
 

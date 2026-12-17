@@ -2,7 +2,7 @@
 
 The default base URL is `http://127.0.0.1:8082/api/v1`. Connect directly to the numeric listener address and use its exact authority in `Host`, including the port. The CLI uses the private operator bearer. The same-origin application exchanges a short-lived code for a browser credential. See [browser integration](browser-integration.md) for header requirements and [the security model](../SECURITY.md#management-listener) for the trust boundary.
 
-The normative route inventory and representative field schemas are in [OpenAPI 3.1.1](openapi.json). Contract checks cover the original 22 operations and the browser exchange, revocation and streaming extensions.
+The normative route inventory and representative field schemas are in [OpenAPI 3.1.1](openapi.json). Use the table below for catalog and browser operations. See the [resilience endpoints](resilience-testing.md#api) for targets, suites, runs, evidence and both downloads.
 
 | Method | Path relative to `/api/v1` | Success |
 | --- | --- | --- |
@@ -27,7 +27,12 @@ The normative route inventory and representative field schemas are in [OpenAPI 3
 
 JSON successes use `{"data": ...}`. Errors use `{"error":{"code":"...","message":"..."}}`. Standard HTTP parsing can reject malformed requests before the API can encode an error. Successful catalog creates send a relative `Location` and the new ETag. Configuration and resource reads send the catalog ETag. Management responses use `Cache-Control: no-store`. HEAD is supported for ordinary GET operations. The event stream requires GET.
 
-The [resilience API](resilience-testing.md#api) adds startup target discovery, portable suites, test cases and reportable runs. Its suite ETags are independent of configuration revisions.
+## Run a saved experiment
+
+1. Read `GET /test-targets`. Validate portable YAML at `POST /test-definitions/validate`, then import via `POST /test-definitions/import`. Review the [example requests](../examples/resilience/README.md).
+2. Read `GET /test-suites/{id}` and pass its suite ETag in `If-Match` to `POST /test-suites/{id}/run`. Catalog revisions are separate. On 412 inspect the latest suite before retrying.
+3. Follow the returned run ID after 202. If admission was uncertain, reconcile `GET /test-runs?view=summary` first. Continue with `before` set to `next_before` when present.
+4. Poll `GET /test-runs/{run}` until terminal, then use its `/report` or `/report/junit` suffix for authenticated downloads. These attachments have no JSON envelope. Read [intent, state and cleanup](reports.md) independently.
 
 ## Identifiers and writes
 

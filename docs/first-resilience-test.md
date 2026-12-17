@@ -37,7 +37,7 @@ Exit 0 and `cleanup: released` mean the run passed and relinquished its private 
 | Outage | HTTP 200, cached 40 | Exactly one injected HTTP 503 |
 | Recovery | Live balance 42 | Same bank responds after the fault is removed |
 
-**Try a negative control.** In the POSIX helper, use `sh examples/ci/run.sh controls "$reports/missing" --case missing-context`. In the manual command, use `controls.yaml` in the same recipe directory, select `--case missing-context` and choose new output paths. Exit 3 is intentional. The app returned HTTP 200 without forwarding the context during the fault step. The runner cannot establish that the bank fault happened or that the app recovered from it. Compare [wrong-status and absent-fault](../examples/resilience/recipes/README.md#negative-controls), which exit 1.
+**Try a negative control.** In the POSIX helper, use `sh examples/ci/run.sh controls "$reports/missing" --case missing-context`. In the manual command, use `examples/resilience/recipes/controls.yaml`, select `--case missing-context` and choose new output paths. Exit 3 is intentional. The app returned HTTP 200 without forwarding the context during the fault step. The runner cannot establish that the bank fault happened or that the app recovered from it. Compare [wrong-status and absent-fault](../examples/resilience/recipes/README.md#negative-controls), which exit 1.
 
 ## Inspect a fresh run in the console
 

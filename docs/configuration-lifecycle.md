@@ -1,6 +1,6 @@
 # Configuration ownership and publication
 
-Stresswire has two explicit operating modes. With `-config settings.yaml` alone, the YAML file is authoritative and all configuration takes effect at startup. With `-db path/to/stresswire.db`, SQLite owns the services, scenarios, rules, and activation state. The optional YAML file supplies startup settings and seeds the catalog only if the database has no committed revision. Managed mode can start with an empty catalog. Unmatched traffic then receives 404 until a route is added.
+Stresswire has two explicit operating modes. With `start --config settings.yaml` alone, the YAML file is authoritative and all configuration takes effect at startup. With `start --db path/to/stresswire.db`, SQLite owns the services, scenarios, rules, and activation state. The optional YAML file supplies startup settings and seeds the catalog only if the database has no committed revision. Managed mode can start with an empty catalog. Unmatched traffic then receives 404 until a route is added.
 
 Managed startup continues to decode any supplied YAML and validate startup settings. After the first committed revision it uses the stored catalog, even if the YAML contains a different catalog. To replace the catalog explicitly, submit the desired YAML to the authenticated import endpoint with the current configuration ETag. Validation and import use the same schema and compiler as file mode. Managed mode also checks that the catalog fits in a 1 MiB YAML export and can be represented as UTF-8 JSON.
 

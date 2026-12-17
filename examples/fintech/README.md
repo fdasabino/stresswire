@@ -4,18 +4,32 @@ The last known balance remains available when the provider reply cannot be parse
 
 The Python fixture starts a local application and provider. The application calls the provider through the fixed Stresswire route. The runner injects the fault only on requests carrying the current step’s capability.
 
-Start the application and dependency in one terminal.
+GET `/balance` calls `/bank/ledger`. The [Python handler](server.py) uses `get_all`, a per-request header map and a 200 ms socket timeout. It reads at most 1024 bytes and closes the connection in `finally`.
+
+## Run the fixture
+
+Use Python 3 (tested on 3.9.6) with the standard library. First, [install v0.3.0](../../docs/install.md). From the repository root in the POSIX installation shell, the following command starts the app and provider, runs the test and stops both processes.
+
+```sh
+reports=$(mktemp -d)
+sh examples/ci/run.sh fintech "$reports"
+```
+
+Check exit 0 and inspect `$reports/fintech.json` and `$reports/fintech.xml`. Expect HTTP 200 with `live` → `fallback` → `live`. The proxy injects `malformed_json` even though the dependency status is 200. The suite checks mode and recovery. To require the cached amount as well, add an explicit `json_equals` assertion for `/balance` in your own copy.
+
+This [suite](suite.yaml) retains **legacy** intent. To require verified resilience for your app, use a separate copy with explicit `intent: verified`, review the application and fault assertions together and require recovery on the same dependency. [Integration and validation guide](../../docs/integration-recipes.md)
+
+## Run manually
+
+For fixed ports, keep 8080, 8091 and 8092 free. In one terminal run the following.
 
 ```sh
 python3 examples/fintech/server.py http://127.0.0.1:8080/bank/ledger 8091 8092
 ```
 
-In another terminal, build Stresswire and execute the suite.
+In the installation terminal run the standalone test. JSON goes to stdout. Stop the fixture with Ctrl+C afterward.
 
 ```sh
-make build
-./bin/stresswire test --config examples/fintech/stresswire.yaml \
+"$STRESSWIRE_BINARY" test --config examples/fintech/stresswire.yaml \
   --targets examples/fintech/targets.yaml --suite-file examples/fintech/suite.yaml
 ```
-
-Expected exit code is 0. The suite verifies a normal baseline, an injected fault with the expected application response and duration, and a live response after restoration. The [integration recipes](../../docs/integration-recipes.md) explain request-scoped capability forwarding.
