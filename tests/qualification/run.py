@@ -140,7 +140,10 @@ def phase(managed, provider, root, readers, seconds, rate):
                 continue
             if not recv.poll(.025):
                 continue
-            kind, count, data = recv.recv()
+            try:
+                kind, count, data = recv.recv()
+            except EOFError as exc:
+                raise RuntimeError("generator stopped without a complete dispatch ledger") from exc
             if kind == "end":
                 assert count == seconds * rate
                 finished = data

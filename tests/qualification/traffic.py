@@ -140,7 +140,11 @@ def generate(channel, seconds, rate, seed):
             remaining = planned - time.monotonic_ns()
             if remaining > 0:
                 time.sleep(remaining / 1e9)
-            tasks.put_nowait((slot, kind, planned))
+            try:
+                tasks.put_nowait((slot, kind, planned))
+            except queue.Full as exc:
+                lag_ms = (time.monotonic_ns() - planned) / 1e6
+                raise RuntimeError(f"generator backlog at slot {slot}, lag {lag_ms:.1f} ms") from exc
     deadline = epoch + (seconds + 10) * 1_000_000_000
     while completed < len(ledger):
         consume(done.get(timeout=max(0, (deadline - time.monotonic_ns()) / 1e9)))
