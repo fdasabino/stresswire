@@ -513,10 +513,10 @@ export function TestEditor(props: EditorProps) {
               type="button"
               onClick={() => setInitial(draftCase("verified", targets[0]))}
             >
-              <strong>Verified resilience</strong>
+              <strong>Fault and response checks</strong>
               <span>
-                Verify the intended fault, the application response and recovery
-                on the same dependency.
+                Check the application response, the intended fault and later
+                communication with the same dependency.
               </span>
               <b>Recommended</b>
             </button>
@@ -679,7 +679,7 @@ function DraftEditor({
       displayValidation({
         stepIndex: draft.steps.length - 1,
         message:
-          "Add Dependency recovery in Verify recovery and enter the allowed application statuses.",
+          "Add Dependency communication in Verify recovery and enter the allowed application statuses.",
       });
       return;
     }
@@ -1068,7 +1068,7 @@ function DraftEditor({
                       ? "Check normal behaviour before the fault. Use the application path, even if the dependency uses a different path."
                       : current.kind === "verify"
                         ? draft.intent === "verified"
-                          ? "Set allowed application statuses. Recovery also needs a fault-free response from the same dependency after the observed fault."
+                          ? "Set allowed application statuses. A dependency 404 can still count as communication. Add a check for live data if the application must stop serving a fallback."
                           : "Check the application after the fault is removed."
                         : draft.intent === "verified"
                           ? "Pair an application expectation with the intended fault on this request. Select a check to edit it."

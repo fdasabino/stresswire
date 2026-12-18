@@ -18,12 +18,13 @@ import (
 
 func TestVerifiedIntentExecution(t *testing.T) {
 	for _, trial := range []struct {
-		name                                 string
-		faultRequests                        int
-		missFault, omitRecovery, badUpstream bool
-		wrongService, pending                bool
-		faultStatus, recoveryStatus          int
-		fault, recovered, outcome            State
+		name                        string
+		faultRequests               int
+		missFault, omitRecovery     bool
+		dependencyStatus            int
+		wrongService, pending       bool
+		faultStatus, recoveryStatus int
+		fault, recovered, outcome   State
 	}{
 		{name: "verified", faultRequests: 1, fault: Passed, recovered: Passed, outcome: Passed},
 		{name: "sampled", faultRequests: 10, fault: Passed, recovered: Passed, outcome: Passed},
@@ -33,7 +34,11 @@ func TestVerifiedIntentExecution(t *testing.T) {
 		{name: "incomplete capture", faultRequests: proxy.MaxObservationEvents + 1, fault: Inconclusive, recovered: Inconclusive, outcome: Inconclusive},
 		{name: "pending at close", faultRequests: 1, pending: true, fault: Inconclusive, recovered: Inconclusive, outcome: Inconclusive},
 		{name: "missing recovery observation", faultRequests: 1, omitRecovery: true, fault: Passed, recovered: Inconclusive, outcome: Inconclusive},
-		{name: "unhealthy dependency on recovery", faultRequests: 1, badUpstream: true, fault: Passed, recovered: Inconclusive, outcome: Inconclusive},
+		{name: "redirect on recovery", faultRequests: 1, dependencyStatus: 302, fault: Passed, recovered: Passed, outcome: Passed},
+		{name: "rate limited on recovery", faultRequests: 1, dependencyStatus: 429, fault: Passed, recovered: Passed, outcome: Passed},
+		{name: "last non-5xx on recovery", faultRequests: 1, dependencyStatus: 499, fault: Passed, recovered: Passed, outcome: Passed},
+		{name: "first 5xx on recovery", faultRequests: 1, dependencyStatus: 500, fault: Passed, recovered: Inconclusive, outcome: Inconclusive},
+		{name: "unhealthy dependency on recovery", faultRequests: 1, dependencyStatus: 502, fault: Passed, recovered: Inconclusive, outcome: Inconclusive},
 		{name: "failed application assertion with missing propagation", faultStatus: 500, fault: Inconclusive, recovered: Inconclusive, outcome: Failed},
 		{name: "failed recovery status with missing recovery observation", faultRequests: 1, omitRecovery: true, recoveryStatus: 500,
 			fault: Passed, recovered: Failed, outcome: Failed},
@@ -45,8 +50,8 @@ func TestVerifiedIntentExecution(t *testing.T) {
 				if r.Header.Get(proxy.ContextHeader) != "" {
 					t.Error("scoped capability reached the upstream")
 				}
-				if r.URL.Path == "/unhealthy" {
-					w.WriteHeader(http.StatusBadGateway)
+				if r.URL.Path == "/recovery" {
+					w.WriteHeader(trial.dependencyStatus)
 				}
 				if r.URL.Path == "/pending" {
 					entered <- struct{}{}
@@ -107,8 +112,8 @@ func TestVerifiedIntentExecution(t *testing.T) {
 					if trial.omitRecovery {
 						requests = 0
 					}
-					if trial.badUpstream {
-						path = "/bank/unhealthy"
+					if trial.dependencyStatus != 0 {
+						path = "/bank/recovery"
 					}
 					if trial.recoveryStatus != 0 {
 						status = trial.recoveryStatus
@@ -174,7 +179,7 @@ func TestVerifiedIntentExecution(t *testing.T) {
 				if gap := faultStep.Evidence.Capture; gap == nil || gap.Pending != 1 || gap.Overflow != 0 {
 					t.Fatalf("unexpected capture at close: %+v", gap)
 				}
-			case "missing recovery observation", "unhealthy dependency on recovery", "failed recovery status with missing recovery observation":
+			case "missing recovery observation", "first 5xx on recovery", "unhealthy dependency on recovery", "failed recovery status with missing recovery observation":
 				if !slices.ContainsFunc(recoveryStep.Evidence.Diagnostics, func(item ObservationDiagnostic) bool {
 					return item.Code == DiagnosticMissingRecovery && item.ExpectedService == "bank"
 				}) {

@@ -193,10 +193,10 @@ export async function exerciseResilience({
   await click(`a[href="${suite}"]`);
 
   const passed = await runCase("fallback-and-recovery", "Passed");
-  await contains("verified run intent", "Verify fault and recovery", ".run-overview");
-  await contains("verified pass explained", "the intended fault and recovery were verified", ".case-evidence");
+  await contains("verified run intent", "Fault and response checks", ".run-overview");
+  await contains("verified pass explained", "the same dependency responded after the fault", ".case-evidence");
   await checkReflow("Verified resilience report");
-  await contains("recovery assertion", "Recovery verification");
+  await contains("recovery assertion", "Dependency communication");
   await click(`nav a[href="${app}"]`);
   await click(`a[href="${suite}"]`);
   const failed = await runCase("deliberately-wrong-contract", "Failed");
@@ -292,7 +292,7 @@ export async function exerciseResilience({
   await status("Inconclusive");
   await click('nav a[href="/app/"]');
   await contains("overview shows a persisted run", "Run #" + cancelled);
-  await contains("overview includes the recorded intent", "Verify fault and recovery");
+  await contains("overview includes the recorded intent", "Fault and response checks");
   await click(`nav a[href="${app}"]`);
   await click(`a[href="${suite}"]`);
   await click(`a[href="${suite}/tests/fallback-and-recovery"]`);

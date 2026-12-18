@@ -17,7 +17,7 @@ sh examples/ci/run.sh ecommerce "$reports"
 
 Check exit 0 and inspect `$reports/ecommerce.json` and `$reports/ecommerce.xml`. Expect `ready` → HTTP 503 with `payment_unavailable` → `ready`. Look for `fault_injected` on `payments` and `recovered` on the final call. In your own checkout test, use a synthetic authorization endpoint without charge or order side effects.
 
-This [suite](suite.yaml) retains **legacy** intent. To require verified resilience for your app, use a separate copy with explicit `intent: verified`, review the application and fault assertions together and require recovery on the same dependency. [Integration and validation guide](../../docs/integration-recipes.md)
+This [suite](suite.yaml) retains **legacy** intent. For a verified case, use a separate copy with `intent: verified`. Keep the final JSON assertion alongside [`recovered`](../../docs/resilience-testing.md#what-recovered-proves). The response field checks what the app returned. Restored communication alone can include a dependency 404. [Integration and validation guide](../../docs/integration-recipes.md)
 
 ## Run manually
 

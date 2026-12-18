@@ -37,7 +37,7 @@ Copy the [proxy catalog](../examples/resilience/recipes/stresswire.yaml), [targe
 1. Choose an inactive scenario for your service. Match the method and **service-relative** path (GET `/balance` here). Use `http_error`, status 503 and probability 1. First matching rule wins. Use probability 0 for an absent-fault control. A seed cannot fix concurrent request order.
 2. Set `intent: verified`. Check baseline application content and `dependency_received`. Activate in the suite. Leave live activation off.
 3. Pair an application assertion with `fault_injected` for the intended service and fault in the same active request. An app may return 200 when its dependency received a synthetic 503. Set request counts only if your retry contract requires them.
-4. Deactivate and verify live content plus `recovered` with allowed application statuses. Recovery needs the earlier attributed fault and a fault-free forward to the same dependency without upstream error. A healthy final app response alone is insufficient.
+4. Deactivate and verify live content plus `recovered` with allowed application statuses. Recovery needs the earlier attributed fault and a fault-free forward to the same dependency without upstream error. A dependency 404 can qualify. Use a separate assertion to distinguish a live response from a cached fallback. [What recovered proves](resilience-testing.md#what-recovered-proves)
 
 For an existing legacy fixture, copy its three files instead and add `intent: verified` alongside the case ID in your private copy. Check that the assertions meet the rules above before validating. Keep the original suite intact.
 

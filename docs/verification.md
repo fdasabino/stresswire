@@ -155,3 +155,24 @@ For U3 closure, run `node tests/browser/authoring.mjs` after rebuilding the bina
 - Push a stabilization or release branch to run standard CI and the native release verification workflow. The native workflow also supports manual dispatch with an optional candidate version.
 - Use the exact commit’s candidate artifact and native smoke results. The workflow builds the five archives once, checks their hashes and verifies the downloaded archive on each supported native target. A run creates temporary CI artifacts for review.
 - To repeat the native archive check with the same fixtures, run `python3 -B scripts/smoke-onboarding.py --archive ARCHIVE --revision SHA --version VERSION --manifest-sha256 DIGEST` from the repository root with its Go toolchain available. Place `SHA256SUMS` beside the archive. Use the reviewed manifest digest and requested version independently. For a commit-named archive supply an empty version. Run the [complete package checks](distribution.md#candidate-verification) before executing downloaded files.
+
+## B1 contract comparisons
+
+Use the [compatibility matrix](compatibility.md) to select focused checks. Run these commands from the repository root with loopback sockets available. The first command compares the 404 case with and without a live-mode assertion, checks admission failures, interrupts a schema upgrade and exercises API contracts. Run the normal full verification gate before acceptance.
+
+```sh
+go test -count=1 -v -run 'Test(CLI|MigrationTwo|UpgradeVersion|VerifiedIntent|OpenAPI|BrowserOpenAPI|StreamReplay)' ./cmd/stresswire ./internal/resilience ./internal/storage ./internal/management
+make verify
+```
+
+For the cross-version check, [verify the published v0.4.0 executable](install.md) for the current host and set STRESSWIRE_V040 to its absolute path. Use Python 3.9 or later without optimization, a private temporary directory and a native console. On Windows use a private NTFS parent for temporary files, append .exe to both build destinations and use PowerShell variable syntax.
+
+```sh
+make build
+go build -trimpath -o bin/b1-fixture ./examples/resilience
+python3 -B tests/cli/upgrade.py "$STRESSWIRE_V040" bin/stresswire bin/b1-fixture
+```
+
+The [test](../tests/cli/upgrade.py) uses the released init template, version boundaries and CLI flag inventory. It creates private synthetic state with the old executable, stops it, and copies only the database and any sidecars into separate upgrade and restore directories. The two CLI clients read the same retained records from the current server. The test compares catalog, suites, parsed JSON and JUnit properties and case outcomes, rejects a stale write, makes a new revision and run, and checks restart. The original executable opens the restore copy. Hashes of the untouched source files must still match. After each stop, the test checks SQLite integrity, foreign keys, application ID and schema on disposable copies. It checks all four listeners and removal of the temporary workspace. No installed state or live database is used.
+
+The [Windows upgrade job](../.github/workflows/ci.yml) verifies native amd64, the published archive and executable hashes, then exercises the same procedure with a private console and an operator-only NTFS parent. It inspects live directory, database, WAL, token and other sidecar permissions. Keep the parent private on Windows. The executable inherits these permissions.
