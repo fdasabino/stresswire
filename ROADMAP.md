@@ -62,7 +62,7 @@ Feature development is frozen. No beta release is approved.
 | Work | Status | Evidence and scope |
 | --- | --- | --- |
 | B1 · Contract stability | Complete | [PR #23](https://github.com/fdasabino/stresswire/pull/23), [acceptance report](docs/checkpoint-b1-report.md), [compatibility policy](docs/compatibility.md) and [upgrade and restore checks](docs/verification.md#b1-contract-comparisons). The v1 recovery predicate is unchanged. |
-| B2 · Reliability and security | Proposal only | Sustained load, interruption, data integrity, cleanup and security review. Implementation requires approval. |
+| B2 · Reliability and security | Qualification pending | [Local rehearsal and open gates](docs/checkpoint-b2-report.md) · [Run instructions](tests/qualification/README.md). Dedicated Linux amd64 capacity, native qualification and both 24-hour evidence sets remain outstanding. |
 | B3 · Platform and accessibility validation | Deferred | Native targets, browser and assistive technology coverage and independent onboarding. |
 
 E3, D4 and Finton integration remain deferred.
