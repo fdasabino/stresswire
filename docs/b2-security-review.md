@@ -1,0 +1,27 @@
+# B2 security review · qualification pending
+
+18 December 2026 · [Checkpoint F](security-review.md) through [B1 main 1ba1ab4](https://github.com/fdasabino/stresswire/commit/1ba1ab4d7cb4a294ceb9fa30d459d240e48c56cc). Scope is the repository, synthetic fixtures and the B2 test tools. The [threat model](../SECURITY.md) still applies. These are engineering checks. There was no independent audit or test against an external service.
+
+## Reviewed boundaries
+
+| Caller or asset | Change and control | Local evidence |
+| --- | --- | --- |
+| Untrusted traffic and configured destinations | B1 preserves the fixed HTTP(S) destination, TLS checks and redirects. Private scopes now distinguish overflow from pending completion. The scope closes under its lock, cancels outstanding work and rejects stale credentials. | TestForwardingAndSensitiveData, TestRedirectAndFixedDestination, TestUpstreamTransportFailureAndTLS, TestVerifiedHTTPSWithTrustedRoots, TestPrivateScopeRejectsInvalidAndBoundsEvidence and TestProxyPreservesOrdinaryTrailersWithoutPrivateMetadata passed under the race detector. |
+| Privileged management and browser sessions | Checkpoint F to B1 added report downloads, summary paging and traffic lookup. Each still goes through the management listener. Traffic lookup requires run ownership in the current process, a recorded observation and retention of the exact request. Browser credentials remain separate from the CLI bearer. | TestAPISecurity, TestBrowserSessionLifecycle, TestBrowserSameOriginAndCSRFPolicy, TestBrowserSessionBoundsAndSingleUse, TestOpenAPIResilience, stream framing, replay, capacity and stalled-writer checks passed. |
+| Runner and application | The application receives a per-step capability. The bank must never receive it. A completed 404 can establish v1 communication. Explicit assertions constrain the actual application result. Pending attribution and overflow can prevent proof. | TestVerifiedIntentExecution covered reduced samples, missing attribution and incomplete capture. Local interruption trials rejected stale credentials after restart and saw one application operation per admission. |
+| Operator state and exports | The demo uses temporary state. Reports and diagnostic projections include authored definitions. Observed traffic and bearer credentials must stay out of artifacts. Report generation must preserve state even when output fails. | CLI credential, JSON/JUnit, output failure, uncertain admission, demo expiry, SQLite sidecar and corrupt database tests passed. The stopped-copy rehearsal checks SQLite integrity independently of API reads. |
+| Build inputs | Diff the Go manifest and checksums, frontend manifest and lock, and browser harness lock against F. Inspect workflow permissions, pinned action commits and the v0.4.0 packaged example archive check. B1 validated the Windows archive and executable before use. | No drift in the compared dependency manifests and locks. Go 1.27.5 module verification and tidy diff passed. govulncheck v1.10.0, database dated 16 December 2026, reported no known vulnerabilities on 18 December. npm 12.2.0 audits for web and the browser harness each returned zero at scan time. |
+| B2 runner | Only loopback may be active. Bind source and binaries read-only, deny container networking and added capabilities, and isolate quota exhaustion on a dedicated 8 MiB tmpfs. The application and dependency use distinct authorities. Test-only sampling has no remote listener. | The fixture initially reused an authority. Import rejected it with HTTP 422. Separate fixture listeners fixed the test setup. The product guard stayed intact. The small-volume test verified rejection, restart and a later successful commit. |
+
+## Disposition
+
+No new critical or high issue or confirmed boundary violation was identified in the checks above. Carry the following existing risks to the beta review. Acceptance of residual risk belongs to the project owner.
+
+| Risk | Responsible role and mitigation | Release treatment |
+| --- | --- | --- |
+| A caller with proxy access can reach configured services. Operator-authored definitions can be exported. | Operator · Restrict the listener and egress, trust configured DNS, use synthetic data and keep secrets out of definitions. | Document for controlled local use. An unexpected destination or privileged access is a blocker. |
+| Many open connections or a blocked log sink can consume host resources. | Runtime maintainer · Enforce host resource isolation, bound the evidence sink and review the long-run measurements. | Keep sustained qualification open. A resource budget breach blocks beta. |
+| The Windows operator must configure private parent ACLs. | Platform maintainer · Carry forward the [B1 NTFS checks](checkpoint-b1-report.md) for private local storage. | Document the prerequisite. No general Windows permission guarantee follows. |
+| Historical scans and digests cover a specific tree and date. | Build maintainer · Recheck inputs and current scans on the frozen qualification revision. Retain the host and image identity. | Unavailable checks, unexplained provenance changes or unresolved critical or high findings block acceptance. |
+
+Stop on any confirmed marker leak, private fault escaping into live traffic, unauthorized action or false evidence. Preserve sanitized counts and hashes. Do not retain raw credentials, bodies or headers to diagnose failures.

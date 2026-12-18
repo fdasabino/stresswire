@@ -1,7 +1,6 @@
 """Synthetic load and independent upstream ledger. Only used in a private network namespace."""
 import hashlib
 import http.client
-import math
 import queue
 import random
 import threading
@@ -70,11 +69,6 @@ class Handler(BaseHTTPRequestHandler):
         self.wfile.write(body)
 
 
-def quantiles(values):
-    ordered = sorted(values)
-    return [ordered[math.ceil(len(ordered) * n / 100) - 1] for n in (50, 95, 99)]
-
-
 def request(client, kind, slot):
     path, status, expected, _ = CASES[kind]
     client.request("GET", path + "?marker=" + MARKER, headers={"X-Slot": str(slot), "X-Synthetic": MARKER})
@@ -98,7 +92,7 @@ def worker(tasks, done):
                 request(client, kind, slot)
                 if kind == "delay" and time.monotonic_ns() - start < 20_000_000:
                     raise ValueError("latency fault missing")
-            except Exception as exc:
+            except (OSError, http.client.HTTPException, ValueError) as exc:
                 error = (slot, kind, type(exc).__name__)
             done.put((slot, kind, start - planned, time.monotonic_ns() - planned, error))
 

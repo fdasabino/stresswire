@@ -3,6 +3,8 @@ package storage
 import (
 	"context"
 	"errors"
+	"net/http"
+	"net/http/httptest"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -10,7 +12,9 @@ import (
 	"time"
 
 	"github.com/fdasabino/stresswire/internal/config"
+	"github.com/fdasabino/stresswire/internal/proxy"
 	"github.com/fdasabino/stresswire/internal/resilience"
+	"github.com/fdasabino/stresswire/internal/telemetry"
 )
 
 const crashExit = 77
@@ -23,6 +27,7 @@ func TestStorageRecoveryAfterProcessExit(t *testing.T) {
 	}{
 		{"uncommitted", 1, "/before"},
 		{"committed", 2, "/after"},
+		{"queued-run", 1, "/before"},
 		{"interrupted-run", 1, "/before"},
 	} {
 		t.Run(test.phase, func(t *testing.T) {
@@ -46,7 +51,7 @@ func TestStorageRecoveryAfterProcessExit(t *testing.T) {
 			if err != nil || revision.ID != test.revision || len(doc.Services) != 1 || doc.Services[0].Route != test.route {
 				t.Fatalf("restored wrong catalog: revision=%d services=%d error=%v", revision.ID, len(doc.Services), err)
 			}
-			if test.phase == "interrupted-run" {
+			if test.phase == "interrupted-run" || test.phase == "queued-run" {
 				if err := store.RecoverRuns(t.Context()); err != nil {
 					t.Fatal(err)
 				}
@@ -54,6 +59,14 @@ func TestStorageRecoveryAfterProcessExit(t *testing.T) {
 				if err != nil || run.State != resilience.ExecutionError || run.Cleanup != "released_on_restart" ||
 					run.Reason != "process_interrupted" {
 					t.Fatalf("invalid interrupted-run recovery: %+v %v", run, err)
+				}
+				suite, err := store.Suite(t.Context(), run.Suite)
+				if err != nil {
+					t.Fatal(err)
+				}
+				next := newStoredRun(suite)
+				if err := store.EnqueueRun(t.Context(), &next); err != nil || next.ID != 2 {
+					t.Fatalf("recovered slot: id=%d err=%v", next.ID, err)
 				}
 			}
 		})
@@ -66,12 +79,45 @@ func TestStorageCrashFixture(t *testing.T) {
 		return
 	}
 	store := openTestStore(t, path)
-	doc := config.Document{Services: []config.ServiceDefinition{{Name: "synthetic", Route: "/before", Upstream: "http://localhost"}}}
+	// Hold actual forwards across each crash boundary. The child exits without
+	// draining them, leaving SQLite to recover the acknowledged state.
+	const workers = 16
+	entered := make(chan struct{}, workers)
+	upstream := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		entered <- struct{}{}
+		<-r.Context().Done()
+	}))
+	defer upstream.Close()
+	doc := config.Document{Services: []config.ServiceDefinition{{Name: "synthetic", Route: "/before", Upstream: upstream.URL}}}
 	now := time.Now().UTC()
 	if err := store.Commit(t.Context(), 0, doc, Revision{ID: 1, ChangedAt: now, Action: "initialised"}); err != nil {
 		t.Fatal(err)
 	}
-	switch os.Getenv("STRESSWIRE_CRASH_PHASE") {
+	cfg, err := doc.Compile(true)
+	if err != nil {
+		t.Fatal(err)
+	}
+	handler := proxy.New(cfg, telemetry.New(nil))
+	handler.Publish(handler.Prepare(cfg, 1))
+	live := httptest.NewServer(handler)
+	defer live.CloseClientConnections()
+	for range workers {
+		go func() {
+			if resp, err := live.Client().Get(live.URL + "/before"); err == nil {
+				resp.Body.Close()
+			}
+		}()
+	}
+	deadline := time.After(5 * time.Second)
+	for range workers {
+		select {
+		case <-entered:
+		case <-deadline:
+			t.Fatal("proxy did not dispatch the crash workload")
+		}
+	}
+	phase := os.Getenv("STRESSWIRE_CRASH_PHASE")
+	switch phase {
 	case "uncommitted":
 		tx, err := store.db.BeginTx(t.Context(), nil)
 		if err != nil {
@@ -82,10 +128,15 @@ func TestStorageCrashFixture(t *testing.T) {
 		}
 	case "committed":
 		doc.Services[0].Route = "/after"
+		next, err := doc.Compile(true)
+		if err != nil {
+			t.Fatal(err)
+		}
+		handler.Prepare(next, 2) // Deliberately exit between Commit and Publish.
 		if err := store.Commit(t.Context(), 1, doc, Revision{ID: 2, ChangedAt: now, Action: "imported"}); err != nil {
 			t.Fatal(err)
 		}
-	case "interrupted-run":
+	case "queued-run", "interrupted-run":
 		suite, err := store.WriteSuite(t.Context(), resilience.Suite{Version: 1, ID: "synthetic"}, 0)
 		if err != nil {
 			t.Fatal(err)
@@ -93,6 +144,9 @@ func TestStorageCrashFixture(t *testing.T) {
 		run := newStoredRun(suite)
 		if err := store.EnqueueRun(t.Context(), &run); err != nil {
 			t.Fatal(err)
+		}
+		if phase == "queued-run" {
+			break
 		}
 		run.State, run.StartedAt = resilience.Running, now
 		if err := store.SaveRun(t.Context(), run); err != nil {

@@ -101,6 +101,7 @@ class Reader(threading.Thread):
         super().__init__(daemon=True)
         self.managed, self.slow = managed, slow
         self.ready, self.stop = threading.Event(), threading.Event()
+        self.draining = threading.Event()
         self.position = self.first = None
         self.events = self.missing = self.reconnects = 0
         self.downtime = 0
@@ -131,7 +132,7 @@ class Reader(threading.Thread):
             self.events += 1
         self.position = seq
         if self.slow and self.events % 50 == 0:
-            self.stop.wait(.35)
+            self.draining.wait(.35)
 
     def run(self):
         disconnected = None
@@ -178,6 +179,7 @@ class Reader(threading.Thread):
 
     def close(self):
         self.stop.set()
+        self.draining.set()
         if self.sock:
             with contextlib.suppress(OSError):
                 self.sock.shutdown(socket.SHUT_RDWR)
@@ -187,18 +189,30 @@ class Reader(threading.Thread):
             raise self.failure
 
 
-@contextlib.contextmanager
-def fixture(root):
+def check_network():
     # Linux can expose inactive tunnel interfaces even with Docker networking disabled.
     up = {name for _, name in socket.if_nameindex()
           if int(Path("/sys/class/net", name, "flags").read_text(), 16) & 1}
     assert up == {"lo"}, "requires a private loopback-only namespace"
+
+
+@contextlib.contextmanager
+def fixture(root, companion=False, capacity=False):
+    check_network()
     state = root / "state"
     state.mkdir(mode=0o700)
     config = root / "bootstrap.yaml"
     base = (EXAMPLES / "recipes/stresswire.yaml").read_text()
-    config.write_text(base.replace("scenarios:", SERVICES + "scenarios:") + CONFIG)
+    rules = CONFIG
+    if capacity:
+        rules = rules.replace("    rules:\n", """    rules:
+      - match: {path: /hold}
+        fault: {type: latency, duration: 5s}
+""", 1)
+    config.write_text(base.replace("scenarios:", SERVICES + "scenarios:") + rules)
     args = [BINARY, "-db", state / "catalog.db", "-config", config, "-targets", EXAMPLES / "targets.yaml"]
+    if companion:
+        args[:1] = ["/tools/companion", "-test.run=^TestQualificationCompanion$", "--", "b2-companion"]
     app = ["/tools/example", "-app-listen", HOST + ":8091", "-dependency-listen", HOST + ":8093",
            "-proxy", "http://" + HOST + ":8080/bank"]
     with Provider() as provider:
