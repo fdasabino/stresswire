@@ -40,15 +40,8 @@ def descriptor(path):
         kernel.LocalFree(sd)
 
 
-def inspect_state(root, sid):
-    filesystem = c.create_unicode_buffer(32)
-    check(kernel.GetVolumeInformationW(root.anchor, None, 0, None, None, None, filesystem, len(filesystem)))
-    assert filesystem.value == "NTFS", filesystem.value
-    state, = root.glob("stresswire-demo-*")
+def inspect_private_files(state, sid):
     files = list(state.iterdir())
-    # Exclusive SQLite locking may keep the SHM index in memory.
-    names = {path.name for path in files}
-    assert {"demo.db", "demo.db-wal", "management.token"} <= names, names
     # SDDL aliases include SYSTEM, built-in administrators and local Administrator.
     # OW (Owner Rights) is safe only when the object's owner is trusted too.
     trusted = {"operator", "SY", "BA", "LA"}
@@ -65,8 +58,17 @@ def inspect_state(root, sid):
             if "IO" not in flags and access == "FA":
                 grants.add(principal)
         assert grants, "missing effective grant"
-        label = "demo directory" if path == state else path.name
-        print("D1 NTFS", label, "owner", owner[2:], "grants", sorted(grants), flush=True)
+        label = "directory" if path == state else path.name
+        print("NTFS", state.name, label, "owner", owner[2:], "grants", sorted(grants), flush=True)
+
+
+def inspect_state(root, sid):
+    state, = root.glob("stresswire-demo-*")
+    files = list(state.iterdir())
+    # Exclusive SQLite locking may keep the SHM index in memory.
+    names = {path.name for path in files}
+    assert {"demo.db", "demo.db-wal", "management.token"} <= names, names
+    inspect_private_files(state, sid)
     # Verify operator read access without sending the credential to the test log.
     assert len((state / "management.token").read_bytes().strip()) == 64
 
@@ -91,13 +93,22 @@ def inspect_tcp(pid):
     return ports
 
 
-def exercise(binary, root):
+def private_root(root):
+    filesystem = c.create_unicode_buffer(32)
+    check(kernel.GetVolumeInformationW(root.anchor, None, 0, None, None, None, filesystem, len(filesystem)))
+    assert filesystem.value == "NTFS", filesystem.value
+
     # A private, inheritable operator grant models the documented NTFS prerequisite.
     sid = subprocess.check_output(["pwsh", "-NoProfile", "-Command",
                                    "[Security.Principal.WindowsIdentity]::GetCurrent().User.Value"],
                                   text=True, timeout=20).strip()
     subprocess.run(["icacls", root, "/inheritance:r", "/grant:r", f"*{sid}:(OI)(CI)F"],
                    stdout=subprocess.DEVNULL, check=True, timeout=20)
+    return sid
+
+
+def exercise(binary, root):
+    sid = private_root(root)
     # Never broadcast a control event to the CI agent. Allocate a console
     # exclusively for this driver and the demo, with real device handles.
     kernel.FreeConsole()

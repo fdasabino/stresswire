@@ -17,13 +17,35 @@ A YAML suite has `version: 1`, a lowercase `id`, and an ordered `tests` list. A 
 
 | Case intent | Meaning |
 | --- | --- |
-| `verified` | A pass proves the intended dependency fault, the required application behavior and recovery on the same dependency. Pair a `fault_injected` assertion with an application assertion in an active request step. Fault assertions target the scenario's service during activation. Include `recovered` in the final verify step. |
+| `verified` | A pass establishes the configured application checks, the intended fault and subsequent communication with that dependency. Pair a `fault_injected` assertion with an application assertion in an active request step. Fault assertions target the scenario's service during activation. Include `recovered` in the final verify step. |
 | `application_only` | A pass confirms the configured application assertions. With no scenario, supply one or more `request` steps. With a scenario, use the standard fault plan. Application-only plans use application assertions and need no dependency evidence. |
 | `legacy` or omitted | The original plan and assertion rules apply. Past recorded results remain readable and retain their original meaning. Empty and null intent values are invalid. |
 
 A standard fault plan starts with a `baseline` request, then `activate`, one or more `request` steps, `deactivate`, optional `wait` and a final `verify` request. Activation changes the private execution snapshot for that test. Request steps send one GET, HEAD or empty POST to an absolute, canonical application-relative path. Queries, escaped paths, fragments, supplied headers and bodies are excluded. Each request specifies a `timeout` up to 15 seconds and may include `observe_for` up to two seconds while the step's capability is still active. Allow an observation interval for asynchronous completion. The test timeout bounds all steps and observation waits. See the [verified banking suite](../examples/resilience/recipes/recipes.yaml) and [legacy retry example](../examples/resilience/suite.yaml).
 
 For a verified case, a complete capture of a forwarded request or a different injected fault on the intended dependency can disprove the expected fault. Missing or incomplete observations can leave the result inconclusive. Recovery requires the intended fault first, then a completed fault-free forwarded response from that dependency without an upstream error, and an allowed application status. A failed application assertion remains a failure even when proxy evidence is inconclusive.
+
+### What recovered proves
+
+In a verified version 1 case, `recovered.statuses` applies to the **application** response. The proxy also needs complete evidence of the earlier expected fault and a subsequent fault-free forward to the same service with a completed response and no upstream error. A forwarded HTTP 3xx or 4xx can qualify. A transport failure or HTTP 5xx cannot supply that evidence.
+
+For example, the bank can return 404 while the application still serves a cached balance with HTTP 200. With `statuses: [200]`, the recovery assertion can pass. To require a return to live data, include an application assertion in the final verify step, as in the [banking recipe](../examples/resilience/recipes/recipes.yaml).
+
+```yaml
+assertions:
+  - {type: recovered, statuses: [200]}
+  - {type: json_equals, pointer: /mode, value_json: '"live"'}
+```
+
+Interpret the evidence separately.
+
+| Question | Evidence |
+| --- | --- |
+| Did communication resume? | A passing verified `recovered` assertion establishes the exchange described above. |
+| Did the upstream return HTTP success? | Look for a completed, fault-free forwarded 2xx in the matching retained traffic event. The report's application status cannot answer this. If the event has expired, the assertion alone cannot establish 2xx. |
+| Did the application resume the required business behaviour? | Check the explicit application assertions. Here the second assertion fails if the app still reports fallback mode. The banking recipe also checks the balance. A verified pass establishes only what the case checks. |
+
+### Assertions
 
 | Assertion type | Fields | Meaning |
 | --- | --- | --- |

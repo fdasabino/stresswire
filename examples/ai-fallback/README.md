@@ -17,7 +17,7 @@ sh examples/ci/run.sh ai-fallback "$reports"
 
 Check exit 0 and inspect `$reports/ai-fallback.json` and `$reports/ai-fallback.xml`. Expect HTTP 200 with `live` → `fallback` → `live`. Check `fault_injected` for `rate_limit` on `provider` and the final `recovered` assertion. The fixture falls back on a non-200 response. It makes no claim about retry timing or parsing the hint.
 
-This [suite](suite.yaml) retains **legacy** intent. To require verified resilience for your app, use a separate copy with explicit `intent: verified`, review the application and fault assertions together and require recovery on the same dependency. [Integration and validation guide](../../docs/integration-recipes.md)
+This [suite](suite.yaml) retains **legacy** intent. For a verified case, use a separate copy with `intent: verified`. Keep the final JSON assertion alongside [`recovered`](../../docs/resilience-testing.md#what-recovered-proves). The response field checks what the app returned. Restored communication alone can include a dependency 404. [Integration and validation guide](../../docs/integration-recipes.md)
 
 ## Run manually
 

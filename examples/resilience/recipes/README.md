@@ -15,7 +15,7 @@ The [helper](../../ci/run.sh) starts the application and bank on ephemeral ports
 
 Each [case](recipes.yaml) starts with an HTTP 200 live balance of 42 and an attributed bank response. The runner activates only its private scenario. The [application](../../../internal/banking/snapshot.go) forwards one incoming `X-Stresswire-Test-Context` value to the fixed proxy route `/bank/balance`. Stresswire consumes the value before calling the bank. Never log it, retain it between requests or forward it to other destinations.
 
-During the fault the application must independently return HTTP 200, mode `fallback` and cached balance 40. The proxy must record the expected fault and exactly one attributed bank completion. After deactivation, `recovered` requires the earlier fault and a successful fault-free forward to the same bank. The application must again return HTTP 200 and live balance 42.
+During the fault the application must independently return HTTP 200, mode `fallback` and cached balance 40. The proxy must record the expected fault and exactly one attributed bank completion. After deactivation, [`recovered`](../../../docs/resilience-testing.md#what-recovered-proves) requires the earlier fault, a qualifying response from the same bank and application HTTP 200. A bank 404 can satisfy the communication check. Separate JSON assertions require live mode and balance 42.
 
 | Case | Bank scenario | Additional application evidence |
 | --- | --- | --- |

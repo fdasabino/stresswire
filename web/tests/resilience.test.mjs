@@ -88,14 +88,14 @@ test("banking suggestions require the fixture target, matching rule and paramete
   }
 });
 
-test("only a recorded verified case pass establishes resilience", () => {
+test("a verified pass describes only the configured checks and communication", () => {
   const historical = { state: "passed", definition: { intent: "verified" } };
   const verified = { state: "passed", intent: "verified" };
   assert.equal(intentSummary([historical]), "Legacy");
   assert.match(passMeaning(historical), /Legacy/);
-  assert.match(passMeaning(verified), /recovery were verified/);
+  assert.match(passMeaning(verified), /configured checks passed.*same dependency responded.*404 can qualify/);
   assert.match(passMeaning({ ...verified, intent: "application_only" }), /Only application/);
-  assert.equal(intentSummary([verified, verified]), "Verify fault and recovery");
+  assert.equal(intentSummary([verified, verified]), "Fault and response checks");
   assert.equal(intentSummary([historical, verified]), "Mixed intents");
   assert.equal(intentSummary([]), "Intent unavailable");
   for (const state of Object.keys(states).filter(value => value !== "passed")) {

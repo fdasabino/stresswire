@@ -10,17 +10,17 @@ Read each JSON `tests[]` entry or the corresponding JUnit case properties. The *
 
 | Intent on a passing case | Established outcome |
 | --- | --- |
-| `verified` | Required application checks, attributed fault and recovery on the same dependency |
+| `verified` | Configured application checks, attributed fault and subsequent communication with the same dependency |
 | `application_only` | Configured application assertions only |
 | `legacy` or historical missing field | Original assertions under the original rules. Keep the recorded classification. |
 
-Check each case separately in a mixed suite. A failed assertion and inconclusive recovery can coexist. For [CI](ci-resilience.md), preserve the original test exit and check cleanup even when export succeeds.
+Check each case separately in a mixed suite. A [passing recovery assertion](resilience-testing.md#what-recovered-proves) can include an upstream 404. The observed status on that assertion belongs to the application. A failed assertion and inconclusive recovery can coexist. For [CI](ci-resilience.md), preserve the original test exit and check cleanup even when export succeeds.
 
 ## JSON
 
 JSON is the existing Checkpoint D persisted record. It contains the run and suite IDs, captured definition and catalog revisions, timestamps, state, duration, and scoped cleanup. Those revisions identify the inputs to a run. The exported JSON record currently has no standalone report-format version. Cases retain their original definitions, ordered steps, assertion results, redacted observations, and evidence limitations. Observation samples can be reduced to fit the report limit. Use the correlated count and `report_observation_samples_truncated` limitation to interpret a shorter sample list. Duration strings use Go’s duration notation. See the [run schema](openapi.json) and [resilience evidence contract](resilience-testing.md).
 
-New run records include each case's `intent` and `state`. Only `intent: verified` paired with `state: passed` establishes verified resilience. A passing run can contain different intents. Reports recorded before intent was introduced lack the field and retain their original outcomes. Sample reduction does not change established assertions, counts, case intent or cleanup. A capture gap can make required evidence inconclusive.
+New run records include each case's `intent` and `state`. Read `intent: verified` paired with `state: passed` as a pass for the configured assertions. Inspect the final application checks before concluding that business behaviour recovered. A passing run can contain different intents. Reports recorded before intent was introduced lack the field and retain their original outcomes. Sample reduction does not change established assertions, counts, case intent or cleanup. A capture gap can make required evidence inconclusive.
 
 New records can also include `evidence.diagnostics` and `evidence.capture` on a step. Each diagnostic has a stable `code` and any relevant service, fault and service count. `evidence.correlated` is the number of captured completions. When present, `capture.overflow` counts completions dropped at the private capture limit and `capture.pending` counts admitted calls unfinished at close. Recorded samples can be fewer than captured completions without either gap. The run lists troubleshooting actions in `diagnostic_guidance`, keyed by diagnostic code. Guide entries are reference text. The step's diagnostic list identifies observed conditions. Earlier reports retain their original fields and outcomes. See [dependency diagnostics](resilience-testing.md#dependency-diagnostics).
 

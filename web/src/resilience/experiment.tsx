@@ -154,7 +154,7 @@ export function Experiment({
       })}
       <p>
         {test.intent === "verified"
-          ? "Requires an attributed fault with an application check, then an allowed application status and a fault-free upstream response without error on the same dependency."
+          ? "After the expected fault, check the application status and a fault-free response from the same dependency. A 3xx or 4xx can qualify. Use application assertions to check business behaviour."
           : test.intent === "application_only"
             ? "Only application checks count. A pass cannot establish fault injection or recovery."
             : "Legacy rules apply. Only the listed assertions are required."}

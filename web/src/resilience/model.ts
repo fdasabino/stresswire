@@ -59,7 +59,7 @@ export const stepNames: Record<Step["kind"], string> = {
   baseline: "Baseline",
   activate: "Activate fault",
   request: "Request under fault",
-  deactivate: "Restore dependency",
+  deactivate: "Deactivate fault",
   wait: "Recovery wait",
   verify: "Verify recovery",
 };
@@ -71,7 +71,7 @@ export const assertionNames: Record<Assertion["type"], string> = {
   header_equals: "Response header equals",
   json_exists: "JSON field exists",
   json_equals: "JSON field equals",
-  recovered: "Dependency recovery",
+  recovered: "Dependency communication",
   fault_injected: "Expected fault injected",
   fault_within: "Fault within interval",
   dependency_received: "Dependency received request",
@@ -90,7 +90,7 @@ export const allowedHeaders = [
 export const caseIntents: Record<Schema["ResilienceCaseIntent"], string> = {
   legacy: "Legacy",
   application_only: "Application only",
-  verified: "Verify fault and recovery",
+  verified: "Fault and response checks",
 };
 
 export function directApplicationCase(test: TestCase) {
@@ -545,7 +545,7 @@ export const evidenceReasons: Record<string, string> = {
     "Attributed requests did not establish whether the expected fault was applied.",
   invalid_json_response: "The application response was not valid JSON.",
   missing_fault_or_restored_dependency_evidence:
-    "Restoration requires both an observed fault and a restored dependency response.",
+    "Check for an observed fault and a later fault-free response from the same dependency.",
   no_correlated_proxy_events: "No attributed dependency calls were captured.",
   no_correlated_service_requests:
     "No attributed calls for the selected dependency were captured.",
@@ -596,7 +596,7 @@ export function passMeaning(test: CaseResult) {
   if (test.state !== "passed") return;
   switch (test.intent) {
     case "verified":
-      return "Application checks, the intended fault and recovery were verified.";
+      return "The configured checks passed and the same dependency responded after the fault. Even a 404 can qualify. Check application assertions for business recovery.";
     case "application_only":
       return "Only application behaviour was checked.";
     default:

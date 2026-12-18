@@ -190,7 +190,7 @@ function RequestSummary({
           const fault = predicted && "fault" in predicted;
           const label =
             item.type === "recovered"
-              ? "Recovery verification"
+              ? "Dependency communication"
               : fault
                 ? "Expected fault"
                 : assertionNames[item.type];

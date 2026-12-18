@@ -78,7 +78,7 @@ func TestCLIHelpValidationAndInitialization(t *testing.T) {
 	for _, args := range [][]string{{"unrecognized"}, {"test", "--timeout", "11m"}, {"test", "--suite", "portable", "--config", "example.yaml"},
 		{"status", "--management", "localhost:8082", "--token-file", "unread.txt"}, {"-config", ""}} {
 		code, out, diag := invoke(t, ctx, args...)
-		if code != invalidInput || out != "" || diag == "" {
+		if code != 2 || out != "" || diag == "" {
 			t.Errorf("%v: %d %q %q", args, code, out, diag)
 		}
 	}
@@ -142,19 +142,27 @@ type junitStepDiagnostics struct {
 }
 
 func TestCLIExitAndJUnit(t *testing.T) {
+	closed, err := os.CreateTemp(t.TempDir(), "closed")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := closed.Close(); err != nil {
+		t.Fatal(err)
+	}
+	// Pin public exit numbers independently of the internal constants.
 	for _, test := range []struct {
 		state       resilience.State
 		cleanup     string
 		code        exitCode
 		fail, fault bool
 	}{
-		{resilience.Passed, "released", ok, false, false},
-		{resilience.Failed, "released", assertionFailed, true, false},
-		{resilience.Inconclusive, "released", inconclusive, false, true},
-		{resilience.ExecutionError, "released", executionError, false, true},
-		{resilience.Cancelled, "released", cancelled, false, true},
-		{resilience.TimedOut, "released", timedOut, false, true},
-		{resilience.Passed, "recovery_required", cleanupError, false, true},
+		{resilience.Passed, "released", 0, false, false},
+		{resilience.Failed, "released", 1, true, false},
+		{resilience.Inconclusive, "released", 3, false, true},
+		{resilience.ExecutionError, "released", 4, false, true},
+		{resilience.Cancelled, "released", 130, false, true},
+		{resilience.TimedOut, "released", 124, false, true},
+		{resilience.Passed, "recovery_required", 5, false, true},
 	} {
 		t.Run(string(test.state)+test.cleanup, func(t *testing.T) {
 			run := resilience.Run{ID: 1, Suite: "suite<&>", State: test.state, Cleanup: test.cleanup,
@@ -164,6 +172,19 @@ func TestCLIExitAndJUnit(t *testing.T) {
 					}}}}}}
 			if got := exitForRun(run); got != test.code {
 				t.Fatalf("exit %d, want %d", got, test.code)
+			}
+			// A broken export supersedes the engine outcome, except when
+			// cleanup was already unconfirmed.
+			want := exitCode(4)
+			if test.code == 5 {
+				want = 5
+			}
+			code, err := withReports(closed, io.Discard, "-", "", func() (resilience.Run, []byte, error) {
+				return run, nil, nil
+			})
+			var failure cliError
+			if code != want || !errors.As(err, &failure) || failure.code != want {
+				t.Fatalf("broken export exit %d, want %d: %v", code, want, err)
 			}
 			body, err := resilience.JUnit(run)
 			if err != nil {
@@ -204,10 +225,14 @@ func TestCLIStandalone(t *testing.T) {
 			w.WriteHeader(400)
 			return
 		}
+		if r.URL.Path == "/missing" {
+			w.WriteHeader(http.StatusNotFound)
+			return
+		}
 		w.WriteHeader(200)
 	}))
 	defer upstream.Close()
-	for _, outcome := range []string{"passed", "failed", "absent-fault", "inconclusive", "application-only", "cancelled", "timeout", "occupied"} {
+	for _, outcome := range []string{"passed", "failed", "recovery-404", "recovery-404-with-mode", "absent-fault", "inconclusive", "application-only", "cancelled", "timeout", "occupied"} {
 		t.Run(outcome, func(t *testing.T) {
 			listener, err := net.Listen("tcp", "127.0.0.1:0")
 			if err != nil {
@@ -226,7 +251,7 @@ func TestCLIStandalone(t *testing.T) {
 					w.WriteHeader(200)
 					return
 				}
-				request, err := http.NewRequestWithContext(r.Context(), "GET", "http://"+address+"/bank/balance", nil)
+				request, err := http.NewRequestWithContext(r.Context(), "GET", "http://"+address+"/bank"+r.URL.Path, nil)
 				if err != nil {
 					w.WriteHeader(500)
 					return
@@ -240,8 +265,14 @@ func TestCLIStandalone(t *testing.T) {
 					return
 				}
 				defer response.Body.Close()
-				if response.StatusCode == 503 {
+				if r.URL.Path == "/missing" && response.StatusCode != http.StatusNotFound {
+					t.Errorf("dependency returned %d, want 404", response.StatusCode)
+				}
+				w.Header().Set("X-Test-Mode", "live")
+				if response.StatusCode != http.StatusOK {
 					w.Header().Set("X-Test-Mode", "fallback")
+				}
+				if response.StatusCode == 503 {
 					select {
 					case atFault <- struct{}{}:
 					default:
@@ -270,8 +301,20 @@ func TestCLIStandalone(t *testing.T) {
 			}
 			test := &definition.Tests[0]
 			test.Intent = resilience.IntentVerified
+			missingDependency := outcome == "recovery-404" || outcome == "recovery-404-with-mode"
 			step := &test.Steps[2]
 			step.Assertions[1] = resilience.Assertion{Type: "status_equals", Status: 200}
+			if missingDependency {
+				// v1 recovered checks the application status and a fault-free
+				// dependency response. Only the extra assertion detects fallback.
+				verify := &test.Steps[4]
+				verify.Path = "/missing"
+				if outcome == "recovery-404-with-mode" {
+					verify.Assertions = append(verify.Assertions, resilience.Assertion{
+						Type: "header_equals", Header: "X-Test-Mode", Value: new("live"),
+					})
+				}
+			}
 			if outcome == "failed" {
 				step.Assertions[1].Status = 503
 			}
@@ -361,6 +404,7 @@ func TestCLIStandalone(t *testing.T) {
 				code, body, diag = invoke(t, ctx, args...)
 			}
 			want := map[string]exitCode{"passed": ok, "failed": assertionFailed, "absent-fault": assertionFailed,
+				"recovery-404": ok, "recovery-404-with-mode": assertionFailed,
 				"inconclusive": inconclusive, "application-only": ok,
 				"cancelled": cancelled, "timeout": timedOut, "occupied": executionError}[outcome]
 			if code != want {
@@ -383,6 +427,17 @@ func TestCLIStandalone(t *testing.T) {
 			if outcome == "application-only" && (result.ScenarioService != "" || result.State != resilience.Passed ||
 				len(result.Steps) != 1 || result.Steps[0].Evidence.Correlated != 0) {
 				t.Fatalf("application-only test required dependency evidence: %+v", result)
+			}
+			if missingDependency {
+				verify := result.Steps[4]
+				if verify.Evidence.Status != 200 || verify.Assertions[0].State != resilience.Passed ||
+					len(verify.Evidence.Observations) != 1 || !verify.Evidence.Observations[0].Forwarded ||
+					verify.Evidence.Observations[0].UpstreamError {
+					t.Fatalf("unexpected recovery evidence: %+v", verify)
+				}
+				if outcome == "recovery-404-with-mode" && verify.Assertions[1].State != resilience.Failed {
+					t.Fatal("live mode assertion did not detect the fallback")
+				}
 			}
 			if outcome == "absent-fault" && result.Steps[2].Assertions[0].Reason != "expected_fault_not_observed" {
 				t.Fatalf("absent fault was not conclusive: %+v", result.Steps[2].Assertions[0])
@@ -442,6 +497,53 @@ func TestCLIManagementCredentialBoundaries(t *testing.T) {
 	code, out, diag = invoke(t, ctx, append([]string{"report", "--run", "1"}, common...)...)
 	if code == ok || out != "" || strings.Contains(diag, token) {
 		t.Fatalf("redirect: %d %s", code, diag)
+	}
+}
+
+func TestCLIManagedAdmissionIsNeverRetried(t *testing.T) {
+	file := filepath.Join(t.TempDir(), "token")
+	if err := os.WriteFile(file, []byte(strings.Repeat("a", 64)), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	for _, tc := range []struct {
+		name   string
+		status int
+		reply  string
+		exit   exitCode
+	}{
+		{"stale suite", 412, `{}`, 4},
+		{"lost run ID", 202, `{"data":{}}`, 4},
+		{"process replaced after admission", 202, `{"data":{"id":1}}`, 5},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			var admissions atomic.Int32
+			server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+				switch r.Method + " " + r.URL.Path {
+				case "GET /api/v1/status":
+					// The replacement might reuse the old run ID. It must not receive a cancellation.
+					fmt.Fprintf(w, `{"data":{"mode":"managed","revision":1,"process_id":"%032x"}}`, admissions.Load()+1)
+				case "GET /api/v1/test-suites/example":
+					w.Header().Set("ETag", `"suite-7"`)
+					io.WriteString(w, `{"data":{"revision":7,"suite":{"id":"example"}}}`)
+				case "POST /api/v1/test-suites/example/run":
+					if r.Header.Get("If-Match") != `"suite-7"` {
+						t.Error("admission lost the suite precondition")
+					}
+					admissions.Add(1)
+					w.WriteHeader(tc.status)
+					io.WriteString(w, tc.reply)
+				default:
+					t.Error("unexpected request after admission")
+					w.WriteHeader(404)
+				}
+			}))
+			defer server.Close()
+			code, out, diag := invoke(t, t.Context(), "test", "--management",
+				strings.TrimPrefix(server.URL, "http://"), "--token-file", file, "--suite", "example")
+			if code != tc.exit || admissions.Load() != 1 || out != "" || diag == "" {
+				t.Fatalf("exit=%d admissions=%d stdout=%q diagnostics=%q", code, admissions.Load(), out, diag)
+			}
+		})
 	}
 }
 

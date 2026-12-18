@@ -72,3 +72,47 @@ jobs:
         run: STRESSWIRE_BROWSER_ENGINE=chromium node tests/browser/authoring.mjs
       - name: Verify temporary demo sessions and authenticated exports in Chromium
         run: STRESSWIRE_BROWSER_ENGINE=chromium node tests/browser/demo.mjs
+  windows-upgrade:
+    runs-on: windows-2025
+    timeout-minutes: 12
+    env:
+      GOTOOLCHAIN: local
+      CGO_ENABLED: '0'
+      PYTHONUTF8: '1'
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version-file: go.mod
+      - name: Verify native Windows amd64 and the published v0.4.0 reference
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          if ((go env GOHOSTOS) -ne 'windows' -or (go env GOHOSTARCH) -ne 'amd64' -or
+              [Runtime.InteropServices.RuntimeInformation]::OSArchitecture -ne 'X64') {
+            throw 'Windows amd64 required'
+          }
+          $zip = Join-Path $env:RUNNER_TEMP 'stresswire-v0.4.0-windows-amd64.zip'
+          Invoke-WebRequest "https://github.com/fdasabino/stresswire/releases/download/v0.4.0/stresswire-v0.4.0-windows-amd64.zip" -OutFile $zip -MaximumRetryCount 3
+          if ((Get-FileHash $zip).Hash -ne '0086c00f5d23e34c55768e12e8d720110753bfd0c6d3d298ae1bbc74f62e7c88') {
+            throw 'Reference archive checksum mismatch'
+          }
+          Expand-Archive $zip -DestinationPath "$env:RUNNER_TEMP/reference"
+          $old = "$env:RUNNER_TEMP/reference/windows-amd64/stresswire.exe"
+          if ((Get-FileHash $old).Hash -ne '1ec564673801bcba36b446157759d78c6ccbf82cf7daea04509d74af4fd59b21') {
+            throw 'Reference executable checksum mismatch'
+          }
+          "STRESSWIRE_V040=$old" >> $env:GITHUB_ENV
+      - name: Check upgrade, migration rollback, NTFS and original backup restore
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $PSNativeCommandUseErrorActionPreference = $true
+          go mod download
+          go mod verify
+          go test -count=1 -v -timeout 90s ./internal/storage
+          go build -trimpath -o "$env:RUNNER_TEMP/current.exe" ./cmd/stresswire
+          go build -trimpath -o "$env:RUNNER_TEMP/fixture.exe" ./examples/resilience
+          python -B tests/cli/upgrade.py $env:STRESSWIRE_V040 "$env:RUNNER_TEMP/current.exe" "$env:RUNNER_TEMP/fixture.exe"

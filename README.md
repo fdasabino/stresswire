@@ -1,6 +1,6 @@
 # Stresswire
 
-Stresswire is a local HTTP reverse proxy and test runner. It injects a dependency failure, checks your application's response and verifies recovery. The embedded console shows what happened on each request.
+Stresswire is a local HTTP reverse proxy and test runner. It injects a dependency failure and checks how your application responds during and after the fault. The embedded console shows what happened on each request.
 
 For example, a bank normally returns a balance of 42. During a simulated HTTP 503 the app serves a cached 40 with HTTP 200. A verified test checks the fallback, confirms that the intended bank call received the fault and checks for a live 42 after recovery.
 
@@ -27,7 +27,7 @@ The embedded application, proxy and bank run on temporary loopback ports. Expect
 
 ## Reference
 
-- [CLI and exit codes](docs/cli.md) · [Configuration](docs/configuration.md) · [Management API](docs/management-api.md) · [OpenAPI](docs/openapi.json)
+- [CLI and exit codes](docs/cli.md) · [Compatibility policy](docs/compatibility.md) · [Configuration](docs/configuration.md) · [Management API](docs/management-api.md) · [OpenAPI](docs/openapi.json)
 - [Scenarios and verified assertions](docs/resilience-testing.md) · [Banking recipes and negative controls](examples/resilience/recipes/README.md) · [Managed mode](examples/managed/README.md)
 - [Platform support](docs/platform-compatibility.md) · [Releases](https://github.com/fdasabino/stresswire/releases) · [Build and distribution](docs/distribution.md)
 
@@ -35,6 +35,6 @@ The embedded application, proxy and bank run on temporary loopback ports. Expect
 
 Use this developer preview in trusted development and test environments. The proxy data listener has no client authentication. The separate management listener requires numeric loopback, an operator or browser credential, and exact Host validation. Browser writes also require same-origin checks. Keep configuration, SQLite state and credentials private, and use trusted upstreams and DNS. Stresswire verifies HTTPS upstream certificates. [Security policy and threat model](SECURITY.md)
 
-A passing suite establishes the behaviour covered by its configured assertions and available evidence. Results depend on correct test-context propagation. Evidence and persisted history are bounded, and tests can trigger real application side effects. Keep test data isolated. [Execution model and limits](docs/resilience-testing.md), [architecture](ARCHITECTURE.md), [release readiness](docs/release-readiness.md)
+A verified pass establishes the configured assertions. [Restored communication](docs/resilience-testing.md#what-recovered-proves) can include HTTP 404. Check the application result explicitly to test business recovery. Results depend on correct test-context propagation. Evidence and persisted history are bounded, and tests can trigger real application side effects. Keep test data isolated. [Execution model and limits](docs/resilience-testing.md), [architecture](ARCHITECTURE.md), [release readiness](docs/release-readiness.md)
 
 Stresswire is licensed under [Apache 2.0](LICENSE). See [third-party notices](NOTICE), [contribution guidance](CONTRIBUTING.md) and the [changelog](CHANGELOG.md).

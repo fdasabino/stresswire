@@ -281,20 +281,20 @@ async function journey(browser, width, height, layout) {
       if (!beforeResults) {
         const card = page.locator(".case-evidence");
         const overview = await page.locator(".run-overview").innerText();
-        const intentLabel = { application_only: "Application only", legacy: "Legacy", verified: "Verify fault and recovery" }[intent];
+        const intentLabel = { application_only: "Application only", legacy: "Legacy", verified: "Fault and response checks" }[intent];
         assert.equal((await page.locator(".run-overview .test-intent").innerText()).replace(/\s+/g, " "), "Test intent " + intentLabel);
         assert.equal(await page.locator('[aria-label="Run state"] .badge').innerText(), state[0].toUpperCase() + state.slice(1));
         if (intent === "verified") {
-          assert.equal(/the intended fault and recovery were verified/.test(await card.innerText()), state === "passed");
+          assert.equal(/the same dependency responded after the fault/.test(await card.innerText()), state === "passed");
         }
         assert(overview.includes("Cleanup · Released"));
         const visible = await card.innerText();
         assert.equal(await card.locator("details[open]").count(), 0);
         if (intent === "application_only") {
           assert.match(visible, /Application request/);
-          assert.doesNotMatch(visible, /under fault|Recovery verification/);
+          assert.doesNotMatch(visible, /under fault|Dependency communication/);
         } else {
-          assert.match(visible, /Recovery verification/);
+          assert.match(visible, /Dependency communication/);
         }
         if (id === "original") assert.match(visible, /Legacy checks passed/);
         if (id === "missing-context") {
@@ -460,7 +460,7 @@ async function journey(browser, width, height, layout) {
     await shot("result-suite");
     if (!beforeResults) {
       const suiteText = await page.locator("main").innerText();
-      for (const name of ["Application only", "Legacy", "Verify fault and recovery"]) assert(suiteText.includes(name));
+      for (const name of ["Application only", "Legacy", "Fault and response checks"]) assert(suiteText.includes(name));
     }
     await link("/resilience/suites/mixed/tests/original");
     await execute("original", "passed");
@@ -472,7 +472,7 @@ async function journey(browser, width, height, layout) {
     const mixed = (await api("/test-runs/" + page.url().split("/").at(-1) + "/report")).data;
     assert.deepEqual(mixed.tests.map(item => [item.intent, item.state]),
       [["verified", "passed"], ["application_only", "passed"], ["legacy", "passed"]]);
-    for (const [index, description] of ["the intended fault and recovery were verified", "Only application behaviour", "Legacy checks passed"].entries()) {
+    for (const [index, description] of ["the same dependency responded after the fault", "Only application behaviour", "Legacy checks passed"].entries()) {
       await field("Recorded test case").selectOption(String(index));
       if (!beforeResults) {
         await text("Mixed intents");
@@ -495,7 +495,7 @@ async function journey(browser, width, height, layout) {
     await link("/resilience/history");
     await page.locator("main").getByText("guided / deadline", { exact: true }).filter({ visible: true }).waitFor();
     if (!beforeResults) {
-      for (const [id, label] of [[9, "Mixed intents"], [8, "Legacy"], [7, "Application only"], [2, "Verify fault and recovery"]]) {
+      for (const [id, label] of [[9, "Mixed intents"], [8, "Legacy"], [7, "Application only"], [2, "Fault and response checks"]]) {
         const row = page.getByRole("link", { name: "Open run " + id, exact: true }).locator("xpath=ancestor::tr | ancestor::li");
         assert((await row.innerText()).includes(label));
       }
@@ -524,7 +524,7 @@ async function journey(browser, width, height, layout) {
     await link("/resilience/runs/1");
     await text("Download JSON");
     if (!beforeResults) {
-      await text("the intended fault and recovery were verified");
+      await text("the same dependency responded after the fault");
       await keyboard(page.locator(".run-overview summary"));
       const details = await page.locator(".run-overview").innerText();
       assert.match(details, /Definition revision 2/);
@@ -546,7 +546,7 @@ async function journey(browser, width, height, layout) {
     await steps(4);
     await btn("Remove assertion").click();
     await btn("Review test").click();
-    await text("Add Dependency recovery in Verify recovery");
+    await text("Add Dependency communication in Verify recovery");
     assert.equal((await saved()).length, 7);
     assert.equal(writes.filter(path => path.endsWith("/run")).length, 9);
     assert.equal((await api("/metrics")).data.total_requests, 29);

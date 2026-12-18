@@ -16,7 +16,8 @@ import (
 	"github.com/fdasabino/stresswire/internal/resilience"
 )
 
-func TestUpgradeVersionOneAndRecoverAbandonedRun(t *testing.T) {
+func versionOneDatabase(t *testing.T) string {
+	t.Helper()
 	path := filepath.Join(privateDir(t), "checkpoint-c.db")
 	if err := prepareFile(path); err != nil {
 		t.Fatal(err)
@@ -37,6 +38,55 @@ func TestUpgradeVersionOneAndRecoverAbandonedRun(t *testing.T) {
 	if err := db.Close(); err != nil {
 		t.Fatal(err)
 	}
+	return path
+}
+
+func TestMigrationTwoRollbackAndRetry(t *testing.T) {
+	path := versionOneDatabase(t)
+	// Interrupt after migration DDL but before its marker and user_version
+	// can commit. Open must release the exclusive lock on failure.
+	db, err := sql.Open("sqlite", path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer db.Close()
+	// Let Open acquire the exclusive database lock between fixture statements.
+	db.SetMaxIdleConns(0)
+	_, err = db.Exec(`CREATE TRIGGER stop_upgrade BEFORE INSERT ON schema_migrations
+		WHEN NEW.version = 2 BEGIN SELECT RAISE(ABORT, 'stop upgrade'); END`)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if store, err := Open(t.Context(), path); err == nil {
+		store.Close()
+		t.Fatal("migration committed despite the rejected marker")
+	} else if !strings.Contains(err.Error(), "stop upgrade") {
+		t.Fatalf("migration failed before reaching the marker: %v", err)
+	}
+
+	var version, markers, objects int
+	err = db.QueryRow(`SELECT user_version, (SELECT count(*) FROM schema_migrations),
+		(SELECT count(*) FROM sqlite_schema WHERE name GLOB 'resilience_*')
+		FROM pragma_user_version`).Scan(&version, &markers, &objects)
+	if err != nil || version != 1 || markers != 1 || objects != 0 {
+		t.Fatalf("partial migration: version=%d markers=%d objects=%d err=%v", version, markers, objects, err)
+	}
+	if _, err := db.Exec("DROP TRIGGER stop_upgrade"); err != nil {
+		t.Fatal(err)
+	}
+	store := openTestStore(t, path)
+	defer store.Close()
+	doc, revision, err := store.Load(t.Context())
+	if err != nil || revision.ID != 1 || len(doc.Services) != 1 || doc.Services[0].Route != "/retained" {
+		t.Fatalf("retry lost the original catalog: revision=%d err=%v", revision.ID, err)
+	}
+	if _, err := store.WriteSuite(t.Context(), resilience.Suite{Version: 1, ID: "retry"}, 0); err != nil {
+		t.Fatal(err)
+	}
+}
+
+func TestUpgradeVersionOneAndRecoverAbandonedRun(t *testing.T) {
+	path := versionOneDatabase(t)
 	store := openTestStore(t, path)
 	catalog, revision, err := store.Load(t.Context())
 	if err != nil || revision.ID != 1 || len(catalog.Services) != 1 || catalog.Services[0].Name != "retained" {
