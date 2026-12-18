@@ -55,6 +55,14 @@ Milestone closed on 14 December 2026. The [publication record](docs/release-publ
 
 Five minutes is a first-use target. Automated native rehearsals exclude download and human interaction. Independent usability studies remain part of beta and release validation. E3, D4 and Finton integration remain deferred.
 
-## v0.9.0 beta readiness · Proposed
+## v0.9.0 beta readiness · In progress
 
-Feature development is frozen. [B1 contract stability](docs/compatibility.md) is under review against v0.4.0. [Verification](docs/verification.md#b1-contract-comparisons) includes recovery semantics and stopped-database restoration. B2 reliability and security and B3 platform and accessibility validation have not started. No beta release is approved.
+Feature development is frozen. No beta release is approved.
+
+| Work | Status | Evidence and scope |
+| --- | --- | --- |
+| B1 · Contract stability | Complete | [PR #23](https://github.com/fdasabino/stresswire/pull/23), [acceptance report](docs/checkpoint-b1-report.md), [compatibility policy](docs/compatibility.md) and [upgrade and restore checks](docs/verification.md#b1-contract-comparisons). The v1 recovery predicate is unchanged. |
+| B2 · Reliability and security | Proposal only | Sustained load, interruption, data integrity, cleanup and security review. Implementation requires approval. |
+| B3 · Platform and accessibility validation | Deferred | Native targets, browser and assistive technology coverage and independent onboarding. |
+
+E3, D4 and Finton integration remain deferred.
