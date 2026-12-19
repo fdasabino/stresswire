@@ -62,7 +62,11 @@ Feature development is frozen. No beta release is approved.
 | Work | Status | Evidence and scope |
 | --- | --- | --- |
 | B1 · Contract stability | Complete | [PR #23](https://github.com/fdasabino/stresswire/pull/23), [acceptance report](docs/checkpoint-b1-report.md), [compatibility policy](docs/compatibility.md) and [upgrade and restore checks](docs/verification.md#b1-contract-comparisons). The v1 recovery predicate is unchanged. |
-| B2 · Reliability and security | Proposal only | Sustained load, interruption, data integrity, cleanup and security review. Implementation requires approval. |
-| B3 · Platform and accessibility validation | Deferred | Native targets, browser and assistive technology coverage and independent onboarding. |
+| B2 · Reliability and security | Accepted for controlled beta | [PR #24](https://github.com/fdasabino/stresswire/pull/24) · [Acceptance report](docs/checkpoint-b2-report.md). The two-hour Linux arm64 rehearsal on an M5 reconciled 720,360 requests. Use isolated, non-production environments. |
+| B3 · Platform and accessibility validation | Proposal only | Review the five native targets, installation and security prompts, browser and responsive layouts, keyboard and assistive technology access, and independent onboarding. Execution requires approval. |
 
 E3, D4 and Finton integration remain deferred.
+
+## Production requirement · Open
+
+Before production use, complete the [native Linux amd64 qualification](tests/qualification/README.md) on dedicated capacity. Freeze the build after calibration and targeted checks, then reconcile separate uninterrupted 24-hour release and companion runs. [Production acceptance criteria](docs/checkpoint-b2-report.md#production-requirement)

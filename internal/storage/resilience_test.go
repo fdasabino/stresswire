@@ -172,7 +172,8 @@ func TestUpgradeVersionOneAndRecoverAbandonedRun(t *testing.T) {
 }
 
 func TestSuiteOptimisticConcurrencyAndHistoryRetention(t *testing.T) {
-	store := openTestStore(t, filepath.Join(privateDir(t), "retention.db"))
+	path := filepath.Join(privateDir(t), "retention.db")
+	store := openTestStore(t, path)
 	defer store.Close()
 	definition := resilience.Suite{Version: 1, ID: "sample"}
 	record, err := store.WriteSuite(t.Context(), definition, 0)
@@ -199,6 +200,7 @@ func TestSuiteOptimisticConcurrencyAndHistoryRetention(t *testing.T) {
 		t.Fatal(err)
 	}
 	stale := record
+	saved := make(map[uint64]string)
 	for range resilience.RunRetention + 2 {
 		record, err = store.WriteSuite(t.Context(), definition, record.Revision)
 		if err != nil {
@@ -212,6 +214,11 @@ func TestSuiteOptimisticConcurrencyAndHistoryRetention(t *testing.T) {
 		if err := store.SaveRun(t.Context(), run); err != nil {
 			t.Fatal(err)
 		}
+		var raw string
+		if err := store.db.QueryRow("SELECT report FROM resilience_runs WHERE id=?", run.ID).Scan(&raw); err != nil {
+			t.Fatal(err)
+		}
+		saved[run.ID] = raw
 	}
 	staleRun := newStoredRun(stale)
 	if err := store.EnqueueRun(t.Context(), &staleRun); !errors.Is(err, resilience.ErrRevision) {
@@ -223,6 +230,33 @@ func TestSuiteOptimisticConcurrencyAndHistoryRetention(t *testing.T) {
 	}
 	if err := store.db.QueryRow("SELECT count(*) FROM resilience_revisions").Scan(&count); err != nil || count != resilience.RevisionRetention {
 		t.Fatalf("bounded revisions count=%d err=%v", count, err)
+	}
+	if err := store.Close(); err != nil {
+		t.Fatal(err)
+	}
+	reopened := openTestStore(t, path)
+	defer reopened.Close()
+	current, err := reopened.Suite(t.Context(), definition.ID)
+	if err != nil || current.Revision != record.Revision {
+		t.Fatalf("current suite after pruning: revision=%d err=%v", current.Revision, err)
+	}
+	for i, summary := range list {
+		id := uint64(len(saved) - i)
+		if id != summary.ID {
+			t.Fatalf("retained id=%d want %d", summary.ID, id)
+		}
+		run, err := reopened.Run(t.Context(), id)
+		if err != nil {
+			t.Fatal(err)
+		}
+		run.State = resilience.Failed
+		if err := reopened.SaveRun(t.Context(), run); !errors.Is(err, resilience.ErrConflict) {
+			t.Fatalf("terminal update id=%d: %v", id, err)
+		}
+		var raw string
+		if err := reopened.db.QueryRow("SELECT report FROM resilience_runs WHERE id=?", id).Scan(&raw); err != nil || raw != saved[id] {
+			t.Fatalf("retained report changed id=%d err=%v", id, err)
+		}
 	}
 }
 
