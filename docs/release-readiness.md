@@ -10,6 +10,7 @@ The latest published Developer Preview is [v0.4.0](release-notes-v0.4.0.md). [Pu
 | Docker | Use the documented container smoke for any image included in a release. The v0.1.0 release record contains historical Docker verification. |
 | Release approval | Approve the exact source, artifacts and support wording before creating a release tag or publishing. |
 | Accessibility and browser support | See [accessibility review](accessibility-review.md) and [platform matrix](platform-compatibility.md) for verified scope and remaining manual checks. |
+| Production endurance | **Open for production.** [B2 acceptance](checkpoint-b2-report.md#production-requirement) covers controlled beta only. Require a frozen build on dedicated native Linux amd64, uninterrupted 24-hour release and companion runs, independent reconciliation and resource review under the [original limits](../tests/qualification/README.md). |
 
 ## Distributed components and attribution
 

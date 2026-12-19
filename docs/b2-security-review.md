@@ -1,4 +1,4 @@
-# B2 security review · qualification pending
+# B2 security review · Controlled beta
 
 18 December 2026 · [Checkpoint F](security-review.md) through [B1 main 1ba1ab4](https://github.com/fdasabino/stresswire/commit/1ba1ab4d7cb4a294ceb9fa30d459d240e48c56cc). Scope is the repository, synthetic fixtures and the B2 test tools. The [threat model](../SECURITY.md) still applies. These are engineering checks. There was no independent audit or test against an external service.
 
@@ -15,12 +15,12 @@
 
 ## Disposition
 
-No new critical or high issue or confirmed boundary violation was identified in the checks above. Carry the following existing risks to the beta review. Acceptance of residual risk belongs to the project owner.
+No new critical or high issue or confirmed boundary violation was identified in the checks above. The [controlled beta decision](checkpoint-b2-report.md) retains the following restrictions and production checks.
 
 | Risk | Responsible role and mitigation | Release treatment |
 | --- | --- | --- |
 | A caller with proxy access can reach configured services. Operator-authored definitions can be exported. | Operator · Restrict the listener and egress, trust configured DNS, use synthetic data and keep secrets out of definitions. | Document for controlled local use. An unexpected destination or privileged access is a blocker. |
-| Many open connections or a blocked log sink can consume host resources. | Runtime maintainer · Enforce host resource isolation, bound the evidence sink and review the long-run measurements. | Keep sustained qualification open. A resource budget breach blocks beta. |
+| Many open connections or a blocked log sink can consume host resources. | Runtime maintainer · Enforce host resource isolation, bound the evidence sink and review the long-run measurements. | Stop controlled testing on a budget breach. The paired native 24-hour runs remain a production requirement. |
 | The Windows operator must configure private parent ACLs. | Platform maintainer · Carry forward the [B1 NTFS checks](checkpoint-b1-report.md) for private local storage. | Document the prerequisite. No general Windows permission guarantee follows. |
 | Historical scans and digests cover a specific tree and date. | Build maintainer · Recheck inputs and current scans on the frozen qualification revision. Retain the host and image identity. | Unavailable checks, unexplained provenance changes or unresolved critical or high findings block acceptance. |
 

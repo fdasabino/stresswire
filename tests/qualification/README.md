@@ -1,4 +1,6 @@
-# B2 qualification
+# B2 production qualification
+
+The [controlled beta decision](../../docs/checkpoint-b2-report.md) leaves this sequence mandatory before production. The two-hour ARM rehearsal is separate evidence. Retain all original workload, duration, integrity and resource limits below.
 
 Run from the repository root. This is a private synthetic test harness. It adds no release endpoints, migrations or runtime flags. Keep the evidence outside version control. Test-only runs on an ARM host can validate instrumentation. They cannot qualify the approved Linux amd64 workload.
 
