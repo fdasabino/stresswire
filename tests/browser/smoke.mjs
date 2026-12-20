@@ -248,6 +248,47 @@ try {
   })()`);
   const refinementCaptures = process.env.STRESSWIRE_U4_SCREENSHOTS;
   const shellHeights = new Map();
+  async function checkFieldContrast(label) {
+    // Composite the browser's resolved colors, including translucent placeholders.
+    const checks = await evaluate(`(() => {
+      const ctx = document.createElement("canvas").getContext("2d", { willReadFrequently: true });
+      function luminance(background, foreground, opacity = 1) {
+        ctx.globalAlpha = 1;
+        ctx.fillStyle = background;
+        ctx.fillRect(0, 0, 1, 1);
+        ctx.globalAlpha = opacity;
+        ctx.fillStyle = foreground;
+        ctx.fillRect(0, 0, 1, 1);
+        return Array.from(ctx.getImageData(0, 0, 1, 1).data.slice(0, 3), c => c / 255)
+          .map(c => c <= .04045 ? c / 12.92 : ((c + .055) / 1.055) ** 2.4)
+          .reduce((sum, c, i) => sum + c * [.2126, .7152, .0722][i], 0);
+      }
+      const checks = [];
+      function check(kind, minimum, background, foreground, opacity) {
+        const a = luminance(background, background);
+        const b = luminance(background, foreground, opacity);
+        checks.push({ kind, minimum, ratio: (Math.max(a, b) + .05) / (Math.min(a, b) + .05) });
+      }
+      for (const field of document.querySelectorAll("input[placeholder],textarea")) {
+        if (!field.getClientRects().length || field.disabled) continue;
+        const style = getComputedStyle(field);
+        if (field.matches("textarea.code")) {
+          let parent = field.parentElement;
+          while (parent && getComputedStyle(parent).backgroundColor === "rgba(0, 0, 0, 0)") parent = parent.parentElement;
+          check("YAML border", 3, getComputedStyle(parent).backgroundColor, style.borderTopColor);
+        }
+        if (field.placeholder) {
+          const hint = getComputedStyle(field, "::placeholder");
+          check("placeholder", 4.5, style.backgroundColor, hint.color, Number(hint.opacity));
+        }
+      }
+      return checks;
+    })()`);
+    if (!checks.length || checks.some(c => !(c.ratio >= c.minimum))) {
+      throw new Error(label + " field contrast failed: " + JSON.stringify(checks));
+    }
+    console.log(label, checks.map(c => c.kind + " " + c.ratio.toFixed(2)).join(", "));
+  }
   async function checkReflow(label, authenticated = true) {
     try {
       const widths = [1440, 1024, 900, 768, 390, 320];
@@ -352,6 +393,7 @@ try {
   await checkReflow("Services catalog");
   await click('a[href="/app/services/create/new"]');
   await checkReflow("New service");
+  await checkFieldContrast("New service");
   await set("Service ID", "inventory");
   await set("Proxy route", "/inventory");
   await set("Upstream URL", "http://127.0.0.1:" + upstream.address().port);
@@ -444,6 +486,7 @@ try {
   await checkReflow("Configuration revisions");
   await click('a[href="/app/configuration/yaml"]');
   await checkReflow("YAML transfer");
+  await checkFieldContrast("Configuration YAML");
   await set("YAML preview", "services: [}");
   await button("Validate YAML");
   await contains("invalid YAML", "Validation failed");
@@ -459,7 +502,7 @@ try {
   await contains("session settings", "Session expires (UTC)");
   await checkReflow("Settings");
   await exerciseResilience({
-    api, browser, button, checkReflow, click, contains, evaluate, select, set, until, scratch,
+    api, browser, button, checkFieldContrast, checkReflow, click, contains, evaluate, select, set, until, scratch,
     screenshotDir: process.env.STRESSWIRE_RESILIENCE_SCREENSHOTS,
   });
   console.log("Console reflow passed at 1440, 1024, 900, 768, and " + [...shellHeights].map(([width, height]) =>

@@ -3,7 +3,7 @@ import { mkdir, readFile, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 
 export async function exerciseResilience({
-  api, browser, button, checkReflow, click, contains, evaluate, screenshotDir, scratch, select, set, until,
+  api, browser, button, checkFieldContrast, checkReflow, click, contains, evaluate, screenshotDir, scratch, select, set, until,
 }) {
   const app = "/app/resilience";
   const draft = app + "/suites/browser-draft";
@@ -116,6 +116,7 @@ export async function exerciseResilience({
 
   await click(`a[href="${app}/transfer"]`);
   await set("Test definition YAML", "version: [wrong");
+  await checkFieldContrast("Test definition YAML");
   await button("Validate YAML");
   await contains("invalid YAML", "Definition validation failed");
   await set("Test definition YAML", fixture);

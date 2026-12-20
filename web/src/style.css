@@ -679,6 +679,11 @@ input:disabled,
 textarea:disabled {
   background: var(--soft);
 }
+input::placeholder,
+textarea::placeholder {
+  color: var(--muted);
+  opacity: 1;
+}
 :is(input, select, textarea)[aria-invalid="true"] {
   border-color: var(--error);
   outline-color: var(--error);
@@ -705,6 +710,9 @@ textarea {
   border-radius: 6px;
   padding: 11px 13px;
   font-size: 12px;
+}
+textarea.code {
+  border-color: var(--control-border);
 }
 dialog {
   width: min(460px, calc(100vw - 24px));
